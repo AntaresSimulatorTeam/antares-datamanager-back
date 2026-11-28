@@ -257,11 +257,16 @@ class StStorageFileProcessorServiceImplTest {
 
         Files.createDirectories(stsDir);
 
-        // no required files -> row ignored and therefore no valid rows -> exception
+        // Missing required files now fail immediately with the affected area in the error details.
         assertThatThrownBy(() ->
                 service.processStStorageFile("cluster_battery_test", horizon, 1, false, area, technology)
-        ).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Can not import : Missing TS files");
+        ).isInstanceOfSatisfying(BusinessException.class, exception -> {
+            assertThat(exception.getMessage()).isEqualTo("Missing TS files: {0} for {1} in trajectory {2}");
+            assertThat(exception.getErrorMessageArguments()).containsExactly(
+                    "inflows.xlsx, lower_curve.xlsx, Pmax_injection.xlsx, Pmax_soutirage.xlsx, upper_curve.xlsx",
+                    area,
+                    "cluster_battery_test.xlsx");
+        });
     }
 
     @Test
@@ -956,7 +961,7 @@ class StStorageFileProcessorServiceImplTest {
     }
 
     @Test
-    void shouldThrowWhenEvConstraintsAreMissing() throws IOException {
+    void shouldAllowConstraintsWhenRequiredFilesExistButParametersAreEmpty() throws IOException {
         String horizon = "2029-2030";
         String technology = "EV";
         String area = "FR";
@@ -973,15 +978,53 @@ class StStorageFileProcessorServiceImplTest {
                 .resolve("constraints");
 
         Files.createDirectories(constraintsDir);
-        // Create empty constraint files instead of missing files
-        // With current implementation, missing cache entries just log a warning
+        // Required files exist, but the additional-constraints workbook has no parameters.
         createEmptyConstraintWorkbook(constraintsDir);
+        Files.createFile(constraintsDir.resolve("test.xlsx"));
 
         when(trajectoryRepository.save(any())).thenAnswer((Answer<TrajectoryEntity>) inv -> inv.getArgument(0));
 
         // Should complete without error when constraints file exists but is empty
         TrajectoryEntity result = service.processStStorageFile(trajectoryToUse, horizon, 1, false, area, technology);
         assertThat(result).isNotNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "NONE, 'Additional-constraints.xlsx, test.xlsx'",
+            "ADDITIONAL, Additional-constraints.xlsx",
+            "CAPACITY, test.xlsx"
+    })
+    void shouldThrowWhenRequiredConstraintsFilesAreMissing(String filesToCreate, String expectedMissingFiles)
+            throws IOException {
+        String horizon = "2029-2030";
+        String technology = "EV";
+        String area = "FR";
+        String trajectoryToUse = "cluster_ev_test";
+
+        Path xlsx = createWorkbookWithConstraints(horizon.split("-")[1], area, "cluster1");
+        placeInClusters(xlsx, technology, trajectoryToUse + ".xlsx");
+
+        if (!"NONE".equals(filesToCreate)) {
+            Path constraintsDir = tempDir.resolve("trajectories/STS").resolve(technology).resolve("constraints");
+            Files.createDirectories(constraintsDir);
+            if (!"ADDITIONAL".equals(filesToCreate)) {
+                Files.createFile(constraintsDir.resolve("Additional-constraints.xlsx"));
+            }
+            if (!"CAPACITY".equals(filesToCreate)) {
+                Files.createFile(constraintsDir.resolve("test.xlsx"));
+            }
+        }
+
+        assertThatThrownBy(() -> service.processStStorageFile(
+                trajectoryToUse, horizon, 1, false, area, technology))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getMessage()).isEqualTo(
+                            "File(s) {0} not found under STS/BATTERY/constraints for trajectory {1}");
+                    assertThat(exception.getErrorMessageArguments()).containsExactly(
+                            expectedMissingFiles, trajectoryToUse + ".xlsx");
+                });
+        verify(trajectoryRepository, never()).save(any());
     }
 
     @ParameterizedTest
@@ -1040,6 +1083,11 @@ class StStorageFileProcessorServiceImplTest {
         }
 
         placeInClusters(xlsx, technology, "cluster_battery_test.xlsx");
+
+        Path constraintsDir = tempDir.resolve("trajectories/STS").resolve(technology).resolve("constraints");
+        Files.createDirectories(constraintsDir);
+        Files.createFile(constraintsDir.resolve("Additional-constraints.xlsx"));
+        Files.createFile(constraintsDir.resolve("test.xlsx"));
 
         when(trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
                 anyString(), anyString(), anyString(), anyString(), anyString()))
