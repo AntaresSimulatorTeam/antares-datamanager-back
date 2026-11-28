@@ -385,8 +385,8 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             List<String> missingFiles = isOptionalStsFileMissing(stsTsPath, SERIES_FILES, null);
             if (!missingFiles.isEmpty()) {
                 throw BusinessException.builder()
-                        .errorMessageArguments(List.of(String.join(", ", missingFiles), trajectoryFileName))
-                        .message("Can not import : Missing TS files: {0} for trajectory {1}")
+                        .errorMessageArguments(List.of(String.join(", ", missingFiles), rowAreaName, trajectoryFileName))
+                        .message("Missing TS files: {0} for {1} in trajectory {2}")
                         .build();
             }
             stStorageEntity.setTsPath(stsTsPath.toString());
@@ -394,6 +394,14 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         Boolean stsConstraintsFlag = getBooleanCell(row, CONSTRAINTS_INDEX);
         if (Boolean.TRUE.equals(stsConstraintsFlag)) {
             log.info("STS constraints enabled for trajectory={}, area={}, cluster={}", trajectoryFileName, rowAreaName, clusterName);
+            Path stsConstraintsPath = buildStsOptionalFilesPath(trajectoryFilePath, null, technology, null, CONSTRAINTS_FILES);
+            List<String> missingFiles = isOptionalStsFileMissing(stsConstraintsPath, CONSTRAINTS_FILES, trajectoryFileName);
+            if (!missingFiles.isEmpty()) {
+                throw BusinessException.builder()
+                        .errorMessageArguments(List.of(String.join(", ", missingFiles), trajectoryFileName))
+                        .message("File(s) {0} not found under STS/BATTERY/constraints for trajectory {1}")
+                        .build();
+            }
             handleStsConstraints(
                     trajectoryFilePath,
                     rowAreaName,
