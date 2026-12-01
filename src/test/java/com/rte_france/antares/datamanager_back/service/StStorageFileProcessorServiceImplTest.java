@@ -1744,4 +1744,28 @@ class StStorageFileProcessorServiceImplTest {
         hour.setParameter(param);
         return param;
     }
+
+    @Test
+    void shouldThrowWhenOthersAndNoStudyAreaInStsFile() throws IOException {
+        Path xlsx = createWorkbookWithAreas("2030", "XX");
+        placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
+
+        assertThatThrownBy(() ->
+                service.processStStorageFile("cluster_battery_test", "2029-2030", 1, false, "OTHERS", "battery")
+        ).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("None of the areas of trajectory AREA are present in STS trajectory");
+    }
+
+    @Test
+    void shouldThrowWhenAreaIsMissingInStsRow() throws IOException {
+        Path xlsx = createWorkbookWithAreas("2030", "");
+        placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
+
+        assertThatThrownBy(() ->
+                service.processStStorageFile("cluster_battery_test", "2029-2030", 1, false, "FR", "battery")
+        ).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getMessage()).contains("Area is missing in STS trajectory");
+            assertThat(ex.getErrorMessageArguments()).containsExactly("cluster_battery_test.xlsx", "1");
+        });
+    }
 }
