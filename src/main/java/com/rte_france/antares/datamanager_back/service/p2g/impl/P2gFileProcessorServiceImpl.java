@@ -81,6 +81,22 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
             "Methanation"
     );
 
+    private static final String ERROR_PROCESS_P2G_FILE_FAILED = "Could not process P2G file: ";
+    private static final String ERROR_PARAMETERS_TAB_MISSING_IN_P2G_CAPACITY = "Parameters tab does not exist in the P2G Capacity trajectory {0}";
+    private static final String ERROR_HORIZON_TAB_MISSING_IN_P2G_CAPACITY = "Horizon tab {0} does not exist in the P2G Capacity trajectory {1}";
+    private static final String ERROR_NO_DATA_IN_P2G_TAB = "No data in {0} tab in P2G trajectory {1}";
+    private static final String ERROR_REQUIRED_FILES_MISSING_IN_P2G = "Required files are missing: {0} in P2G trajectory {1}";
+    private static final String ERROR_MISSING_TAB_IN_P2G = "Missing tab {0} in P2G trajectory {1}";
+    private static final String ERROR_MISSING_HORIZON_IN_P2G_CAPACITY_PARAMETERS = "Missing horizon '{0}' in parameters tab in P2G Capacity trajectory {1}";
+    private static final String ERROR_MISSING_PARAMETERS_IN_P2G_CAPACITY_PARAMETERS = "Missing parameters {0} in parameters tab in P2G Capacity trajectory {1}";
+    private static final String ERROR_PARAMETER_VALUE_NOT_NUMERIC_IN_P2G_CAPACITY = "Parameter Value {0} must be numeric in parameters tab in P2G Capacity trajectory {1}";
+    private static final String ERROR_NO_STUDY_AREA_IN_P2G_CAPACITY_HORIZON_TAB = "No area of the study is present in horizon tab in P2G Capacity trajectory {0}";
+    private static final String ERROR_COLUMN_NOT_NUMERIC_IN_TRAJECTORY_HORIZON_TAB = "Column {0} must be numeric in horizon tab of trajectory {1}";
+    private static final String ERROR_MISSING_HORIZON_IN_P2G_COSTS = "Missing horizon '{0}' in P2G Costs trajectory {1}";
+    private static final String ERROR_P2G_TYPE_VALUE_NOT_NUMERIC_IN_P2G_COSTS = "P2G Type Value {0} must be numeric in P2G Costs trajectory {1}";
+    private static final String ERROR_MISSING_P2G_TYPE_IN_P2G_COSTS = "Missing P2G Type {0} in P2G Costs trajectory {1}";
+    private static final String ERROR_MISSING_VALUE_IN_P2G_MARKET_BID = "Missing {0} in P2G Market Bid trajectory {1}";
+
     @Override
     public TrajectoryEntity processCapacityP2gFile(
             String trajectoryToUse,
@@ -113,7 +129,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
 
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Could not process P2G file: " + e.getMessage())
+                    .message(ERROR_PROCESS_P2G_FILE_FAILED + e.getMessage())
                     .cause(e)
                     .build();
         }
@@ -129,7 +145,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         if (!missingParametersTabs.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectoryToUse))
-                    .message("Parameters tab does not exist in the P2G Capacity trajectory {0}")
+                    .message(ERROR_PARAMETERS_TAB_MISSING_IN_P2G_CAPACITY)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -140,7 +156,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         if (!missingHorizonTabs.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(String.join(", ", missingHorizonTabs), trajectoryToUse))
-                    .message("Horizon tab {0} does not exist in the P2G Capacity trajectory {1}")
+                    .message(ERROR_HORIZON_TAB_MISSING_IN_P2G_CAPACITY)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -149,7 +165,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
             String dataMissing = capacityEntities.isEmpty() ? horizon : SHEET_PARAMETERS;
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(dataMissing, trajectoryToUse))
-                    .message("No data in {0} tab in P2G trajectory {1}")
+                    .message(ERROR_NO_DATA_IN_P2G_TAB)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -179,7 +195,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         if (!missingFiles.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(String.join(", ", missingFiles), trajectoryFilePath.getFileName().toString()))
-                    .message("Required files are missing: {0} in P2G trajectory {1}")
+                    .message(ERROR_REQUIRED_FILES_MISSING_IN_P2G)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -194,7 +210,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         if (!missingCostsTabs.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(SHEET_COSTS, trajectoryToUse))
-                    .message("Missing tab {0} in P2G trajectory {1}")
+                    .message(ERROR_MISSING_TAB_IN_P2G)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -218,7 +234,8 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         yearColIndex = getYearColIndex(1, lastCol, header, horizon, yearColIndex);
         if (yearColIndex == -1) {
             throw BusinessException.builder()
-                    .message("Missing horizon '" + horizon + "' in parameters tab in P2G Capacity trajectory " + trajectory.getFileName())
+                    .message(ERROR_MISSING_HORIZON_IN_P2G_CAPACITY_PARAMETERS)
+                    .errorMessageArguments(List.of(horizon, trajectory.getFileName()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -237,7 +254,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
                     .toList();
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(String.join(", ", missingParameters), trajectory.getFileName()))
-                    .message("Missing parameters {0} in parameters tab in P2G Capacity trajectory {1}")
+                    .message(ERROR_MISSING_PARAMETERS_IN_P2G_CAPACITY_PARAMETERS)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         } 
@@ -264,7 +281,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         if (!isNumericCellAndNotBlank(parameterCell)) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(parameterName != null ? parameterName : "", trajectory.getFileName()))
-                    .message("Parameter Value {0} must be numeric in parameters tab in P2G Capacity trajectory {1}")
+                    .message(ERROR_PARAMETER_VALUE_NOT_NUMERIC_IN_P2G_CAPACITY)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -293,7 +310,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         if (areaNames.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectory.getFileName()))
-                    .message("No area of the study is present in horizon tab in P2G Capacity trajectory {0}")
+                    .message(ERROR_NO_STUDY_AREA_IN_P2G_CAPACITY_HORIZON_TAB)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -327,7 +344,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
                         // Cell is not empty but not numeric - this is an error
                         throw BusinessException.builder()
                                 .errorMessageArguments(List.of(column.getKey(), trajectory.getFileName()))
-                                .message("Column {0} must be numeric in horizon tab of trajectory {1}")
+                                .message(ERROR_COLUMN_NOT_NUMERIC_IN_TRAJECTORY_HORIZON_TAB)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build();
                     }
@@ -367,7 +384,8 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         yearColIndex = getYearColIndex(1, lastCol, header, horizonYear, yearColIndex);
         if (yearColIndex == -1) {
             throw BusinessException.builder()
-                    .message("Missing horizon '" + horizonYear + "' in P2G Costs trajectory " + trajectory.getFileName())
+                    .message(ERROR_MISSING_HORIZON_IN_P2G_COSTS)
+                    .errorMessageArguments(List.of(horizonYear, trajectory.getFileName()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -390,7 +408,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
             if (!isNumericCellAndNotBlank(costCell)) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(typeName != null ? typeName : "", trajectory.getFileName()))
-                        .message("P2G Type Value {0} must be numeric in P2G Costs trajectory {1}")
+                        .message(ERROR_P2G_TYPE_VALUE_NOT_NUMERIC_IN_P2G_COSTS)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -411,7 +429,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
                     .toList();
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(String.join(", ", missingType), trajectory.getFileName()))
-                    .message("Missing P2G Type {0} in P2G Costs trajectory {1}")
+                    .message(ERROR_MISSING_P2G_TYPE_IN_P2G_COSTS)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -444,7 +462,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         if (Files.notExists(modulationFilePath)) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(modulationFileName, trajectoryToUse))
-                    .message("Missing {0} in P2G Market Bid trajectory {1}")
+                    .message(ERROR_MISSING_VALUE_IN_P2G_MARKET_BID)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
