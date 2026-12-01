@@ -49,6 +49,12 @@ public class NuclearBindingConstraintAssemblerServiceImpl implements NuclearBind
     private static final String CONSTRAINT_MAX_WEEKLY = "nuc_modulation_max_weekly";
     private static final String CONSTRAINT_GROUP_NAME = "scenarised";
 
+    private static final String ERROR_ASSEMBLE_NUCLEAR_BINDING_CONSTRAINTS_FAILED = "Failed to assemble nuclear binding constraints for trajectory: {0}";
+    private static final String ERROR_INVALID_NUCLEAR_TALON_PATH = "Invalid nuclear talon path: {0}";
+    private static final String ERROR_ASSEMBLE_NUCLEAR_TALON_BINDING_CONSTRAINT_FAILED = "Failed to assemble nuclear talon binding constraint for trajectory: {0}";
+    private static final String ERROR_DUPLICATE_NUCLEAR_MODULATION_COEFFICIENT = "Duplicate nuclear modulation coefficient found for trajectory ";
+    private static final String ERROR_INVALID_NUCLEAR_TS_MODULATION_PATH = "Invalid nuclear TS modulation path: {0}";
+
     private static final String XLSX_SUFFIX = ".xlsx";
     private static final List<String> TALON_PREFIX_CANDIDATES = List.of(
             NuclearFilePrefixes.TALON_FILE_PREFIX,
@@ -87,7 +93,7 @@ public class NuclearBindingConstraintAssemblerServiceImpl implements NuclearBind
         } catch (IOException e) {
             throw TechnicalException.builder()
                     .errorMessageArguments(List.of(modulationTrajectory.getFileName()))
-                    .message("Failed to assemble nuclear binding constraints for trajectory: {0}")
+                    .message(ERROR_ASSEMBLE_NUCLEAR_BINDING_CONSTRAINTS_FAILED)
                     .cause(e)
                     .build();
         }
@@ -100,7 +106,7 @@ public class NuclearBindingConstraintAssemblerServiceImpl implements NuclearBind
 
         try {
             Path relativePath = buildTalonRelativePath(talonTrajectory.getFileName());
-            Path talonPath = resolveValidatedNasPath(relativePath, "Invalid nuclear talon path: {0}");
+            Path talonPath = resolveValidatedNasPath(relativePath, ERROR_INVALID_NUCLEAR_TALON_PATH);
 
             int nbColumns = nasFileService.countXlsxColumns(talonPath, horizonYear);
             String arrowFile = nasFileService.readAndSaveMatrixToNas(talonPath, properties.getNuclearTalonTsOutputDirectory(), horizonYear, false);
@@ -110,7 +116,7 @@ public class NuclearBindingConstraintAssemblerServiceImpl implements NuclearBind
         } catch (IOException e) {
             throw TechnicalException.builder()
                     .errorMessageArguments(List.of(talonTrajectory.getFileName()))
-                    .message("Failed to assemble nuclear talon binding constraint for trajectory: {0}")
+                    .message(ERROR_ASSEMBLE_NUCLEAR_TALON_BINDING_CONSTRAINT_FAILED)
                     .cause(e)
                     .build();
         }
@@ -124,7 +130,7 @@ public class NuclearBindingConstraintAssemblerServiceImpl implements NuclearBind
                         NuclearModulationParameterEntity::getValue,
                         (a, b) -> {
                             throw TechnicalException.builder()
-                                    .message("Duplicate nuclear modulation coefficient found for trajectory " + trajectoryId)
+                                    .message(ERROR_DUPLICATE_NUCLEAR_MODULATION_COEFFICIENT + trajectoryId)
                                     .build();
                         }));
     }
@@ -165,7 +171,7 @@ public class NuclearBindingConstraintAssemblerServiceImpl implements NuclearBind
 
     private String convertSingleTsFile(String trajectoryName, String tsType, String horizonYear) throws IOException {
         Path relativePath = buildTsRelativePath(trajectoryName, tsType);
-        Path tsPath = resolveValidatedNasPath(relativePath, "Invalid nuclear TS modulation path: {0}");
+        Path tsPath = resolveValidatedNasPath(relativePath, ERROR_INVALID_NUCLEAR_TS_MODULATION_PATH);
         return nasFileService.readAndSaveMatrixToNas(tsPath, properties.getNuclearModulationTsOutputDirectory(), horizonYear, false);
     }
 
@@ -178,7 +184,7 @@ public class NuclearBindingConstraintAssemblerServiceImpl implements NuclearBind
 
     private int countModulationTsColumns(String trajectoryName, String horizonYear) throws IOException {
         Path minWeeklyRelativePath = buildTsRelativePath(trajectoryName, TS_MIN_WEEKLY);
-        Path minWeeklyPath = resolveValidatedNasPath(minWeeklyRelativePath, "Invalid nuclear TS modulation path: {0}");
+        Path minWeeklyPath = resolveValidatedNasPath(minWeeklyRelativePath, ERROR_INVALID_NUCLEAR_TS_MODULATION_PATH);
         return nasFileService.countXlsxColumns(minWeeklyPath, horizonYear);
     }
 
@@ -199,7 +205,7 @@ public class NuclearBindingConstraintAssemblerServiceImpl implements NuclearBind
         Path talonDirectory = Path.of(properties.getNuclearTalonDirectory());
         for (String prefix : TALON_PREFIX_CANDIDATES) {
             Path candidate = talonDirectory.resolve(buildTalonFileName(prefix, storedFileName));
-            if (Files.exists(resolveValidatedNasPath(candidate, "Invalid nuclear talon path: {0}"))) {
+            if (Files.exists(resolveValidatedNasPath(candidate, ERROR_INVALID_NUCLEAR_TALON_PATH))) {
                 return candidate;
             }
         }

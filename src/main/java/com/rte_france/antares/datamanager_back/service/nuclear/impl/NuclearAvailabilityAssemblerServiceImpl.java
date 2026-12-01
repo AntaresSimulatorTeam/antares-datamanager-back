@@ -48,6 +48,16 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
     private static final int HOURS_PER_DAY = 24;
     private static final int MAX_ROWS_PER_YEAR = 365;
 
+    private static final String ERROR_INVALID_NUCLEAR_LT_PATH = "Invalid nuclear LT path: {0}";
+    private static final String ERROR_ASSEMBLE_NUCLEAR_LT_AVAILABILITY_SERIES_FAILED = "Failed to assemble nuclear LT availability series for trajectory: {0}";
+    private static final String ERROR_INVALID_NUCLEAR_EPR_PATH = "Invalid nuclear EPR path: {0}";
+    private static final String ERROR_ASSEMBLE_NUCLEAR_EPR_AVAILABILITY_SERIES_FAILED = "Failed to assemble nuclear EPR availability series for trajectory: {0}";
+    private static final String ERROR_INVALID_NUCLEAR_SMR_PATH = "Invalid nuclear SMR path: {0}";
+    private static final String ERROR_READ_NUCLEAR_SMR_AVAILABILITY_POOL_FAILED = "Failed to read nuclear SMR availability pool for trajectory: {0}";
+    private static final String ERROR_WRITE_NUCLEAR_SMR_AVAILABILITY_POOL_FAILED = "Failed to write nuclear SMR availability pool for trajectory: {0}";
+    private static final String ERROR_NUCLEAR_SMR_CLUSTER_NO_VALID_UNIT_COUNT = "Nuclear SMR cluster {0} has no valid unit count for availability mixage";
+    private static final String ERROR_INVALID_NUCLEAR_FILE_PATH = "Invalid nuclear file path: {0}";
+
     /**
      * Explicit, not name-derived: which referential designation backs which LT cluster names.
      */
@@ -125,7 +135,7 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
         Path relativePath = Path.of(properties.getNuclearLtDirectory())
                 .resolve(ltTrajectory.getFileName())
                 .resolve(LT_SIMU_FILE_PREFIX + horizon + XLSX_SUFFIX);
-        Path ltPath = resolveValidatedNasPath(relativePath, "Invalid nuclear LT path: {0}");
+        Path ltPath = resolveValidatedNasPath(relativePath, ERROR_INVALID_NUCLEAR_LT_PATH);
 
         try {
             Set<String> whitelist = loadWhitelist(designation);
@@ -148,7 +158,7 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
         } catch (IOException e) {
             throw TechnicalException.builder()
                     .errorMessageArguments(List.of(ltTrajectory.getFileName()))
-                    .message("Failed to assemble nuclear LT availability series for trajectory: {0}")
+                    .message(ERROR_ASSEMBLE_NUCLEAR_LT_AVAILABILITY_SERIES_FAILED)
                     .cause(e)
                     .build();
         }
@@ -193,7 +203,7 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
         try {
             Path relativePath = resolvePrefixedRelativePath(properties.getNuclearEprDirectory(),
                     NuclearFilePrefixes.EPR_FILE_PREFIX, eprTrajectory.getFileName());
-            Path eprPath = resolveValidatedNasPath(relativePath, "Invalid nuclear EPR path: {0}");
+            Path eprPath = resolveValidatedNasPath(relativePath, ERROR_INVALID_NUCLEAR_EPR_PATH);
 
             TimeSeriesMatrix pool = nuclearTimeSeriesReader.readFromXlsx(eprPath, horizonYear, true);
             List<TimeSeriesMatrixColumn> hourlyColumns = pool.columns().stream()
@@ -205,7 +215,7 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
         } catch (IOException e) {
             throw TechnicalException.builder()
                     .errorMessageArguments(List.of(eprTrajectory.getFileName()))
-                    .message("Failed to assemble nuclear EPR availability series for trajectory: {0}")
+                    .message(ERROR_ASSEMBLE_NUCLEAR_EPR_AVAILABILITY_SERIES_FAILED)
                     .cause(e)
                     .build();
         }
@@ -253,7 +263,7 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
         try {
             Path relativePath = resolvePrefixedRelativePath(properties.getNuclearSmrDirectory(),
                     NuclearFilePrefixes.SMR_FILE_PREFIX, smrTrajectory.getFileName());
-            Path smrPath = resolveValidatedNasPath(relativePath, "Invalid nuclear SMR path: {0}");
+            Path smrPath = resolveValidatedNasPath(relativePath, ERROR_INVALID_NUCLEAR_SMR_PATH);
 
             TimeSeriesMatrix pool = nuclearTimeSeriesReader.readFromXlsx(smrPath, horizonYear, true);
             return pool.columns().stream()
@@ -262,7 +272,7 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
         } catch (IOException e) {
             throw TechnicalException.builder()
                     .errorMessageArguments(List.of(smrTrajectory.getFileName()))
-                    .message("Failed to read nuclear SMR availability pool for trajectory: {0}")
+                    .message(ERROR_READ_NUCLEAR_SMR_AVAILABILITY_POOL_FAILED)
                     .cause(e)
                     .build();
         }
@@ -276,7 +286,7 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
         } catch (IOException e) {
             throw TechnicalException.builder()
                     .errorMessageArguments(List.of(smrTrajectory.getFileName()))
-                    .message("Failed to write nuclear SMR availability pool for trajectory: {0}")
+                    .message(ERROR_WRITE_NUCLEAR_SMR_AVAILABILITY_POOL_FAILED)
                     .cause(e)
                     .build();
         }
@@ -286,7 +296,7 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
         Integer unitCount = dto.getUnitCount();
         if (unitCount == null || unitCount <= 0) {
             throw BusinessException.builder()
-                    .message("Nuclear SMR cluster {0} has no valid unit count for availability mixage")
+                    .message(ERROR_NUCLEAR_SMR_CLUSTER_NO_VALID_UNIT_COUNT)
                     .errorMessageArguments(List.of(clusterName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -302,7 +312,7 @@ public class NuclearAvailabilityAssemblerServiceImpl implements NuclearAvailabil
         Path directory = Path.of(directoryProperty);
         for (String candidatePrefix : List.of(prefix, prefix.toLowerCase(Locale.ROOT))) {
             Path candidate = directory.resolve(buildPrefixedFileName(candidatePrefix, storedFileName));
-            if (Files.exists(resolveValidatedNasPath(candidate, "Invalid nuclear file path: {0}"))) {
+            if (Files.exists(resolveValidatedNasPath(candidate, ERROR_INVALID_NUCLEAR_FILE_PATH))) {
                 return candidate;
             }
         }
