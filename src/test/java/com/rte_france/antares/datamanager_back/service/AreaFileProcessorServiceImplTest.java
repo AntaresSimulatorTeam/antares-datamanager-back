@@ -2,6 +2,7 @@ package com.rte_france.antares.datamanager_back.service;
 
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.dto.UserInfoDto;
+import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.AreaConfigRepository;
 import com.rte_france.antares.datamanager_back.repository.AreaRepository;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
@@ -26,6 +27,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -146,5 +148,42 @@ class AreaFileProcessorServiceImplTest {
 
         verify(trajectoryRepository, times(1)).save(any());
         verify(areaConfigRepository, times(1)).saveAll(any());
+    }
+
+    @Test
+    void processAreaFile_shouldKeepAreaNameAsWritten() throws IOException {
+        Path file = CreateExcelTestUtil.createExcelFile(tempDir, "MixedCase.xlsx", "2030-2031",
+                List.of("areas", "district", "spilled energy cost", "unsupplied energy cost", "x", "y", "r", "g", "b"),
+                List.of(List.of(" DEkf ", "district1", 1.2, 30.2, 3, 4, 1, 2, 3)));
+        when(userService.getCurrentUserDetails()).thenReturn(UserInfoDto.builder().nni("CF001").build());
+        when(trajectoryRepository.findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(any(), any(), any())).thenReturn(Optional.empty());
+        when(areaRepository.findAreaByNameIgnoreCase("DEkf")).thenReturn(Optional.empty());
+
+        areaFileProcessorService.processAreaFile(file, "2030-2031", TrajectoryType.AREA);
+
+        ArgumentCaptor<AreaEntity> captor = ArgumentCaptor.forClass(AreaEntity.class);
+        verify(areaRepository).save(captor.capture());
+        assertEquals("DEkf", captor.getValue().getName());
+    }
+
+    @Test
+    void processAreaFile_shouldRejectAreaExistingWithAnotherCaseWithoutWritingAnything() throws IOException {
+        Path file = CreateExcelTestUtil.createExcelFile(tempDir, "Conflict.xlsx", "2030-2031",
+                List.of("areas", "district", "spilled energy cost", "unsupplied energy cost", "x", "y", "r", "g", "b"),
+                List.of(
+                        List.of("FR", "district1", 1.2, 30.2, 3, 4, 1, 2, 3),
+                        List.of("DEkf", "district1", 1.2, 30.2, 3, 4, 1, 2, 3)));
+        when(userService.getCurrentUserDetails()).thenReturn(UserInfoDto.builder().nni("CF001").build());
+        when(trajectoryRepository.findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(any(), any(), any())).thenReturn(Optional.empty());
+        when(areaRepository.findAreaByNameIgnoreCase("FR")).thenReturn(Optional.of(AreaEntity.builder().name("FR").build()));
+        when(areaRepository.findAreaByNameIgnoreCase("DEkf")).thenReturn(Optional.of(AreaEntity.builder().name("DEKF").build()));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> areaFileProcessorService.processAreaFile(file, "2030-2031", TrajectoryType.AREA));
+
+        assertEquals(List.of("DEkf (DEKF)", "AREA"), exception.getErrorMessageArguments());
+        verify(areaRepository, never()).save(any());
+        verify(areaConfigRepository, never()).saveAll(any());
+        verify(trajectoryRepository, never()).save(any());
     }
 }

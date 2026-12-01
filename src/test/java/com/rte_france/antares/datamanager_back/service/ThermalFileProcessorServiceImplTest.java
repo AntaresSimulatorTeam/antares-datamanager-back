@@ -447,6 +447,28 @@ class ThermalFileProcessorServiceImplTest {
     }
 
     @Test
+    void checkPowerAndNumberWithSameToUse_shouldGroupRowsOfTheSameAreaWhateverTheCase() {
+        List<ThermalClusterCapacityEntity> entities = List.of(
+                ThermalClusterCapacityEntity.builder()
+                        .area("DEkf")
+                        .thermalClusterRef(ThermalClusterRef.builder().name("Cluster1").build())
+                        .category(CategoryEnum.POWER)
+                        .toUse(true)
+                        .build(),
+                ThermalClusterCapacityEntity.builder()
+                        .area("DEKF")
+                        .thermalClusterRef(ThermalClusterRef.builder().name("Cluster1").build())
+                        .category(CategoryEnum.NUMBER)
+                        .toUse(true)
+                        .build()
+        );
+
+        assertDoesNotThrow(() ->
+                ThermalFileProcessorServiceImpl.checkPowerAndNumberWithSameToUse(entities, TRAJECTORY_NAME)
+        );
+    }
+
+    @Test
     void checkPowerAndNumberWithSameToUse_shouldThrowExceptionWhenPowerCategoryIsMissing() {
         List<ThermalClusterCapacityEntity> entities = List.of(
                 ThermalClusterCapacityEntity.builder()

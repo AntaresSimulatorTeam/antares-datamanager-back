@@ -2,6 +2,7 @@ package com.rte_france.antares.datamanager_back.service.area_link.impl;
 
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.dto.UserInfoDto;
+import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.repository.AreaConfigRepository;
 import com.rte_france.antares.datamanager_back.repository.AreaRepository;
@@ -11,6 +12,7 @@ import com.rte_france.antares.datamanager_back.repository.model.AreaEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.area_link.AreaFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import com.rte_france.antares.datamanager_back.util.ExecutionTime;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.AreasValidator;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.ExcelCommonValidator;
@@ -19,6 +21,7 @@ import com.rte_france.antares.datamanager_back.util.excel_file_validators.column
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -68,7 +71,7 @@ public class AreaFileProcessorServiceImpl implements AreaFileProcessorService {
             version = trajectoryEntity.get().getVersion();
         }
 
-        return saveTrajectory(buildTrajectory(path, version, horizon, createdBy, trajectoryType, null, null, null), buildAreaConfigList(path, updatedHorizon));
+        return saveTrajectory(buildTrajectory(path, version, horizon, createdBy, trajectoryType, null, null, null), buildAreaConfigList(path, updatedHorizon, trajectoryType));
     }
 
     public TrajectoryEntity saveTrajectory(TrajectoryEntity trajectory, List<AreaConfigEntity> areaConfigEntities) {
@@ -79,12 +82,14 @@ public class AreaFileProcessorServiceImpl implements AreaFileProcessorService {
         return trajectoryRepository.save(trajectory);
     }
 
-    private List<AreaConfigEntity> buildAreaConfigList(Path path, String horizon) {
+    private List<AreaConfigEntity> buildAreaConfigList(Path path, String horizon, TrajectoryType trajectoryType) {
 
         try (InputStream inputStream = Files.newInputStream(path);
              Workbook workbook = WorkbookFactory.create(inputStream)) {
 
             Sheet sheet = workbook.getSheet(horizon);
+            // Checked before anything is written
+            rejectCaseConflicts(sheet, trajectoryType);
             List<AreaConfigEntity> areaConfigEntities = new ArrayList<>();
             Row header = sheet.getRow(0);
             for (Row row : sheet) {
@@ -112,8 +117,32 @@ public class AreaFileProcessorServiceImpl implements AreaFileProcessorService {
                 (firstCell.getCellType() == CellType.STRING && firstCell.getStringCellValue().trim().isEmpty());
     }
 
+    // The same area written with another case in the same file throws
+    private void rejectCaseConflicts(Sheet sheet, TrajectoryType trajectoryType) {
+        Set<String> conflicts = new TreeSet<>();
+        for (Row row : sheet) {
+            if (row.getRowNum() == 0 || isRowEmpty(row)) continue;
+            String name = areaName(row);
+            areaRepository.findAreaByNameIgnoreCase(name)
+                    .map(AreaEntity::getName)
+                    .filter(existing -> !existing.equals(name))
+                    .ifPresent(existing -> conflicts.add(name + " (" + existing + ")"));
+        }
+        if (!conflicts.isEmpty()) {
+            throw BusinessException.builder()
+                    .message("Area(s) {0} of {1} trajectory already exist with another case. An area name must be written the same way in every file.")
+                    .errorMessageArguments(List.of(String.join(", ", conflicts), trajectoryType.name()))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
+        }
+    }
+
+    private static String areaName(Row row) {
+        return AreaNaming.trimName(ExcelCommonValidator.getCellValue(row.getCell(AreaColumns.AREAS.getIndex())));
+    }
+
     private AreaEntity findOrCreateAreaEntity(Row area) {
-        String name = ExcelCommonValidator.getCellValue(area.getCell(AreaColumns.AREAS.getIndex())).trim().toUpperCase(Locale.ROOT);
+        String name = areaName(area);
 
         AreaEntity entity = areaRepository.findAreaByNameIgnoreCase(name).orElseGet(() -> AreaEntity.builder().name(name).build());
         entity.setX(area.getCell(AreaColumns.X.getIndex()).getNumericCellValue());

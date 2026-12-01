@@ -219,7 +219,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
             for (Row row : sheet) {
                 if (row.getRowNum() == 0 || isRowEmpty(row)) continue;
 
-                String rowArea = row.getCell(1).getStringCellValue().toUpperCase();
+                String rowArea = row.getCell(1).getStringCellValue().trim();
 
                 if (rowArea.isEmpty()) continue;
                 String trajectoryName = path.getFileName().toString();
@@ -656,7 +656,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
 
     public static void checkPowerAndNumberWithSameToUse(List<ThermalClusterCapacityEntity> thermalClusterCapacities, String fileName) {
         Map<String, List<ThermalClusterCapacityEntity>> grouped = thermalClusterCapacities.stream()
-                .collect(Collectors.groupingBy(e -> e.getArea() + "/" + e.getThermalClusterRef().getName()));
+                .collect(Collectors.groupingBy(e -> AreaNaming.keyPart(e.getArea()) + "/" + e.getThermalClusterRef().getName()));
 
         List<String> missingCategoryGroups = new ArrayList<>();
         List<String> invalidToUseGroups = new ArrayList<>();
