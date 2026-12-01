@@ -8,13 +8,15 @@ import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.LinkMeEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.area_link.LinkMeCoherenceCheckService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
+import com.rte_france.antares.datamanager_back.util.Utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * Implementation of LinkMeCoherenceCheckService.
@@ -56,21 +58,18 @@ public class LinkMeCoherenceCheckServiceImpl implements LinkMeCoherenceCheckServ
 
         for (LinkMeEntity linkMeEntity : linkMeEntities) {
             if (linkMeEntity.getNodeFrom() != null) {
-                nodeFromSet.add(linkMeEntity.getNodeFrom().toUpperCase());
+                nodeFromSet.add(linkMeEntity.getNodeFrom());
             }
             if (linkMeEntity.getNodeTo() != null) {
-                nodeToSet.add(linkMeEntity.getNodeTo().toUpperCase());
+                nodeToSet.add(linkMeEntity.getNodeTo());
             }
         }
 
-        // Extract area names from AREA trajectory
-        Set<String> areaNames = extractAreaNames(areaTrajectories);
-
-        // Extract area names from AREA_ME trajectory
-        Set<String> areaMeNames = extractAreaNames(areaMeTrajectories);
+        Set<AreaKey> areaNames = Utils.extractAreaKeysFromAreaConfigs(areaTrajectories);
+        Set<AreaKey> areaMeNames = Utils.extractAreaKeysFromAreaConfigs(areaMeTrajectories);
 
         // Validation RG1: nodeFrom must exist in AREA or AREA_ME
-        Set<String> missingNodeFromAreas = validateNodeFromAreas(nodeFromSet, areaNames, areaMeNames);
+        List<String> missingNodeFromAreas = validateNodeFromAreas(nodeFromSet, areaNames, areaMeNames);
         if (!missingNodeFromAreas.isEmpty()) {
             String missingAreasStr = String.join(", ", missingNodeFromAreas);
             log.error("Missing areas in nodeFrom: {}", missingAreasStr);
@@ -82,7 +81,7 @@ public class LinkMeCoherenceCheckServiceImpl implements LinkMeCoherenceCheckServ
         }
 
         // Validation RG2: nodeTo must exist in AREA_ME only
-        Set<String> missingNodeToAreas = validateNodeToAreas(nodeToSet, areaMeNames);
+        List<String> missingNodeToAreas = validateNodeToAreas(nodeToSet, areaMeNames);
         if (!missingNodeToAreas.isEmpty()) {
             String missingAreasStr = String.join(", ", missingNodeToAreas);
             log.error("Missing areas in nodeTo: {}", missingAreasStr);
@@ -97,43 +96,18 @@ public class LinkMeCoherenceCheckServiceImpl implements LinkMeCoherenceCheckServ
     }
 
     /**
-     * Extracts area names from trajectory entities.
-     * For AREA trajectories, extracts names from AreaConfigEntities.
-     * For AREA_ME trajectories, extracts area column values from the trajectory data.
-     *
-     * @param trajectories the trajectory entities
-     * @return set of area names in uppercase
-     */
-    private Set<String> extractAreaNames(List<TrajectoryEntity> trajectories) {
-        Set<String> areaNames = new HashSet<>();
-
-        for (TrajectoryEntity trajectory : trajectories) {
-            // For AREA trajectories, use the existing area configurations
-            if (trajectory.getAreaConfigEntities() != null) {
-                trajectory.getAreaConfigEntities().stream()
-                        .map(ac -> ac.getArea().getName().toUpperCase())
-                        .forEach(areaNames::add);
-            }
-        }
-
-        return areaNames;
-    }
-
-    /**
      * Validates that all nodeFrom areas exist in either AREA or AREA_ME.
      *
      * @param nodeFromSet set of nodeFrom areas to validate
      * @param areaNames set of AREA trajectory areas
      * @param areaMeNames set of AREA_ME trajectory areas
-     * @return set of missing areas
+     * @return the missing areas, as written
      */
-    private Set<String> validateNodeFromAreas(Set<String> nodeFromSet, Set<String> areaNames, Set<String> areaMeNames) {
-        Set<String> allValidAreas = new HashSet<>(areaNames);
+    private List<String> validateNodeFromAreas(Set<String> nodeFromSet, Set<AreaKey> areaNames, Set<AreaKey> areaMeNames) {
+        Set<AreaKey> allValidAreas = new HashSet<>(areaNames);
         allValidAreas.addAll(areaMeNames);
 
-        return nodeFromSet.stream()
-                .filter(nodeFrom -> !allValidAreas.contains(nodeFrom))
-                .collect(Collectors.toSet());
+        return AreaNaming.missingAreas(nodeFromSet, allValidAreas);
     }
 
     /**
@@ -141,11 +115,9 @@ public class LinkMeCoherenceCheckServiceImpl implements LinkMeCoherenceCheckServ
      *
      * @param nodeToSet set of nodeTo areas to validate
      * @param areaMeNames set of AREA_ME trajectory areas
-     * @return set of missing areas
+     * @return the missing areas, as written
      */
-    private Set<String> validateNodeToAreas(Set<String> nodeToSet, Set<String> areaMeNames) {
-        return nodeToSet.stream()
-                .filter(nodeTo -> !areaMeNames.contains(nodeTo))
-                .collect(Collectors.toSet());
+    private List<String> validateNodeToAreas(Set<String> nodeToSet, Set<AreaKey> areaMeNames) {
+        return AreaNaming.missingAreas(nodeToSet, areaMeNames);
     }
 }

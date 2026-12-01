@@ -10,6 +10,7 @@ import com.rte_france.antares.datamanager_back.repository.model.EfficiencyMeEnti
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -70,7 +71,7 @@ class EfficiencyMeFileProcessorServiceImplTest {
         when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
         when(antaresDataManagerProperties.getEfficiencyMeDirectory()).thenReturn("efficiency_me");
         when(userService.getCurrentUserDetails()).thenReturn(UserInfoDto.builder().nni("USER123").build());
-        when(multiEnergyCoherenceCheckService.getAreasMe(any())).thenReturn(Set.of("Z_P2G_NODE1", "Z_P2G_NODE2"));
+        when(multiEnergyCoherenceCheckService.getAreasMe(any())).thenReturn(AreaNaming.toAreaKeys(Set.of("Z_P2G_NODE1", "Z_P2G_NODE2")));
     }
 
     @Test
@@ -348,7 +349,7 @@ class EfficiencyMeFileProcessorServiceImplTest {
                 any(String.class), any(String.class), any(String.class)))
                 .thenReturn(Optional.empty());
         when(trajectoryRepository.save(any())).thenReturn(newTrajectory);
-        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(Set.of("OTHER_AREA"));
+        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(AreaNaming.toAreaKeys(Set.of("OTHER_AREA")));
 
         // When & Then
         BusinessException exception = assertThrows(BusinessException.class, () -> {
@@ -378,7 +379,7 @@ class EfficiencyMeFileProcessorServiceImplTest {
                 any(String.class), any(String.class), any(String.class)))
                 .thenReturn(Optional.empty());
         when(trajectoryRepository.save(any())).thenReturn(newTrajectory);
-        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(Set.of("Z_P2G_NODE1"));
+        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(AreaNaming.toAreaKeys(Set.of("Z_P2G_NODE1")));
 
         // When
         TrajectoryEntity result = service.saveEfficiencyMeTrajectoryInDb(trajectoryName, horizon, 1);

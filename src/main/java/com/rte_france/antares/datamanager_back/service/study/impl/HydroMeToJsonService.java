@@ -11,6 +11,8 @@ import com.rte_france.antares.datamanager_back.repository.model.HydroCapacityMeE
 import com.rte_france.antares.datamanager_back.repository.model.HydroParametersMeEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.common.impl.NasFileService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import com.rte_france.antares.datamanager_back.util.HydroWaterValuesFileUtil;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrix;
@@ -129,25 +131,25 @@ public class HydroMeToJsonService {
                                                TrajectoryEntity hydroReservoirLevelsMeTrajectory,
                                                TrajectoryEntity hydroTimeSeriesMeTrajectory,
                                                TrajectoryEntity hydroWaterValuesMeTrajectory) {
-        Map<String, HydroCapacityMeEntity> capacityByNode = loadCapacities(hydroCapacityMeTrajectory);
-        Map<String, HydroParametersMeEntity> parametersByNode = loadParameters(hydroParametersMeTrajectory);
-        Map<String, Map<String, BigDecimal>> allocationByNode = loadAllocations(hydroParametersMeTrajectory);
+        Map<AreaKey, HydroCapacityMeEntity> capacityByNode = loadCapacities(hydroCapacityMeTrajectory);
+        Map<AreaKey, HydroParametersMeEntity> parametersByNode = loadParameters(hydroParametersMeTrajectory);
+        Map<AreaKey, Map<String, BigDecimal>> allocationByNode = loadAllocations(hydroParametersMeTrajectory);
 
-        Map<String, String> nodeNames = new LinkedHashMap<>();
-        capacityByNode.values().forEach(c -> nodeNames.putIfAbsent(normalize(c.getNode()), c.getNode()));
-        parametersByNode.values().forEach(p -> nodeNames.putIfAbsent(normalize(p.getNode()), p.getNode()));
+        Map<AreaKey, String> nodeNames = new LinkedHashMap<>();
+        capacityByNode.forEach((key, c) -> nodeNames.putIfAbsent(key, c.getNode()));
+        parametersByNode.forEach((key, p) -> nodeNames.putIfAbsent(key, p.getNode()));
 
         if (nodeNames.isEmpty()) {
             return Collections.emptyMap();
         }
 
-        Map<String, String> generatingSeries = loadDailySeries(
+        Map<AreaKey, String> generatingSeries = loadDailySeries(
                 hydroCapacityMeTrajectory, capacityByNode, nodeNames, PmaxKind.GENERATING);
-        Map<String, String> pumpingSeries = loadDailySeries(
+        Map<AreaKey, String> pumpingSeries = loadDailySeries(
                 hydroCapacityMeTrajectory, capacityByNode, nodeNames, PmaxKind.PUMPING);
-        Map<String, String> reservoirSeries = buildReservoirTs(hydroReservoirLevelsMeTrajectory);
-        Map<String, Map<String, String>> timeSeries = buildTimeSeriesTs(hydroTimeSeriesMeTrajectory, nodeNames);
-        Map<String, String> waterValues = buildWaterValuesTs(hydroWaterValuesMeTrajectory, nodeNames);
+        Map<AreaKey, String> reservoirSeries = buildReservoirTs(hydroReservoirLevelsMeTrajectory);
+        Map<AreaKey, Map<String, String>> timeSeries = buildTimeSeriesTs(hydroTimeSeriesMeTrajectory, nodeNames);
+        Map<AreaKey, String> waterValues = buildWaterValuesTs(hydroWaterValuesMeTrajectory, nodeNames);
 
         Map<String, Object> hydroMeMap = new LinkedHashMap<>();
 
@@ -177,9 +179,9 @@ public class HydroMeToJsonService {
             }
 
             if (capacity != null) {
-                addPmaxEntry(nodeMap, nodeName, capacity.getGeneratingPmaxTimestep(), PmaxKind.GENERATING,
+                addPmaxEntry(nodeMap, key, capacity.getGeneratingPmaxTimestep(), PmaxKind.GENERATING,
                         capacity.getGeneratingPmax(), capacity.getHoursAtGeneratingPmax(), generatingSeries);
-                addPmaxEntry(nodeMap, nodeName, capacity.getPumpingPmaxTimestep(), PmaxKind.PUMPING,
+                addPmaxEntry(nodeMap, key, capacity.getPumpingPmaxTimestep(), PmaxKind.PUMPING,
                         capacity.getPumpingPmax(), capacity.getHoursAtPumpingPmax(), pumpingSeries);
             }
 
@@ -195,7 +197,7 @@ public class HydroMeToJsonService {
         return hydroMeMap;
     }
 
-    public Map<String, String> buildReservoirTs(TrajectoryEntity trajectory) {
+    public Map<AreaKey, String> buildReservoirTs(TrajectoryEntity trajectory) {
         if (trajectory == null) {
             return Collections.emptyMap();
         }
@@ -230,7 +232,7 @@ public class HydroMeToJsonService {
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
-            Map<String, String> reservoirSeries = new LinkedHashMap<>();
+            Map<AreaKey, String> reservoirSeries = new LinkedHashMap<>();
             for (Path file : reservoirFiles) {
                 TimeSeriesMatrix matrix = timeSeriesReader.readFromXlsx(
                         file, resolveHorizonSheet(trajectory.getHorizon()), true);
@@ -244,7 +246,9 @@ public class HydroMeToJsonService {
                 String arrowFileName = baseName + "_" + trajectory.getChecksum() + ARROW_EXTENSION;
                 nasFileService.saveMatrixToNasWithName(
                         withoutDate, arrowFileName, antaresDataManagerProperties.getHydroMeOutputDirectory());
-                reservoirSeries.put(normalize(nodeName), arrowFileName);
+                if (AreaNaming.trimName(nodeName) != null) {
+                    reservoirSeries.put(AreaKey.of(nodeName), arrowFileName);
+                }
                 log.info("Hydro ME reservoir series for {} saved to {}", baseName, arrowFileName);
             }
             return reservoirSeries;
@@ -257,8 +261,8 @@ public class HydroMeToJsonService {
         }
     }
 
-    private Map<String, Map<String, String>> buildTimeSeriesTs(
-            TrajectoryEntity trajectory, Map<String, String> nodeNames) {
+    private Map<AreaKey, Map<String, String>> buildTimeSeriesTs(
+            TrajectoryEntity trajectory, Map<AreaKey, String> nodeNames) {
         if (trajectory == null) {
             return Collections.emptyMap();
         }
@@ -280,7 +284,7 @@ public class HydroMeToJsonService {
 
         try (var directories = Files.list(trajectoryDirectory)) {
             List<Path> nodeDirectories = directories
-                    .filter(directory -> nodeNames.containsKey(normalize(directory.getFileName().toString())))
+                    .filter(directory -> AreaNaming.hasArea(nodeNames.keySet(), directory.getFileName().toString()))
                     .map(directory -> pathSecurityUtil.resolveSafePath(
                             trajectoryDirectory, directory.getFileName().toString()))
                     .filter(Files::isDirectory)
@@ -293,7 +297,7 @@ public class HydroMeToJsonService {
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
-            Map<String, Map<String, String>> result = new LinkedHashMap<>();
+            Map<AreaKey, Map<String, String>> result = new LinkedHashMap<>();
             for (Path nodeDirectory : nodeDirectories) {
                 String node = nodeDirectory.getFileName().toString();
                 Path rorFile = pathSecurityUtil.resolveSafePath(nodeDirectory, "ror.xlsx");
@@ -303,7 +307,7 @@ public class HydroMeToJsonService {
                         rorFile, node, ROR, trajectory));
                 nodeSeries.put(MOD, readAndSaveHydroTimeSeries(
                         modFile, node, MOD, trajectory));
-                result.put(normalize(node), nodeSeries);
+                result.put(AreaKey.of(node), nodeSeries);
             }
             return result;
         } catch (IOException e) {
@@ -356,8 +360,8 @@ public class HydroMeToJsonService {
         return arrowFileName;
     }
 
-    private Map<String, String> buildWaterValuesTs(
-            TrajectoryEntity trajectory, Map<String, String> nodeNames) {
+    private Map<AreaKey, String> buildWaterValuesTs(
+            TrajectoryEntity trajectory, Map<AreaKey, String> nodeNames) {
         if (trajectory == null) {
             return Collections.emptyMap();
         }
@@ -384,10 +388,10 @@ public class HydroMeToJsonService {
                     .filter(Files::isRegularFile)
                     .sorted()
                     .toList();
-            Map<String, String> valuesByNode = new LinkedHashMap<>();
+            Map<AreaKey, String> valuesByNode = new LinkedHashMap<>();
             for (Path xlsxFile : xlsxFiles) {
                 String fileName = xlsxFile.getFileName().toString().toLowerCase(Locale.ROOT);
-                List<Map.Entry<String, String>> matchingNodes = nodeNames.entrySet().stream()
+                List<Map.Entry<AreaKey, String>> matchingNodes = nodeNames.entrySet().stream()
                         .filter(entry -> HydroWaterValuesFileUtil.matchesNode(fileName, entry.getValue()))
                         .toList();
                 if (matchingNodes.size() > 1) {
@@ -403,7 +407,7 @@ public class HydroMeToJsonService {
                     continue;
                 }
 
-                Map.Entry<String, String> nodeEntry = matchingNodes.get(0);
+                Map.Entry<AreaKey, String> nodeEntry = matchingNodes.get(0);
                 TimeSeriesMatrix matrix;
                 try {
                     matrix = timeSeriesReader.readFromXlsx(
@@ -459,7 +463,7 @@ public class HydroMeToJsonService {
     private static void validateReservoirLevelsHeaders(TimeSeriesMatrix matrix, Path file) {
         List<String> headers = matrix.columns().stream()
                 .map(TimeSeriesMatrixColumn::name)
-                .map(HydroMeToJsonService::normalize)
+                .map(header -> header.trim().toLowerCase(Locale.ROOT))
                 .toList();
         if (!headers.equals(RESERVOIR_LEVELS_HEADERS)) {
             throw BusinessException.builder()
@@ -494,44 +498,44 @@ public class HydroMeToJsonService {
         return properties;
     }
 
-    private Map<String, HydroCapacityMeEntity> loadCapacities(TrajectoryEntity trajectory) {
+    private Map<AreaKey, HydroCapacityMeEntity> loadCapacities(TrajectoryEntity trajectory) {
         if (trajectory == null || trajectory.getId() == null) {
             return Collections.emptyMap();
         }
         List<HydroCapacityMeEntity> capacities = hydroCapacityMeRepository.findByTrajectoryIdOrderByNodeAsc(trajectory.getId());
-        Map<String, HydroCapacityMeEntity> byNode = new LinkedHashMap<>();
+        Map<AreaKey, HydroCapacityMeEntity> byNode = new LinkedHashMap<>();
         if (capacities != null) {
             capacities.stream()
                     .filter(c -> c != null && StringUtils.isNotBlank(c.getNode()))
-                    .forEach(c -> byNode.putIfAbsent(normalize(c.getNode()), c));
+                    .forEach(c -> byNode.putIfAbsent(AreaKey.of(c.getNode()), c));
         }
         return byNode;
     }
 
-    private Map<String, HydroParametersMeEntity> loadParameters(TrajectoryEntity trajectory) {
+    private Map<AreaKey, HydroParametersMeEntity> loadParameters(TrajectoryEntity trajectory) {
         if (trajectory == null || trajectory.getId() == null) {
             return Collections.emptyMap();
         }
         List<HydroParametersMeEntity> parameters = hydroParametersMeRepository.findByTrajectoryId(trajectory.getId());
-        Map<String, HydroParametersMeEntity> byNode = new LinkedHashMap<>();
+        Map<AreaKey, HydroParametersMeEntity> byNode = new LinkedHashMap<>();
         if (parameters != null) {
             parameters.stream()
                     .filter(p -> p != null && StringUtils.isNotBlank(p.getNode()))
-                    .forEach(p -> byNode.putIfAbsent(normalize(p.getNode()), p));
+                    .forEach(p -> byNode.putIfAbsent(AreaKey.of(p.getNode()), p));
         }
         return byNode;
     }
 
-    private Map<String, Map<String, BigDecimal>> loadAllocations(TrajectoryEntity trajectory) {
+    private Map<AreaKey, Map<String, BigDecimal>> loadAllocations(TrajectoryEntity trajectory) {
         if (trajectory == null || trajectory.getId() == null) {
             return Collections.emptyMap();
         }
         List<HydroAllocationMeEntity> allocations = hydroAllocationMeRepository.findByTrajectoryId(trajectory.getId());
-        Map<String, Map<String, BigDecimal>> byNode = new LinkedHashMap<>();
+        Map<AreaKey, Map<String, BigDecimal>> byNode = new LinkedHashMap<>();
         if (allocations != null) {
             allocations.stream()
                     .filter(a -> a != null && StringUtils.isNotBlank(a.getNode()) && StringUtils.isNotBlank(a.getArea()))
-                    .forEach(a -> byNode.computeIfAbsent(normalize(a.getNode()), k -> new LinkedHashMap<>())
+                    .forEach(a -> byNode.computeIfAbsent(AreaKey.of(a.getNode()), k -> new LinkedHashMap<>())
                             .put(a.getArea().trim(), a.getAllocationCoefficient()));
         }
         return byNode;
@@ -554,8 +558,8 @@ public class HydroMeToJsonService {
         }
     }
 
-    private void addPmaxEntry(Map<String, Object> nodeMap, String nodeName, String timestep, PmaxKind kind,
-                              BigDecimal pmax, BigDecimal hours, Map<String, String> dailySeries) {
+    private void addPmaxEntry(Map<String, Object> nodeMap, AreaKey node, String timestep, PmaxKind kind,
+                              BigDecimal pmax, BigDecimal hours, Map<AreaKey, String> dailySeries) {
         String normalizedTimestep = StringUtils.trim(timestep);
         if (ANNUAL.equalsIgnoreCase(normalizedTimestep) || HOURLY.equalsIgnoreCase(normalizedTimestep)) {
             Map<String, Object> pmaxMap = new LinkedHashMap<>();
@@ -563,7 +567,7 @@ public class HydroMeToJsonService {
             pmaxMap.put(HOURS, hours);
             nodeMap.put(kind.pmaxKey, pmaxMap);
         } else if (DAILY.equalsIgnoreCase(normalizedTimestep)) {
-            String arrowFileName = dailySeries.get(normalize(nodeName));
+            String arrowFileName = dailySeries.get(node);
             if (arrowFileName != null) {
                 nodeMap.put(kind.seriesKey, arrowFileName);
             }
@@ -573,15 +577,15 @@ public class HydroMeToJsonService {
     /**
      * Reads all requested daily node columns in one pass, then saves one Arrow file per node.
      */
-    private Map<String, String> loadDailySeries(TrajectoryEntity trajectory,
-                                                 Map<String, HydroCapacityMeEntity> capacityByNode,
-                                                 Map<String, String> nodeNames,
+    private Map<AreaKey, String> loadDailySeries(TrajectoryEntity trajectory,
+                                                 Map<AreaKey, HydroCapacityMeEntity> capacityByNode,
+                                                 Map<AreaKey, String> nodeNames,
                                                  PmaxKind kind) {
         if (trajectory == null) {
             return Collections.emptyMap();
         }
 
-        Map<String, String> nodesToRead = new LinkedHashMap<>();
+        Map<AreaKey, String> nodesToRead = new LinkedHashMap<>();
         capacityByNode.forEach((key, capacity) -> {
             String timestep = kind == PmaxKind.GENERATING
                     ? capacity.getGeneratingPmaxTimestep()
@@ -614,15 +618,15 @@ public class HydroMeToJsonService {
         try {
             TimeSeriesMatrix matrix = timeSeriesReader.readSelectedColumnsFromXlsx(
                     tsFile, resolveHorizonSheet(trajectory.getHorizon()), Set.copyOf(nodesToRead.values()));
-            Map<String, TimeSeriesMatrixColumn> columnsByNode = new LinkedHashMap<>();
+            Map<AreaKey, TimeSeriesMatrixColumn> columnsByNode = new LinkedHashMap<>();
             matrix.columns().stream()
-                    .filter(c -> c.name() != null)
-                    .forEach(c -> columnsByNode.putIfAbsent(normalize(c.name()), c));
+                    .filter(c -> AreaNaming.trimName(c.name()) != null)
+                    .forEach(c -> columnsByNode.putIfAbsent(AreaKey.of(c.name()), c));
 
-            Map<String, String> arrowFilesByNode = new LinkedHashMap<>();
-            for (Map.Entry<String, String> entry : nodesToRead.entrySet()) {
+            Map<AreaKey, String> arrowFilesByNode = new LinkedHashMap<>();
+            for (Map.Entry<AreaKey, String> entry : nodesToRead.entrySet()) {
                 String node = entry.getValue().trim();
-                TimeSeriesMatrixColumn column = columnsByNode.get(normalize(node));
+                TimeSeriesMatrixColumn column = columnsByNode.get(entry.getKey());
                 if (column == null) {
                     throw BusinessException.builder()
                             .message("Missing node {0} in headers of {1} file {2} in HYDRO_ME Capacity trajectory {3} (required with daily timestep)")
@@ -655,9 +659,5 @@ public class HydroMeToJsonService {
         }
         String[] parts = horizon.split("-");
         return parts[parts.length - 1].trim();
-    }
-
-    private static String normalize(String node) {
-        return node.trim().toLowerCase(Locale.ROOT);
     }
 }

@@ -1,6 +1,8 @@
 package com.rte_france.antares.datamanager_back.service.hydro.impl;
 
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.HydroWaterValuesFileUtil;
 import com.rte_france.antares.datamanager_back.configuration.AntaresDataManagerProperties;
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
@@ -29,7 +31,6 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
-import java.util.Locale;
 
 import static com.rte_france.antares.datamanager_back.util.Utils.*;
 
@@ -175,7 +176,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
         if (sheet == null) return;
 
         // Get all nodes from AREA_ME trajectory for the study
-        Set<String> areasMeNodes = multiEnergyCoherenceCheckService.getAreasMe(studyId);
+        Set<AreaKey> areasMeNodes = multiEnergyCoherenceCheckService.getAreasMe(studyId);
 
         var  dailyFlags = new boolean[2];
 
@@ -201,7 +202,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
         }
     }
 
-    private void processRow(Row row, TrajectoryEntity trajectory, Set<String> areasMeNodes, List<HydroCapacityMeEntity> hydroCapacityMeEntities, boolean[] dailyFlags){
+    private void processRow(Row row, TrajectoryEntity trajectory, Set<AreaKey> areasMeNodes, List<HydroCapacityMeEntity> hydroCapacityMeEntities, boolean[] dailyFlags){
         String node = getCellStringValue(row, 0);
 
         String generatingTimestep = getCellStringValue(row, 2);
@@ -209,7 +210,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
 
         // Validation during single pass
         if (node != null && !node.trim().isEmpty()) {
-            if (!areasMeNodes.contains(node.toUpperCase(Locale.ROOT))){
+            if (!AreaNaming.hasArea(areasMeNodes, node)) {
                 return;
             }
             var hydroCapacityMe = validateAndBuildEntity(node, trajectory, row, generatingTimestep, pumpingTimestep, dailyFlags);

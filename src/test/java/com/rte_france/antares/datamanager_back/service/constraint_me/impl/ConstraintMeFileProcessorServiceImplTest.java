@@ -10,6 +10,8 @@ import com.rte_france.antares.datamanager_back.service.TestConstants;
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.multi_energy.impl.MultiEnergyCoherenceCheckServiceImpl;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
@@ -105,8 +107,8 @@ class ConstraintMeFileProcessorServiceImplTest {
         // Re-inject the spy into the service after @InjectMocks
         ReflectionTestUtils.setField(service, "multiEnergyCoherenceCheckService", multiEnergyCoherenceCheckService);
         
-        // Configure the spy to return AREA_ME nodes (lowercase for validation)
-        Set<String> areaMeNodes = new HashSet<>(Arrays.asList("node1", "area1", "area2", "area3"));
+        // Configure the spy to return AREA_ME nodes
+        Set<AreaKey> areaMeNodes = AreaNaming.toAreaKeys(Arrays.asList("node1", "area1", "area2", "area3"));
         doReturn(areaMeNodes).when(multiEnergyCoherenceCheckService).extractNodesFromAreaMeTrajectory(anyInt());
     }
 

@@ -13,6 +13,7 @@ import com.rte_france.antares.datamanager_back.repository.model.ThermalCostsRate
 import com.rte_france.antares.datamanager_back.repository.model.ThermalModulationParameterEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.res.ResRowProcessingContext;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.digest.DigestUtils;
@@ -124,7 +125,7 @@ public class Utils {
     }
 
     public static List<String> getValidLoadFileNamesWithHorizon(Path dir, String area, String expectedHorizon, List<String> areaLoadAlreadyChosen, List<String> areaWithStudy) throws IOException {
-        String areaRegex = isOthers(area) ? "[a-z0-9]+" : Pattern.quote(area.toLowerCase());
+        String areaRegex = isOthers(area) ? "[a-z0-9]+" : Pattern.quote(AreaNaming.fileToken(area));
 
         Pattern pattern = compile("load_(" + areaRegex + ")_(\\d{4}-\\d{4})\\.txt");
 
@@ -541,7 +542,7 @@ public class Utils {
     public static String computeChecksumByType(Path path, TrajectoryType type, String horizon, String area) throws IOException {
         return switch (type) {
             case LOAD, THERMAL_CAPACITY, RES_TECHNOLOGY_DISTRIBUTION, RES_ZONAL_DISTRIBUTION, SCENARIO_BUILDER -> getFileChecksum(path.toString());
-            case RES_CAPACITY -> "FR".equals(area) ? calculateDirectoryChecksum(path) : getFileChecksum(path.toString());
+            case RES_CAPACITY -> AreaNaming.sameArea("FR", area) ? calculateDirectoryChecksum(path) : getFileChecksum(path.toString());
             case LINK -> computeLinkChecksum(path.toString(), horizon);
             case THERMAL_TECHNICAL_MODULATION_PARAMETER, THERMAL_ECONOMIC_COST_PARAMETER, THERMAL_ECONOMIC_PARAMETER ->
                     "NA";
@@ -673,13 +674,8 @@ public class Utils {
                         .build();
             }
 
-            var normalizedAreaFilter = areaFilter == null ? null : areaFilter.toUpperCase(Locale.ROOT);
-            var isOthers = isOthers(normalizedAreaFilter);
-            var hHash = hashSheet(horizonSheet, area ->
-                    isOthers || StringUtils.equals(
-                            normalizedAreaFilter,
-                            area == null ? null : area.toUpperCase(Locale.ROOT))
-            );
+            var isOthers = isOthers(areaFilter);
+            var hHash = hashSheet(horizonSheet, area -> isOthers || AreaNaming.sameArea(areaFilter, area));
 
             return Hashing.sha256()
                     .hashString(hHash, StandardCharsets.UTF_8)
@@ -794,17 +790,6 @@ public class Utils {
             return parts[1]; // Retourne la partie "area" (ex: "at" pour "load_at_2030-2031.txt")
         }
         return null;
-    }
-
-    /**
-     * Normalize a string (to upper case)
-     *
-     * @param s string
-     * @return normalized string s
-     */
-    public static String normalize(String s) {
-        Objects.requireNonNull(s);
-        return s.trim().toUpperCase(Locale.ROOT);
     }
 
     public static Sheet findHorizonSheetOrThrow(Workbook workbook, String horizon) {
@@ -1685,7 +1670,7 @@ public class Utils {
     }
 
     public void validatePrefixIfNeeded(String areaParam, String trajectoryToUse, TrajectoryType trajectoryType, String prefix) {
-        if ((!"FR".equalsIgnoreCase(areaParam) &&
+        if ((!AreaNaming.sameArea("FR", areaParam) &&
                 !startsWithIgnoreCase(trajectoryToUse, prefix) && trajectoryType == RES_CAPACITY) ||
                 (!startsWithIgnoreCase(trajectoryToUse, prefix) && trajectoryType == RES_TECHNOLOGY_DISTRIBUTION)
                 ) {
@@ -1999,19 +1984,19 @@ public class Utils {
         return size;
     }
 
-    public static Set<String> extractAreaNamesFromAreaMe(List<TrajectoryEntity> areaMeTrajectories) {
-        Set<String> areaNames = new HashSet<>();
-
-        for (TrajectoryEntity trajectory : areaMeTrajectories) {
-            // For AREA_ME trajectories, extract names from AreaConfigEntities
-            if (trajectory.getAreaConfigEntities() != null) {
-                trajectory.getAreaConfigEntities().stream()
-                        .map(ac -> ac.getArea().getName().toUpperCase())
-                        .forEach(areaNames::add);
-            }
-        }
-
-        return areaNames;
+    /**
+     * Gives the keys of the areas of AREA or AREA_ME trajectories.
+     *
+     * @param trajectories the trajectories; a trajectory without area config is skipped
+     * @return the keys of their areas
+     */
+    public static Set<AreaKey> extractAreaKeysFromAreaConfigs(List<TrajectoryEntity> trajectories) {
+        return AreaNaming.toAreaKeys(trajectories.stream()
+                .map(TrajectoryEntity::getAreaConfigEntities)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .map(areaConfig -> areaConfig.getArea().getName())
+                .toList());
     }
 
     public Boolean getBooleanCellOrNull(Row row, int index){

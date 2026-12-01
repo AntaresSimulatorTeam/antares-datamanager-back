@@ -10,6 +10,8 @@ import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.sts.StStorageMeFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.StsMeColumns;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +28,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.rte_france.antares.datamanager_back.service.thermal.impl.ThermalFileProcessorServiceImpl.UNKNOWN_USER;
@@ -57,7 +58,7 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
         Path trajectoryFilePath = findTrajectoryFileCaseInsensitive(trajectoryToUse);
 
         Map<String, List<String>> missingFilesMeKeysMap = new LinkedHashMap<>();
-        Set<String> areasMeList = multiEnergyCoherenceCheckService.getAreasMe(studyId);
+        Set<AreaKey> areasMeList = multiEnergyCoherenceCheckService.getAreasMe(studyId);
         List<StStorageEntity> stStorageEntityList = buildStStorageMeLines(horizon.split("-")[1], trajectoryFilePath, missingFilesMeKeysMap, areasMeList);
         List<String> areasMeInStorage = stStorageEntityList.stream()
                 .map(StStorageEntity::getArea)
@@ -65,24 +66,16 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
 
         StudyEntity study = (studyId != null && studyRepository != null) ? studyRepository.findById(studyId).orElse(null) : null;
         if (study != null && study.getTrajectories() != null) {
-            List<String> areasMeInStudy = study.getTrajectories().stream()
+            Set<AreaKey> areasMeInStudy = AreaNaming.toAreaKeys(study.getTrajectories().stream()
                     .filter(t -> TrajectoryType.AREA_ME.name().equals(t.getType()))
                     .filter(t -> t.getAreaConfigEntities() != null)
                     .flatMap(t -> t.getAreaConfigEntities().stream())
                     .map(AreaConfigEntity::getArea)
                     .filter(Objects::nonNull)
                     .map(AreaEntity::getName)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .toList();
-            Set<String> areasStudyUpperCase = areasMeInStudy.stream()
-                    .map(String::toUpperCase)
-                    .collect(Collectors.toSet());
+                    .toList());
 
-            String unexpectedAreas = areasMeInStorage.stream()
-                    .map(String::toUpperCase)
-                    .filter(area -> !areasStudyUpperCase.contains(area))
-                    .collect(Collectors.joining(", "));
+            String unexpectedAreas = String.join(", ", AreaNaming.missingAreas(areasMeInStorage, areasMeInStudy));
 
             if (!unexpectedAreas.isEmpty()) {
                 throw BusinessException.builder()
@@ -119,7 +112,7 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
         return trajectoryRepository.save(trajectoryEntity);
     }
 
-    private List<StStorageEntity> buildStStorageMeLines(String horizonYear, Path trajectoryFilePath, Map<String, List<String>> missingFilesMeKeysMap, Set<String> areasMeList) throws IOException{
+    private List<StStorageEntity> buildStStorageMeLines(String horizonYear, Path trajectoryFilePath, Map<String, List<String>> missingFilesMeKeysMap, Set<AreaKey> areasMeList) throws IOException{
         List<StStorageEntity> stStorageEntityList = new ArrayList<>();
         String trajectoryFileName = trajectoryFilePath.getFileName().toString();
         Map<Path, Set<String>> headersCache = new HashMap<>();
@@ -159,12 +152,12 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
         return stStorageEntityList;
     }
 
-    private boolean isValidMeRow(Row row, Set<String> areasMeList) {
+    private boolean isValidMeRow(Row row, Set<AreaKey> areasMeList) {
         if (row == null || isRowEmptyMe(row)) {
             return false;
         }
         String node = row.getCell(StsMeColumns.NODE.getIndex()).getStringCellValue();
-        return areasMeList.contains(node.toUpperCase(Locale.ROOT));
+        return AreaNaming.hasArea(areasMeList, node);
     }
 
     private StStorageEntity mapRowToEntityMe(Row row, Path trajectoryFilePath, String node, String name, String group,
@@ -204,7 +197,7 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
 
     private void checkMissingColumnsInMeSeries(Path seriesPath, String horizonYear, String node, String name,
                                                Map<Path, Set<String>> headersCache, Map<String, List<String>> missingFilesMeKeysMap) {
-        String meKey = buildMeKey(node, name);
+        String meKey = StsPropertiesAssemblerServiceImpl.meSeriesColumn(node, name);
         String meKeyLower = meKey.toLowerCase(Locale.ROOT);
         List<String> headersMissingForFiles = new ArrayList<>();
         for (String fileName : REQUIRED_FILES) {
@@ -215,12 +208,6 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
                 missingFilesMeKeysMap.put(meKey, headersMissingForFiles );
             }
         }
-    }
-
-    private String buildMeKey(String node, String name) {
-        String area = node != null ? node.toUpperCase(Locale.ROOT) : "";
-        String clusterName = name != null ? name : "";
-        return area + "." + clusterName;
     }
 
     private Set<String> readHeadersFromExcel(Path filePath, String sheetName) {
