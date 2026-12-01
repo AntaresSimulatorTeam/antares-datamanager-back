@@ -17,11 +17,12 @@ public class SettingsToJsonService {
     private final SettingsOptimizationParametersRepository optimizationParametersRepository;
     private final SettingsAdvancedParametersRepository advancedParametersRepository;
     private final SettingsSeedsParametersRepository seedsParametersRepository;
+    private final SettingsMcPlaylistRepository mcPlaylistRepository;
 
     /**
      * Builds settings JSON from database entities by trajectory ID
      * @param trajectoryId the trajectory ID to fetch settings for
-     * @return Map containing settings with structure: {optimization_parameters, advanced_parameters, general_parameters, seeds_parameters}
+     * @return Map containing optimization, advanced, general, seeds and playlist parameters
      */
     public Map<String, Object> buildSettingsMap(Integer trajectoryId) {
         Map<String, Object> settings = new LinkedHashMap<>();
@@ -54,6 +55,12 @@ public class SettingsToJsonService {
         } else {
             settings.put("seeds_parameters", new LinkedHashMap<>());
         }
+
+        Map<String, Object> playlist = new LinkedHashMap<>();
+        for (SettingsMcPlaylistEntity entry : mcPlaylistRepository.findByTrajectoryIdOrderByPlaylistYearAsc(trajectoryId)) {
+            addIfNotNull(playlist, entry.getPlaylistYear().toString(), entry.getWeight());
+        }
+        settings.put("playlist_parameters", playlist);
 
         return settings;
     }

@@ -1675,7 +1675,8 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
                 "general_parameters", Map.of("mode", "economy"),
                 "optimization_parameters", Map.of("simplex_range", "week"),
                 "advanced_parameters", Map.of("hydro_pricing_mode", "fast"),
-                "seeds_parameters", Map.of("seed_tsnumbers", 123));
+                "seeds_parameters", Map.of("seed_tsnumbers", 123),
+                "playlist_parameters", Map.of("1", 0.5, "3", 0));
         if (includeSettings) {
             trajectories.add(TrajectoryEntity.builder().id(20).type("SETTINGS").build());
             when(settingsToJsonService.buildSettingsMap(20)).thenReturn(dedicatedSettings);
