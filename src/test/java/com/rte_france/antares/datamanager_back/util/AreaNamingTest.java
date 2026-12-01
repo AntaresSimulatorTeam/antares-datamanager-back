@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -67,6 +68,51 @@ class AreaNamingTest {
             assertThat(AreaNaming.containsArea(names, "BE")).isFalse();
             assertThat(AreaNaming.containsArea(names, " ")).isFalse();
             assertThat(AreaNaming.containsArea(names, null)).isFalse();
+        }
+
+        @Test
+        void toAreaKeysSkipsBlankNames() {
+            assertThat(AreaNaming.toAreaKeys(Arrays.asList("fr", null, " ", "DEkf", "FR")))
+                    .containsExactlyInAnyOrder(AreaKey.of("FR"), AreaKey.of("DEKF"));
+        }
+
+        @Test
+        void hasAreaIgnoresCaseAndIsFalseForBlankNames() {
+            Set<AreaKey> keys = Set.of(AreaKey.of("DEkf"));
+            assertThat(AreaNaming.hasArea(keys, " dekf ")).isTrue();
+            assertThat(AreaNaming.hasArea(keys, "FR")).isFalse();
+            assertThat(AreaNaming.hasArea(keys, " ")).isFalse();
+            assertThat(AreaNaming.hasArea(keys, null)).isFalse();
+        }
+
+        @Test
+        void missingAreasKeepsTheNamesAsWrittenWithoutDuplicates() {
+            Set<AreaKey> known = AreaNaming.toAreaKeys(List.of("FR"));
+
+            assertThat(AreaNaming.missingAreas(Arrays.asList("fr", "DEkf", " ", "DEkf", "ITca"), known))
+                    .containsExactly("DEkf", " ", "ITca");
+        }
+
+        @Test
+        void clusterNameKeepsBothPartsAsWritten() {
+            assertThat(AreaNaming.clusterName("DEkf", "Lignite Oil")).isEqualTo("DEkf_Lignite Oil");
+        }
+
+        @Test
+        void keyPartIsTheKeyValueOrEmptyForBlankNames() {
+            assertThat(AreaNaming.keyPart(" DEkf ")).isEqualTo("DEKF");
+            assertThat(AreaNaming.keyPart(null)).isEmpty();
+            assertThat(AreaNaming.keyPart(" ")).isEmpty();
+        }
+
+        @Test
+        void clusterNameKeyIgnoresCaseAndOuterSpaces() {
+            assertThat(AreaNaming.clusterNameKey(" DEkf_Lignite Oil ")).isEqualTo(AreaNaming.clusterNameKey("dekf_lignite oil"));
+        }
+
+        @Test
+        void fileTokenIsTheTrimmedLowercaseName() {
+            assertThat(AreaNaming.fileToken(" DEkf ")).isEqualTo("dekf");
         }
     }
 
