@@ -9,6 +9,7 @@ import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.hydro.HydroReservoirLevelsMeFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -213,7 +214,7 @@ public class HydroReservoirLevelsMeFileProcessorServiceImpl implements HydroRese
 
     public static boolean matchesNode(String fileName, String node) {
         String normalizedFile = fileName.toLowerCase(Locale.ROOT);
-        String normalizedNode = node.trim().toLowerCase(Locale.ROOT);
+        String normalizedNode = AreaNaming.fileToken(node);
         return normalizedFile.equals("reservoir_levels_" + normalizedNode + ".xlsx")
                 || normalizedFile.equals(normalizedNode + "_reservoir_levels.xlsx");
     }

@@ -340,7 +340,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         boolean hasMod = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_INFLOWS_MOD + '_' + area));
 
         if ((hasMingen || hasReservoirLevels) && !hasMod) {
-            String modFileName = HYDRO_SERIES_INFLOWS_MOD + "_" + area.toLowerCase(Locale.ROOT) + "_" + horizon + ".csv";
+            String modFileName = HYDRO_SERIES_INFLOWS_MOD + "_" + AreaNaming.fileToken(area) + "_" + horizon + ".csv";
             if (!missingModFiles.contains(modFileName)) {
                 missingModFiles.add(modFileName);
             }

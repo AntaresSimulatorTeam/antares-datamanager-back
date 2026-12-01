@@ -158,6 +158,23 @@ class HydroTimeSeriesMeFileProcessorServiceImplTest {
     }
 
     @Test
+    @DisplayName("Should match node directories with HYDRO_CAPACITY_ME nodes whatever the case")
+    void testProcessWithNodesWrittenWithAnotherCase() throws IOException {
+        when(hydroCapacityMeRepository.findDistinctNodesByStudyId(studyId))
+                .thenReturn(Arrays.asList("NODE1", "Node2"));
+        when(trajectoryRepository.findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(
+                testTrajectoryName, testHorizon, TrajectoryType.HYDRO_TIME_SERIES_ME.name()))
+                .thenReturn(Optional.empty());
+        when(trajectoryRepository.save(any(TrajectoryEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TrajectoryEntity result = hydroTimeSeriesMeFileProcessorService
+                .processHydroTimeSeriesMeDirectory(testTrajectoryName, testHorizon, studyId);
+
+        assertNotNull(result);
+        verify(trajectoryRepository).save(any(TrajectoryEntity.class));
+    }
+
+    @Test
     @DisplayName("Should successfully process when at least one node exists in HYDRO_CAPACITY_ME (other nodes ignored)")
     void testProcessWithSomeValidNodes() throws IOException {
         when(hydroCapacityMeRepository.findDistinctNodesByStudyId(studyId))

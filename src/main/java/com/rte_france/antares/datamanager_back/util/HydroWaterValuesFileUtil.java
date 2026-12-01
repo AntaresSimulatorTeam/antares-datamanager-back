@@ -9,7 +9,7 @@ public final class HydroWaterValuesFileUtil {
 
     public static boolean matchesNode(String fileName, String node) {
         String normalizedFile = fileName.toLowerCase(Locale.ROOT);
-        String normalizedNode = node.trim().toLowerCase(Locale.ROOT);
+        String normalizedNode = AreaNaming.fileToken(node);
         return normalizedFile.equals("watervalues_" + normalizedNode + ".xlsx")
                 || normalizedFile.equals(normalizedNode + "_water_values.xlsx");
     }

@@ -5,6 +5,7 @@ import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.repository.AreaRepository;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
+import com.rte_france.antares.datamanager_back.repository.model.AreaEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.repository.model.p2g.P2GCapacityEntity;
 import com.rte_france.antares.datamanager_back.repository.model.p2g.P2GCostEntity;
@@ -12,6 +13,9 @@ import com.rte_france.antares.datamanager_back.repository.model.p2g.P2GParameter
 import com.rte_france.antares.datamanager_back.service.common.impl.TrajectoryServiceImpl;
 import com.rte_france.antares.datamanager_back.service.p2g.P2gFilePrefixes;
 import com.rte_france.antares.datamanager_back.service.p2g.P2gFileProcessorService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.StudyAreas;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -283,7 +287,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         checkMissingColumns(sheet, allColumns.keySet().toArray(new String[0]), trajectory.getFileName(), TrajectoryType.P2G_CAPACITY_COST);
 
         List<P2GCapacityEntity> capacities = new ArrayList<>();
-        List<String> studyAreas = loadStudyAreas(studyId);
+        StudyAreas studyAreas = loadStudyAreas(studyId);
         List<String> areaNames = new ArrayList<>();
         FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
         for (Row row : sheet) {
@@ -301,13 +305,15 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
         return capacities;
     }
 
-    private void processRowCapacity(Row row, FormulaEvaluator evaluator, TrajectoryEntity trajectory, List<String> studyAreas, List<String> areaNames, List<P2GCapacityEntity> capacities){
+    private void processRowCapacity(Row row, FormulaEvaluator evaluator, TrajectoryEntity trajectory, StudyAreas studyAreas, List<String> areaNames, List<P2GCapacityEntity> capacities){
         if (isRowEmpty(row) || row.getRowNum() == 0) {
             return;
         }
 
-        String areaName = Objects.toString(getCellValue(row, 2, evaluator), null);
-        if (studyAreas.contains(areaName)) {
+        String rawArea = AreaNaming.trimName(Objects.toString(getCellValue(row, 2, evaluator), null));
+        if (rawArea != null && studyAreas.contains(AreaKey.of(rawArea))) {
+            // Stored as written in the AREA file
+            String areaName = studyAreas.displayName(AreaKey.of(rawArea));
             areaNames.add(areaName);
 
             Map<String, Double> capacityMap = new HashMap<>();
@@ -419,12 +425,11 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
 
         return costsEntities;
     }
-    
-    public List<String> loadStudyAreas(Integer studyId) {
-        return areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString())
-                .stream()
-                .map(a -> a.getName().toUpperCase())
-                .toList();
+
+    public StudyAreas loadStudyAreas(Integer studyId) {
+        return StudyAreas.of(areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString()).stream()
+                .map(AreaEntity::getName)
+                .toList());
     }
     
     @Override

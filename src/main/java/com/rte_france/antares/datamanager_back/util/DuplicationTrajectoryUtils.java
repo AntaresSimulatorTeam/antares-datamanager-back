@@ -10,6 +10,7 @@ import com.rte_france.antares.datamanager_back.repository.model.WarningMessageEn
 import com.rte_france.antares.datamanager_back.service.common.TrajectoryService;
 import com.rte_france.antares.datamanager_back.service.common.impl.TrajectoryServiceImpl;
 import com.rte_france.antares.datamanager_back.service.load.impl.LoadFileProcessorServiceImpl;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -262,13 +263,12 @@ public class DuplicationTrajectoryUtils {
 
             if (isOthers(trajectory.getArea())) {
 
-                Set<String> loadAreas = trajectory.getLoadEntities().stream()
+                Set<AreaKey> loadAreas = AreaNaming.toAreaKeys(trajectory.getLoadEntities().stream()
                         .map(LoadEntity::getArea)
-                        .map(String::toUpperCase)
-                        .collect(Collectors.toSet());
+                        .toList());
 
                 boolean hasValidArea = areasLoadWithoutTrajectorySelected.stream()
-                        .anyMatch(loadAreas::contains);
+                        .anyMatch(area -> AreaNaming.hasArea(loadAreas, area));
 
                 if (!hasValidArea) {
                     missingTrajectoryTypes.add(type.name());
@@ -276,7 +276,7 @@ public class DuplicationTrajectoryUtils {
                 }
             } else {
 
-                if (!areasLoadWithoutTrajectorySelected.contains(trajectory.getArea().toUpperCase())) {
+                if (!AreaNaming.containsArea(areasLoadWithoutTrajectorySelected, trajectory.getArea())) {
                     missingTrajectoryTypes.add(type.name());
                     return true;
                 }
