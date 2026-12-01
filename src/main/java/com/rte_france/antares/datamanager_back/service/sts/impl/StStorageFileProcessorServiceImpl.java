@@ -59,6 +59,27 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
     private static final String CONSTRAINTS_FILES = "constraints";
     private static final String EXCEL_EXTENSION = ".xlsx";
     private static final String STS_TRAJECTORY_PREFIX = "cluster_";
+
+    private static final String ERROR_TRAJECTORY_NAME_MUST_START_WITH = " {0} Trajectory name must start with : {1} ";
+    private static final String ERROR_NO_ST_STORAGE_DATA_FOR_HORIZON = "No ST Storage data found in the file for horizon: ";
+    private static final String ERROR_AMBIGUOUS_STS_SERIES_FILE = "Ambiguous STS series file: {0}";
+    private static final String ERROR_INVALID_STS_FILE = "Invalid STS file: {0}";
+    private static final String ERROR_AMBIGUOUS_STS_CLUSTER_FILE = "STS cluster file is ambiguous for trajectory {0}";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT = "File already processed  with same content : {0}";
+    private static final String ERROR_NO_AREA_FROM_AREA_IN_STS = "None of the areas of trajectory AREA are present in STS trajectory ";
+    private static final String ERROR_NO_NEW_STS_AREAS_TO_IMPORT = "No new STS areas to import for trajectory {0}; all study areas are already covered";
+    private static final String ERROR_AREA_MISSING_IN_STS_ROW = "Area is missing in STS trajectory {0} for row: {1}";
+    private static final String ERROR_NO_VALID_CLUSTER_NAME_IN_STS = "No valid cluster name found in the trajectory {0} for area {1} and horizon {2}";
+    private static final String ERROR_NO_VALID_CLUSTER_GROUP_IN_STS = "No valid cluster group found in the trajectory {0} for area {1} and horizon {2}";
+    private static final String ERROR_EMPTY_ALLOW_OVERFLOW_IN_STS = "Empty values found for Allow_overflow for area {0}, horizon {1} in {2} trajectory";
+    private static final String ERROR_ALLOW_OVERFLOW_MUST_BE_BOOLEAN_IN_STS = "Waiting for boolean value(s) in column(s) Allow_overflow for area {0} in {1} trajectory";
+    private static final String ERROR_STS_NUMERIC_COLUMNS_INVALID = "Values Injection, Withdrawal, Storage, Efficiency_injection, Efficiency_withdrawal and Initial_level must be numeric in STS trajectory {0}";
+    private static final String ERROR_STS_EFFICIENCY_AND_INITIAL_LEVEL_OUT_OF_RANGE = "Values Efficiency_injection and Initial_level must be between 0 and 1 in STS trajectory {0}";
+    private static final String ERROR_STS_BOOLEAN_COLUMNS_INVALID = "Values Initial_level_optim, Enabled, Series and Constraints must be boolean in STS trajectory {0}";
+    private static final String ERROR_MISSING_TS_FILES_IN_TRAJECTORY = "Missing TS files: {0} for {1} in trajectory {2}";
+    private static final String ERROR_FILES_NOT_FOUND_UNDER_STS_BATTERY_CONSTRAINTS = "File(s) {0} not found under STS/BATTERY/constraints for trajectory {1}";
+    private static final String ERROR_SELECTED_AREA_NOT_IN_NODE_COLUMN_OF_STS = "Selected area {0} is not present in the 'node' column of STS trajectory {1}";
+
     private final PathSecurityUtil pathSecurityUtil;
 
 
@@ -67,7 +88,10 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
     public TrajectoryEntity processStStorageFile(String trajectoryToUse, String horizon, Integer studyId, boolean isCivilYear, String areaParam, String technology) throws IOException {
         final String stsTrajectoryPrefix = STS_TRAJECTORY_PREFIX+ technology.toLowerCase() + "_";
         if (!trajectoryToUse.toLowerCase().startsWith(stsTrajectoryPrefix)) {
-            throw BusinessException.builder().message(" {0} Trajectory name must start with : {1} ").errorMessageArguments(List.of(trajectoryToUse, stsTrajectoryPrefix)).build();
+            throw BusinessException.builder()
+                    .message(ERROR_TRAJECTORY_NAME_MUST_START_WITH)
+                    .errorMessageArguments(List.of(trajectoryToUse, stsTrajectoryPrefix))
+                    .build();
         }
 
         Path trajectoryFilePath = findTrajectoryFileCaseInsensitive(trajectoryToUse, technology);
@@ -86,7 +110,9 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         List<StStorageEntity> stStorageEntityList = buildStStorageLines(horizon.split("-")[1],
                 trajectoryFilePath, areaParam, technology, studyAreas, studyId, existingStsAreas);
         if (stStorageEntityList.isEmpty()) {
-            throw BusinessException.builder().message("No ST Storage data found in the file for horizon: " + horizon).build();
+            throw BusinessException.builder()
+                    .message(ERROR_NO_ST_STORAGE_DATA_FOR_HORIZON + horizon)
+                    .build();
         }
         validateOptionalSeriesFiles(stStorageEntityList);
         boolean isSeriesTrue = stStorageEntityList.stream()
@@ -112,7 +138,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
                     if (matches.size() > 1 || (matches.size() == 1 && !Files.isRegularFile(matches.getFirst()))) {
                         String path = directory.resolve(optional.fileName()).toString();
                         throw BusinessException.builder()
-                                .message(matches.size() > 1 ? "Ambiguous STS series file: {0}" : "Invalid STS file: {0}")
+                                .message(matches.size() > 1 ? ERROR_AMBIGUOUS_STS_SERIES_FILE : ERROR_INVALID_STS_FILE)
                                 .errorMessageArguments(List.of(path))
                                 .httpStatus(HttpStatus.BAD_REQUEST).build();
                     }
@@ -143,7 +169,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             }
             if (files.size() > 1) {
                 throw BusinessException.builder()
-                        .message("STS cluster file is ambiguous for trajectory {0}")
+                        .message(ERROR_AMBIGUOUS_STS_CLUSTER_FILE)
                         .errorMessageArguments(List.of(trajectoryFileName))
                         .httpStatus(HttpStatus.BAD_REQUEST).build();
             }
@@ -160,7 +186,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
 
         if (existingOpt.isPresent() && checksum.equals(existingOpt.get().getChecksum())) {
             throw BusinessException.builder()
-                    .message("File already processed  with same content : {0}")
+                    .message(ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT)
                     .errorMessageArguments(List.of(trajectoryFilePath.getFileName().toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -196,12 +222,12 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
 
             if (!foundStudyArea) {
                 throw BusinessException.builder()
-                        .message("None of the areas of trajectory AREA are present in STS trajectory " + trajectoryFileName)
+                        .message(ERROR_NO_AREA_FROM_AREA_IN_STS + trajectoryFileName)
                         .build();
             }
             if (isOthers(areaParam) && results.isEmpty()) {
                 throw BusinessException.builder()
-                        .message("No new STS areas to import for trajectory {0}; all study areas are already covered")
+                        .message(ERROR_NO_NEW_STS_AREAS_TO_IMPORT)
                         .errorMessageArguments(List.of(trajectoryFileName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -248,7 +274,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         if (rowArea == null || rowArea.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectoryFileName, String.valueOf(rowIndex)))
-                    .message("Area is missing in STS trajectory " + trajectoryFileName + " for row: " + rowIndex)
+                    .message(ERROR_AREA_MISSING_IN_STS_ROW)
                     .build();
         }
     }
@@ -259,7 +285,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         if (clusterName == null || clusterName.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectoryFileName, rowArea, horizon))
-                    .message("No valid cluster name found in the trajectory {0} for area {1} and horizon {2}")
+                    .message(ERROR_NO_VALID_CLUSTER_NAME_IN_STS)
                     .build();
         }
 
@@ -267,7 +293,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         if (groupName == null || groupName.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectoryFileName, rowArea, horizon))
-                    .message("No valid cluster group found in the trajectory {0} for area {1} and horizon {2}")
+                    .message(ERROR_NO_VALID_CLUSTER_GROUP_IN_STS)
                     .build();
         }
 
@@ -288,13 +314,13 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         }
         if (empty) {
             throw BusinessException.builder()
-                    .message("Empty values found for Allow_overflow for area {0}, horizon {1} in {2} trajectory")
+                    .message(ERROR_EMPTY_ALLOW_OVERFLOW_IN_STS)
                     .errorMessageArguments(List.of(area, horizon, trajectoryFileName))
                     .build();
         }
         if (!isBooleanCell(cell)) {
             throw BusinessException.builder()
-                    .message("Waiting for boolean value(s) in column(s) Allow_overflow for area {0} in {1} trajectory")
+                    .message(ERROR_ALLOW_OVERFLOW_MUST_BE_BOOLEAN_IN_STS)
                     .errorMessageArguments(List.of(area, trajectoryFileName))
                     .build();
         }
@@ -337,7 +363,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             if (!isNumericCell(numericCell)) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(trajectoryFileName))
-                        .message("Values Injection, Withdrawal, Storage, Efficiency_injection, Efficiency_withdrawal and Initial_level must be numeric in STS trajectory {0}")
+                        .message(ERROR_STS_NUMERIC_COLUMNS_INVALID)
                         .build();
             }
         }
@@ -350,7 +376,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             if (value < 0 || value > 1) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(trajectoryFileName))
-                        .message("Values Efficiency_injection and Initial_level must be between 0 and 1 in STS trajectory {0}")
+                        .message(ERROR_STS_EFFICIENCY_AND_INITIAL_LEVEL_OUT_OF_RANGE)
                         .build();
             }
         }
@@ -362,7 +388,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             if (!isBooleanCell(cell)) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(trajectoryFileName))
-                        .message("Values Initial_level_optim, Enabled, Series and Constraints must be boolean in STS trajectory {0}")
+                        .message(ERROR_STS_BOOLEAN_COLUMNS_INVALID)
                         .build();
             }
         }
@@ -386,7 +412,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             if (!missingFiles.isEmpty()) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(String.join(", ", missingFiles), rowAreaName, trajectoryFileName))
-                        .message("Missing TS files: {0} for {1} in trajectory {2}")
+                        .message(ERROR_MISSING_TS_FILES_IN_TRAJECTORY)
                         .build();
             }
             stStorageEntity.setTsPath(stsTsPath.toString());
@@ -399,7 +425,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             if (!missingFiles.isEmpty()) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(String.join(", ", missingFiles), trajectoryFileName))
-                        .message("File(s) {0} not found under STS/BATTERY/constraints for trajectory {1}")
+                        .message(ERROR_FILES_NOT_FOUND_UNDER_STS_BATTERY_CONSTRAINTS)
                         .build();
             }
             handleStsConstraints(
@@ -437,7 +463,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
                 .toList();
         if (!areaParam.isBlank() && !isOthers(areaParam) && !AreaNaming.containsArea(fileAreas, areaParam)) {
             throw BusinessException.builder()
-                    .message("Selected area {0} is not present in the 'node' column of STS trajectory {1}")
+                    .message(ERROR_SELECTED_AREA_NOT_IN_NODE_COLUMN_OF_STS)
                     .errorMessageArguments(List.of(areaParam, trajectoryFileName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
