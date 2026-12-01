@@ -1197,4 +1197,110 @@ class FlowbasedFileProcessorServiceImplTest {
             }
         }
     }
+
+    @Test
+    void processFlowbasedFiles_shouldThrowExceptionWhenStudyIdIsNull(@TempDir Path tempDir) throws IOException {
+        createAllRequiredFilesWithContent(tempDir);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> flowbasedFileProcessorService.processFlowbasedFiles(tempDir, "trajectory", null, "2025-2026"));
+
+        assertEquals("studyId is required to import a Flowbased trajectory", exception.getMessage());
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+        verify(trajectoryRepository, never()).save(any(TrajectoryEntity.class));
+    }
+
+    @Test
+    void buildAreasNecessaryList_shouldThrowExceptionWhenHeaderIsNotAreas(@TempDir Path tempDir) throws IOException {
+        createAreasWorkbookWithRows(tempDir.resolve("areas_necessary.xlsx"),
+                new String[]{"zones"}, new String[]{"FR"});
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> flowbasedFileProcessorService.buildAreasNecessaryList(tempDir));
+
+        assertTrue(exception.getMessage().contains("Invalid areas_necessary.xlsx format"));
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+    }
+
+    @Test
+    void buildAreasNecessaryList_shouldThrowExceptionWhenAreaRowHasAdditionalColumn(@TempDir Path tempDir) throws IOException {
+        createAreasWorkbookWithRows(tempDir.resolve("areas_necessary.xlsx"),
+                new String[]{"areas"}, new String[]{"FR", "extra"});
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> flowbasedFileProcessorService.buildAreasNecessaryList(tempDir));
+
+        assertTrue(exception.getMessage().contains("Invalid areas_necessary.xlsx format"));
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+    }
+
+    @Test
+    void buildAreasNecessaryList_shouldThrowExceptionWhenFileIsNotAnExcelFile(@TempDir Path tempDir) throws IOException {
+        Files.writeString(tempDir.resolve("areas_necessary.xlsx"), "not an excel file");
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> flowbasedFileProcessorService.buildAreasNecessaryList(tempDir));
+
+        assertTrue(exception.getMessage().contains("Error reading areas_necessary.xlsx"));
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+    }
+
+    @Test
+    void buildFlowbasedLinkCapacityList_shouldThrowExceptionWhenHeaderRowNotFound(@TempDir Path tempDir) throws Exception {
+        Path excelPath = tempDir.resolve("Flowbased_nodes_links.xlsx");
+        try (var wb = new XSSFWorkbook();
+             var fos = new FileOutputStream(excelPath.toFile())) {
+            wb.createSheet("links"); // feuille sans aucune ligne
+            wb.write(fos);
+        }
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> flowbasedFileProcessorService.buildFlowbasedLinkCapacityList(tempDir));
+
+        assertTrue(exception.getMessage().contains("Header row not found"));
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+    }
+
+    @Test
+    void getIntegerCellValueWithType_throwsBusinessExceptionWhenStringValueIsNotNumericAndNotInfinite() throws IOException {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            XSSFSheet sheet = workbook.createSheet();
+            var row = sheet.createRow(0);
+            row.createCell(0).setCellValue("invalid_value");
+
+            BusinessException exception = assertThrows(BusinessException.class, () ->
+                    flowbasedFileProcessorService.getIntegerCellValueWithType(row, 0));
+
+            assertTrue(exception.getMessage().contains("Invalid integer value"));
+            assertEquals(List.of("invalid_value"), exception.getErrorMessageArguments());
+        }
+    }
+
+    @Test
+    void getIntegerCellValueWithType_throwsBusinessExceptionWhenCellTypeBool() throws IOException {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            XSSFSheet sheet = workbook.createSheet();
+            var row = sheet.createRow(0);
+            row.createCell(0).setCellValue(true);
+
+            BusinessException exception = assertThrows(BusinessException.class, () ->
+                    flowbasedFileProcessorService.getIntegerCellValueWithType(row, 0));
+
+            assertTrue(exception.getMessage().contains("Invalid cell type for integer value"));
+        }
+    }
+
+    private void createAreasWorkbookWithRows(Path excelPath, String[]... rows) throws IOException {
+        try (var workbook = new XSSFWorkbook();
+             var outputStream = new FileOutputStream(excelPath.toFile())) {
+            var sheet = workbook.createSheet("areas");
+            for (int i = 0; i < rows.length; i++) {
+                var row = sheet.createRow(i);
+                for (int j = 0; j < rows[i].length; j++) {
+                    row.createCell(j).setCellValue(rows[i][j]);
+                }
+            }
+            workbook.write(outputStream);
+        }
+    }
 }
