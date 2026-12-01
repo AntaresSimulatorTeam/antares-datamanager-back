@@ -1,5 +1,6 @@
 package com.rte_france.antares.datamanager_back.service.study.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rte_france.antares.datamanager_back.repository.*;
 import com.rte_france.antares.datamanager_back.repository.model.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -8,10 +9,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,6 +33,9 @@ class SettingsToJsonServiceTest {
     @Mock
     private SettingsSeedsParametersRepository seedsParametersRepository;
 
+    @Mock
+    private SettingsMcPlaylistRepository mcPlaylistRepository;
+
     private SettingsToJsonService settingsToJsonService;
 
     @BeforeEach
@@ -37,7 +44,8 @@ class SettingsToJsonServiceTest {
                 generalParametersRepository,
                 optimizationParametersRepository,
                 advancedParametersRepository,
-                seedsParametersRepository
+                seedsParametersRepository,
+                mcPlaylistRepository
         );
     }
 
@@ -56,11 +64,47 @@ class SettingsToJsonServiceTest {
                 .containsKey("optimization_parameters")
                 .containsKey("advanced_parameters")
                 .containsKey("general_parameters")
-                .containsKey("seeds_parameters");
+                .containsKey("seeds_parameters")
+                .containsKey("playlist_parameters");
         assertThat((Map<String, Object>) result.get("optimization_parameters")).isEmpty();
         assertThat((Map<String, Object>) result.get("advanced_parameters")).isEmpty();
         assertThat((Map<String, Object>) result.get("general_parameters")).isEmpty();
         assertThat((Map<String, Object>) result.get("seeds_parameters")).isEmpty();
+        assertThat((Map<String, Object>) result.get("playlist_parameters")).isEmpty();
+    }
+
+    @Test
+    void buildSettingsMap_shouldSerializeNonNullPlaylistWeightsForTrajectory() throws Exception {
+        int trajectoryId = 42;
+        BigDecimal preciseWeight = new BigDecimal("0.12345678901234567890123456789");
+        when(mcPlaylistRepository.findByTrajectoryIdOrderByPlaylistYearAsc(trajectoryId)).thenReturn(List.of(
+                SettingsMcPlaylistEntity.builder().playlistYear(1).weight(preciseWeight).build(),
+                SettingsMcPlaylistEntity.builder().playlistYear(2).weight(null).build(),
+                SettingsMcPlaylistEntity.builder().playlistYear(3).weight(BigDecimal.ZERO).build()
+        ));
+
+        Map<String, Object> result = settingsToJsonService.buildSettingsMap(trajectoryId);
+
+        assertThat((Map<String, Object>) result.get("playlist_parameters"))
+                .containsOnlyKeys("1", "3")
+                .containsEntry("1", preciseWeight)
+                .containsEntry("3", BigDecimal.ZERO);
+        assertThat(new ObjectMapper().writeValueAsString(result.get("playlist_parameters")))
+                .isEqualTo("{\"1\":0.12345678901234567890123456789,\"3\":0}");
+        verify(mcPlaylistRepository).findByTrajectoryIdOrderByPlaylistYearAsc(trajectoryId);
+    }
+
+    @Test
+    void buildSettingsMap_shouldKeepEmptyPlaylistWhenAllWeightsAreNull() {
+        int trajectoryId = 42;
+        when(mcPlaylistRepository.findByTrajectoryIdOrderByPlaylistYearAsc(trajectoryId)).thenReturn(List.of(
+                SettingsMcPlaylistEntity.builder().playlistYear(1).build(),
+                SettingsMcPlaylistEntity.builder().playlistYear(2).build()
+        ));
+
+        Map<String, Object> result = settingsToJsonService.buildSettingsMap(trajectoryId);
+
+        assertThat((Map<String, Object>) result.get("playlist_parameters")).isEmpty();
     }
 
     @Test

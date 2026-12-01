@@ -7,6 +7,7 @@ import com.rte_france.antares.datamanager_back.repository.SettingsMcPlaylistRepo
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.SettingsMcPlaylistEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
+import com.rte_france.antares.datamanager_back.service.study.impl.SettingsToJsonService;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -28,12 +29,13 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=none")
-@Import({SettingsImportService.class, PathSecurityUtil.class})
+@Import({SettingsImportService.class, SettingsToJsonService.class, PathSecurityUtil.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SettingsMcPlaylistPersistenceTest {
     @MockBean
@@ -46,6 +48,8 @@ class SettingsMcPlaylistPersistenceTest {
     private SettingsGeneralParametersRepository general;
     @Autowired
     private SettingsMcPlaylistRepository playlists;
+    @Autowired
+    private SettingsToJsonService settingsToJsonService;
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -102,6 +106,23 @@ class SettingsMcPlaylistPersistenceTest {
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
                 "INSERT INTO settings_mc_playlist (id, trajectory_id, playlist_year) VALUES (?, ?, ?)",
                 999999, trajectory.getId(), 0));
+    }
+
+    @Test
+    void exportsOnlyPlaylistRowsForSelectedTrajectory() throws IOException {
+        writeWorkbook("mc_playlist_selected", false);
+        writeWorkbook("mc_playlist_other", false);
+        TrajectoryEntity selected = service.importSettings("mc_playlist_selected", "2028-2029", null, "FR");
+        TrajectoryEntity other = service.importSettings("mc_playlist_other", "2028-2029", null, "FR");
+        playlists.save(SettingsMcPlaylistEntity.builder()
+                .trajectory(other).playlistYear(3).weight(new BigDecimal("0.75")).build());
+
+        Map<String, Object> settings = settingsToJsonService.buildSettingsMap(selected.getId());
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> playlist = (Map<String, Object>) settings.get("playlist_parameters");
+        assertEquals(1, playlist.size());
+        assertEquals(0, new BigDecimal("0.123456").compareTo((BigDecimal) playlist.get("1")));
     }
 
     @Test
