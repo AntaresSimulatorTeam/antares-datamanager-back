@@ -267,31 +267,41 @@ public class SettingsImportService {
         List<PlaylistEntry> entries = new ArrayList<>();
         Set<Integer> years = new HashSet<>();
         for (Row row : dataRows) {
-            Integer year = parseInteger(readPlaylistValue(row, yearColumn, "Playlist year", trajectoryName));
-            if (year == null || year <= 0) {
-                throw playlistError("Invalid Playlist year at row {0} in MC scenario playlist tab in {1} trajectory",
-                        String.valueOf(row.getRowNum() + 1), trajectoryName);
-            }
-            if (year > number) {
-                throw playlistError("Playlist year Data in MC scenario playlist tab must be less than {0} (Number in General Tab) in {1} trajectory",
-                        number.toString(), trajectoryName);
-            }
-            if (!years.add(year)) {
-                throw playlistError("Playlist year Data in MC scenario playlist tab must be unique (no duplicates allowed) in {0} trajectory",
-                        trajectoryName);
-            }
-            Object weightValue = readPlaylistValue(row, weightColumn, "Weight", trajectoryName);
-            BigDecimal weight = null;
-            if (!isEmptyValue(weightValue)) {
-                weight = parseDecimal(weightValue);
-                if (weight == null) {
-                    throw playlistError("Invalid Weight at row {0} in MC scenario playlist tab in {1} trajectory",
-                            String.valueOf(row.getRowNum() + 1), trajectoryName);
-                }
-            }
+            int year = readPlaylistYear(row, yearColumn, number, years, trajectoryName);
+            BigDecimal weight = readPlaylistWeight(row, weightColumn, trajectoryName);
             entries.add(new PlaylistEntry(year, weight));
         }
         return entries;
+    }
+
+    private int readPlaylistYear(Row row, int yearColumn, int number, Set<Integer> years, String trajectoryName) {
+        Integer year = parseInteger(readPlaylistValue(row, yearColumn, "Playlist year", trajectoryName));
+        if (year == null || year <= 0) {
+            throw playlistError("Invalid Playlist year at row {0} in MC scenario playlist tab in {1} trajectory",
+                    String.valueOf(row.getRowNum() + 1), trajectoryName);
+        }
+        if (year > number) {
+            throw playlistError("Playlist year Data in MC scenario playlist tab must be less than {0} (Number in General Tab) in {1} trajectory",
+                    Integer.toString(number), trajectoryName);
+        }
+        if (!years.add(year)) {
+            throw playlistError("Playlist year Data in MC scenario playlist tab must be unique (no duplicates allowed) in {0} trajectory",
+                    trajectoryName);
+        }
+        return year;
+    }
+
+    private BigDecimal readPlaylistWeight(Row row, int weightColumn, String trajectoryName) {
+        Object weightValue = readPlaylistValue(row, weightColumn, "Weight", trajectoryName);
+        if (isEmptyValue(weightValue)) {
+            return null;
+        }
+        BigDecimal weight = parseDecimal(weightValue);
+        if (weight == null) {
+            throw playlistError("Invalid Weight at row {0} in MC scenario playlist tab in {1} trajectory",
+                    String.valueOf(row.getRowNum() + 1), trajectoryName);
+        }
+        return weight;
     }
 
     private boolean isEmptyRow(Row row) {
