@@ -18,14 +18,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.*;
-import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -49,7 +47,6 @@ import java.util.stream.Stream;
 
 import static com.rte_france.antares.datamanager_back.util.AreaNaming.isOthers;
 import static com.rte_france.antares.datamanager_back.dto.TrajectoryType.*;
-import static com.rte_france.antares.datamanager_back.service.common.impl.TrajectoryServiceImpl.*;
 import static com.rte_france.antares.datamanager_back.util.TrajectoryPrefixes.*;
 import static java.util.regex.Pattern.compile;
 
@@ -82,6 +79,47 @@ public class Utils {
     public static final String ERROR_DIRECTORY_NOT_EXIST = "Error processing file: directory does not exist or is not a directory";
     public static final String ERROR_FILE_PATH_OUTSIDE = "Error processing file: file path is outside of the allowed directory";
 
+    private static final String ERROR_GET_FILE_CHECKSUM_FAILED = "could not get file checksum : {0}";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_NAME = "File already processed with same content : {0}";
+    private static final String ERROR_EMPTY_FILE_NAME = "Empty fileName";
+    private static final String ERROR_HORIZON_NOT_FOUND_IN_TRAJECTORY = "Horizon {0} does not exist in the {1} trajectory";
+    private static final String ERROR_CHECK_HORIZON_EXISTS_FAILED = "could not check if horizon exist : {0}";
+    private static final String ERROR_INVALID_DATE_FORMAT = "Invalid date format";
+    private static final String ERROR_SHEET_NOT_FOUND_IN_FILE = "Sheet '{0}' not found: {1}";
+    private static final String ERROR_SHEET_NOT_FOUND_IN_FILE_FR = "Feuille '{0}' non trouvée dans le fichier : {1}";
+    private static final String ERROR_HEADER_ROW_MISSING = "Header row missing in sheet '{0}'";
+    private static final String ERROR_COLUMN_NOT_FOUND_IN_HEADER = "Column '{0}' not found in header of sheet '{1}'";
+    private static final String ERROR_PARAMETERS_SHEET_NOT_FOUND = "Sheet 'parameters' not found: ";
+    private static final String ERROR_SUITABLE_SHEET_FOR_HORIZON_MISSING = "Missing suitable sheet for horizon '{0}'";
+    private static final String ERROR_DIRECTORY_NOT_FOUND_UNDER = "Directory not found under {0} for '{1}'";
+    private static final String ERROR_MISSING_COLUMNS_IN_STS_ADDITIONAL_CONSTRAINT = "Missing columns {0} in {1} tab in STS {2} Additional Constraint file";
+    private static final String ERROR_MISSING_COLUMNS_IN_TRAJECTORY = "Missing columns {0} in {1} trajectory {2}";
+    private static final String ERROR_HORIZON_NOT_FOUND_IN_NAMED_TRAJECTORY = "Horizon {0} does not exist in the {1} trajectory {2}";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_NO_COLON = "File already processed with same content {0}";
+    private static final String ERROR_FILES_MAP_NULL_OR_EMPTY = "Error processing file: files map is null or empty";
+    private static final String ERROR_REQUIRED_FILE_NOT_FOUND = "Error processing file: required file not found: ";
+    private static final String ERROR_TAB_NOT_FOUND_IN_TRAJECTORY = "{0} tab does not exist in the {1} trajectory {2}";
+    private static final String ERROR_DIRECTORY_SYMLINKS_NOT_ALLOWED = "Error processing file: directory symbolic links are not allowed";
+    private static final String ERROR_EMPTY_VALUES_IN_TRAJECTORY = " values can't be empty in {0} trajectory {1}";
+    private static final String ERROR_NO_AREA_FROM_AREA_TRAJECTORY_PRESENT = "None of the areas of trajectory AREA are present in {0} trajectory {1}";
+    private static final String ERROR_SELECTED_AREA_NOT_IN_NODE_COLUMN = "Selected area {0} is not present in the 'node' column of {1} trajectory {2}";
+    private static final String ERROR_AREA_NOT_IN_NODE_COLUMN = "Area {0} is not present in the 'node' column of {1} trajectory {2}";
+    private static final String ERROR_SELECTED_TECHNOLOGY_NOT_IN_NODE_COLUMN = "Selected technology {1}/{0} is not present in the 'node' column of {2} trajectory {3}";
+    private static final String ERROR_FR_RES_CAPACITY_FILE_NOT_FOUND = "No FR res capacity file found in directory: ";
+    private static final String ERROR_INVALID_TRAJECTORY_FILE_NAME_PREFIX = "The trajectory file name must start with {0}";
+    private static final String ERROR_INSTALLED_RES_FILE_HAS_NO_SHEET = "InstalledRes file has no sheet: ";
+    private static final String ERROR_MISSING_HEADER_IN_FILE = "Missing header in {0} file: {1}";
+    private static final String ERROR_INVALID_TRAJECTORY_HEADER = "{0} trajectory header is invalid";
+    private static final String ERROR_HORIZON_NOT_FOUND_IN_TRAJECTORY_SHORT = "Horizon {0} does not exist {1} trajectory {2}";
+    private static final String ERROR_NON_NUMERIC_NODE_GROUP_CLUSTER_VALUES = "Values for node/group/cluster {0} are not numeric in {1} trajectory {2}";
+    private static final String ERROR_NO_DATA_IN_TRAJECTORY = "No data found in {0} trajectory {1}";
+    private static final String ERROR_NO_DATA_IN_DSR_CLUSTER_FOR_HORIZON = "No data in DSR Cluster trajectory {0} for horizon: {1}";
+    private static final String ERROR_INVALID_TRAJECTORY_PATH = "Invalid trajectory path: ";
+    private static final String ERROR_ANTARES_PATH_CONFIG_INCOMPLETE = "Antares path configuration is incomplete";
+    private static final String ERROR_PATH_OUTSIDE_TARGET_DIRECTORY = "Path is outside of the target directory";
+
+
+
     /**
      * Calculates and returns the SHA-256 checksum of a file.
      *
@@ -94,7 +132,7 @@ public class Utils {
             return DigestUtils.sha256Hex(inputStream);
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("could not get file checksum : {0}")
+                    .message(ERROR_GET_FILE_CHECKSUM_FAILED)
                     .errorMessageArguments(List.of(filePath))
                     .build();
         }
@@ -193,7 +231,7 @@ public class Utils {
             return true;
         } else if (isSameFileWithSameContent(path, trajectoryEntity)) {
             throw BusinessException.builder()
-                    .message("File already processed  with same content : {0}")
+                    .message(ERROR_FILE_ALREADY_PROCESSED_WITH_NAME)
                     .errorMessageArguments(List.of(path.getFileName().toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -221,7 +259,7 @@ public class Utils {
 
         if (sameCm && sameMr) {
             throw BusinessException.builder()
-                    .message("File already processed with same content : {0}")
+                    .message(ERROR_FILE_ALREADY_PROCESSED_WITH_NAME)
                     .errorMessageArguments(List.of(trajectoryEntity.getFileName()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -245,7 +283,7 @@ public class Utils {
     public static String getFileNameWithoutExtensionAndWithoutPrefix(String fileName, String trajectoryType) {
         Objects.requireNonNull(fileName);
         if (fileName.isBlank()) {
-            throw TechnicalException.builder().message("Empty fileName").build();
+            throw TechnicalException.builder().message(ERROR_EMPTY_FILE_NAME).build();
         }
         String prefix;
         if (Objects.equals(trajectoryType, TrajectoryType.AREA.toString())) {
@@ -454,7 +492,7 @@ public class Utils {
              Workbook workbook = WorkbookFactory.create(inputStream)) {
             if (workbook.getSheet(horizon) == null) {
                 throw BusinessException.builder()
-                        .message("Horizon {0} does not exist in the {1} trajectory")
+                        .message(ERROR_HORIZON_NOT_FOUND_IN_TRAJECTORY)
                         .errorMessageArguments(List.of(horizon, trajectoryType))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -462,7 +500,7 @@ public class Utils {
 
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("could not check if horizon exist : {0}")
+                    .message(ERROR_CHECK_HORIZON_EXISTS_FAILED)
                     .errorMessageArguments(List.of(horizon, path.getFileName().toString()))
                     .cause(e.getCause())
                     .build();
@@ -482,7 +520,7 @@ public class Utils {
             return LocalDateTime.parse(dateStr, formatter);
         } catch (DateTimeParseException e) {
             throw TechnicalException.builder()
-                    .message("Invalid date format")
+                    .message(ERROR_INVALID_DATE_FORMAT)
                     .cause(e.getCause())
                     .build();
         }
@@ -669,7 +707,8 @@ public class Utils {
             var horizonSheet = wb.getSheet(horizon);
             if (horizonSheet == null) {
                 throw TechnicalException.builder()
-                        .message("Sheet '" + horizon + "' not found: " + filePath)
+                        .message(ERROR_SHEET_NOT_FOUND_IN_FILE)
+                        .errorMessageArguments(List.of(horizon, filePath))
                         .build();
             }
 
@@ -694,7 +733,8 @@ public class Utils {
             Sheet sheet = wb.getSheet(sheetName);
             if (sheet == null) {
                 throw TechnicalException.builder()
-                        .message("Feuille '" + sheetName + "' non trouvée dans le fichier : " + filePath)
+                        .message(ERROR_SHEET_NOT_FOUND_IN_FILE_FR)
+                        .errorMessageArguments(List.of(sheetName, filePath))
                         .build();
             }
             return hashWholeSheet(sheet);
@@ -727,7 +767,10 @@ public class Utils {
         var headerName = headerNameRaw.trim();
         var header = sheet.getRow(0);
         if (header == null) {
-            throw TechnicalException.builder().message("Header row missing in sheet '" + sheet.getSheetName() + "'").build();
+            throw TechnicalException.builder()
+                    .message(ERROR_HEADER_ROW_MISSING)
+                    .errorMessageArguments(List.of(sheet.getSheetName()))
+                    .build();
         }
 
         var col = -1;
@@ -739,8 +782,10 @@ public class Utils {
             }
         }
         if (col < 0) {
-            throw TechnicalException.builder().message(
-                    "Column '" + headerName + "' not found in header of sheet '" + sheet.getSheetName() + "'").build();
+            throw TechnicalException.builder()
+                    .message(ERROR_COLUMN_NOT_FOUND_IN_HEADER)
+                    .errorMessageArguments(List.of(headerName, sheet.getSheetName()))
+                    .build();
         }
 
         var entries = new ArrayList<String>();
@@ -764,13 +809,18 @@ public class Utils {
 
             var horizonSheet = wb.getSheet(horizon);
             if (horizonSheet == null) {
-                throw TechnicalException.builder().message("Sheet '" + horizon + "' not found: " + filePath).build();
+                throw TechnicalException.builder()
+                        .message(ERROR_SHEET_NOT_FOUND_IN_FILE)
+                        .errorMessageArguments(List.of(horizon, filePath))
+                        .build();
             }
             var hHash = hashWholeSheet(horizonSheet);
 
             var params = wb.getSheet("parameters");
             if (params == null) {
-                throw TechnicalException.builder().message("Sheet 'parameters' not found: " + filePath).build();
+                throw TechnicalException.builder()
+                        .message(ERROR_PARAMETERS_SHEET_NOT_FOUND + filePath)
+                        .build();
             }
             var pHash = hashColumnByHeader(params, horizon);
 
@@ -811,7 +861,8 @@ public class Utils {
         Sheet sheet = findHorizonSheet(workbook, horizon);
         if (sheet == null) {
             throw BusinessException.builder()
-                    .message("Missing suitable sheet for horizon '" + horizon + "'")
+                    .message(ERROR_SUITABLE_SHEET_FOR_HORIZON_MISSING)
+                    .errorMessageArguments(List.of(horizon))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -944,7 +995,10 @@ public class Utils {
             if (dir.isPresent()) {
                 return dir.get();
             } else {
-                throw BusinessException.builder().message("Directory not found under " + extractStsPathFromErrorMessage(parent.toString()) + " for '" + childName + "'").build();
+                throw BusinessException.builder()
+                        .message(ERROR_DIRECTORY_NOT_FOUND_UNDER)
+                        .errorMessageArguments(List.of(extractStsPathFromErrorMessage(parent.toString()), childName))
+                        .build();
             }
         }
     }
@@ -1132,13 +1186,13 @@ public class Utils {
             if (trajectoryType == TrajectoryType.STS && sheetDisplayName != null && technology != null) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(missingList, sheetDisplayName, technology))
-                        .message("Missing columns {0} in {1} tab in STS {2} Additional Constraint file")
+                        .message(ERROR_MISSING_COLUMNS_IN_STS_ADDITIONAL_CONSTRAINT)
                         .build();
             }
             String label = getErrorMessageLabelFromType(trajectoryType.name());
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(missingList, label, trajectoryName))
-                    .message("Missing columns {0} in {1} trajectory {2}")
+                    .message(ERROR_MISSING_COLUMNS_IN_TRAJECTORY)
                     .build();
         }
     }
@@ -1155,7 +1209,7 @@ public class Utils {
         if (sheet == null) {
             throwTrajectoryValidationException(
                     trajectoryType,
-                    "Horizon {0} does not exist in the {1} trajectory {2}",
+                    ERROR_HORIZON_NOT_FOUND_IN_NAMED_TRAJECTORY,
                     3,
                     horizon,
                     getErrorMessageLabelFromType(trajectoryType),
@@ -1206,7 +1260,7 @@ public class Utils {
     public static void throwAlreadyProcessedFileException(Path path) throws BusinessException {
         log.info("Le contenu du fichier {} n'a pas changé par rapport à la dernière version enregistrée.", path.getFileName());
         throw BusinessException.builder()
-                .message("File already processed with same content {0}")
+                .message(ERROR_FILE_ALREADY_PROCESSED_NO_COLON)
                 .errorMessageArguments(List.of(path.getFileName().toString()))
                 .httpStatus(HttpStatus.BAD_REQUEST)
                 .build();
@@ -1273,7 +1327,7 @@ public class Utils {
     ) throws IOException, TechnicalException, BusinessException {
         if (filesWithSheets == null || filesWithSheets.isEmpty()) {
             throw TechnicalException.builder()
-                    .message("Error processing file: files map is null or empty")
+                    .message(ERROR_FILES_MAP_NULL_OR_EMPTY)
                     .build();
         }
 
@@ -1325,7 +1379,7 @@ public class Utils {
         Path filePath = canonicalBaseDirectory.resolve(fileName);
         if (!Files.exists(filePath)) {
             throw TechnicalException.builder()
-                    .message("Error processing file: required file not found: " + fileName)
+                    .message(ERROR_REQUIRED_FILE_NOT_FOUND + fileName)
                     .build();
         }
 
@@ -1357,7 +1411,7 @@ public class Utils {
                                         formatFileName(fileName),
                                         directory.getFileName().toString()
                                 ))
-                                .message("{0} tab does not exist in the {1} trajectory {2}")
+                                .message(ERROR_TAB_NOT_FOUND_IN_TRAJECTORY)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build();
                     }
@@ -1413,7 +1467,7 @@ public class Utils {
                 Path filePath = canonicalBaseDirectory.resolve(fileName);
                 if (!Files.exists(filePath)) {
                     throw TechnicalException.builder()
-                            .message("Error processing file: required file not found: " + fileName)
+                            .message(ERROR_REQUIRED_FILE_NOT_FOUND + fileName)
                             .build();
                 }
 
@@ -1444,7 +1498,7 @@ public class Utils {
                 }
                 if (Files.isSymbolicLink(restrictionsDirectory)) {
                     throw TechnicalException.builder()
-                            .message("Error processing file: directory symbolic links are not allowed")
+                            .message(ERROR_DIRECTORY_SYMLINKS_NOT_ALLOWED)
                             .build();
                 }
                 if (!Files.isDirectory(canonicalRestrictionsDirectory)) {
@@ -1467,7 +1521,7 @@ public class Utils {
                         if (Files.isSymbolicLink(path)) {
                             if (Files.isDirectory(canonicalPath)) {
                                 throw TechnicalException.builder()
-                                        .message("Error processing file: directory symbolic links are not allowed")
+                                        .message(ERROR_DIRECTORY_SYMLINKS_NOT_ALLOWED)
                                         .build();
                             }
                         } else if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
@@ -1537,9 +1591,8 @@ public class Utils {
         if (!missing.isEmpty()) {
             String label = getErrorMessageLabelFromType(context.getTrajectoryType().name());
             throw BusinessException.builder()
-                    .message(String.join(", ", missing)
-                            + " values can't be empty in "+ label +" trajectory "
-                            + context.getTrajectoryToUse())
+                    .message(String.join(", ", missing) + ERROR_EMPTY_VALUES_IN_TRAJECTORY)
+                    .errorMessageArguments(List.of(label, context.getTrajectoryToUse()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1553,7 +1606,7 @@ public class Utils {
         if (hasNoAreaOfTrajectoryAreaInFile) {
             throwTrajectoryValidationException(
                     trajectoryType.name(),
-                    "None of the areas of trajectory AREA are present in {0} trajectory {1}",
+                    ERROR_NO_AREA_FROM_AREA_TRAJECTORY_PRESENT,
                     2,
                     getErrorMessageLabelFromType(trajectoryType.name()),
                     trajectoryToUse
@@ -1565,7 +1618,7 @@ public class Utils {
         if (!areaParam.isBlank() && !isOthers(areaParam) && !AreaNaming.containsArea(fileAreas, areaParam)) {
             throwTrajectoryValidationException(
                     trajectoryType.name(),
-                    "Selected area {0} is not present in the 'node' column of {1} trajectory {2}",
+                    ERROR_SELECTED_AREA_NOT_IN_NODE_COLUMN,
                     3,
                     areaParam,
                     getErrorMessageLabelFromType(trajectoryType.name()),
@@ -1582,7 +1635,7 @@ public class Utils {
         if (!missingAreas.isEmpty()) {
             throwTrajectoryValidationException(
                     trajectoryType.name(),
-                    "Area {0} is not present in the 'node' column of {1} trajectory {2}",
+                    ERROR_AREA_NOT_IN_NODE_COLUMN,
                     3,
                     String.join(", ", missingAreas),
                     getErrorMessageLabelFromType(trajectoryType.name()),
@@ -1596,7 +1649,7 @@ public class Utils {
             String label = getErrorMessageLabelFromType(trajectoryType.name());
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(technologyParam, areaParam, label, trajectoryFileName))
-                    .message("Selected technology {1}/{0} is not present in the 'node' column of {2} trajectory {3}")
+                    .message(ERROR_SELECTED_TECHNOLOGY_NOT_IN_NODE_COLUMN)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1607,7 +1660,7 @@ public class Utils {
         // Ensure the base directory is trusted and exists
         if (directoryPath == null || !Files.isDirectory(directoryPath)) {
             throw BusinessException.builder()
-                    .message("No FR res capacity file found in directory: " + directoryPath)
+                    .message(ERROR_FR_RES_CAPACITY_FILE_NOT_FOUND + directoryPath)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1692,7 +1745,7 @@ public class Utils {
 
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(prefix))
-                    .message("The trajectory file name must start with {0}")
+                    .message(ERROR_INVALID_TRAJECTORY_FILE_NAME_PREFIX)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1701,7 +1754,7 @@ public class Utils {
     public Sheet getSheetOrThrow(Workbook workbook, Path filePath, int index) {
         if (workbook.getNumberOfSheets() == index) {
             throw BusinessException.builder()
-                    .message("InstalledRes file has no sheet: " + filePath.getFileName())
+                    .message(ERROR_INSTALLED_RES_FILE_HAS_NO_SHEET + filePath.getFileName())
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1714,7 +1767,7 @@ public class Utils {
         if (header == null) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(label, filePath.getFileName().toString()))
-                    .message("Missing header in {0} file: {1}")
+                    .message(ERROR_MISSING_HEADER_IN_FILE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1732,7 +1785,7 @@ public class Utils {
         if (lastCol < requiredColumns.length) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectoryType.name()))
-                    .message("{0} trajectory header is invalid")
+                    .message(ERROR_INVALID_TRAJECTORY_HEADER)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1747,7 +1800,7 @@ public class Utils {
             String label = getErrorMessageLabelFromType(trajectoryType.name());
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(horizon, label, trajectoryToUse))
-                    .message("Horizon {0} does not exist {1} trajectory {2}")
+                    .message(ERROR_HORIZON_NOT_FOUND_IN_TRAJECTORY_SHORT)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1799,8 +1852,8 @@ public class Utils {
             String combos = String.join(", ", invalidCombos);
             String label = getErrorMessageLabelFromType(trajectoryType.name());
             throw BusinessException.builder()
-                    .message("Values for node/group/cluster %s are not numeric in %s trajectory %s"
-                            .formatted(combos, label, trajectoryToUse))
+                    .message(ERROR_NON_NUMERIC_NODE_GROUP_CLUSTER_VALUES)
+                    .errorMessageArguments(List.of(combos, label, trajectoryToUse))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1810,7 +1863,7 @@ public class Utils {
         if (allRowsEmpty) {
             String label = getErrorMessageLabelFromType(trajectoryType.name());
             throw BusinessException.builder()
-                    .message("No data found in {0} trajectory {1}")
+                    .message(ERROR_NO_DATA_IN_TRAJECTORY)
                     .errorMessageArguments(List.of(label, trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -1827,7 +1880,7 @@ public class Utils {
         if (Boolean.TRUE.equals(onlyHeader)) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectoryFileName, horizon))
-                    .message("No data in DSR Cluster trajectory {0} for horizon: {1}")
+                    .message(ERROR_NO_DATA_IN_DSR_CLUSTER_FOR_HORIZON)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1839,14 +1892,14 @@ public class Utils {
 
         if (!trajectoryFilePath.startsWith(realDirectoryPath)) {
             throw BusinessException.builder()
-                    .message("Invalid trajectory path: " + trajectoryToUse)
+                    .message(ERROR_INVALID_TRAJECTORY_PATH + trajectoryToUse)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
         Path realTrajectoryFilePath = trajectoryFilePath.toRealPath();
         if (!realTrajectoryFilePath.startsWith(realDirectoryPath)) {
             throw BusinessException.builder()
-                    .message("Invalid trajectory path: " + trajectoryToUse)
+                    .message(ERROR_INVALID_TRAJECTORY_PATH + trajectoryToUse)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1933,7 +1986,7 @@ public class Utils {
     public Path buildTrajectoryPath(String nasDir, String trajFilePath, String directoryByType, String trajectoryToUse) throws IOException {
         if (nasDir == null || trajFilePath == null || directoryByType == null) {
             throw BusinessException.builder()
-                    .message("Antares path configuration is incomplete")
+                    .message(ERROR_ANTARES_PATH_CONFIG_INCOMPLETE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -1949,7 +2002,7 @@ public class Utils {
 
         Path trajectoryFilePath = baseDirectory.resolve(trajectoryToUse+XLSX_EXTANSION).normalize();
         if (!trajectoryFilePath.startsWith(baseDirectory)) {
-            throw new IOException("Path is outside of the target directory");
+            throw new IOException(ERROR_PATH_OUTSIDE_TARGET_DIRECTORY);
         }
 
         return trajectoryFilePath;
