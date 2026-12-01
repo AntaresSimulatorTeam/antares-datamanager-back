@@ -33,6 +33,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.text.MessageFormat;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -2031,5 +2032,9 @@ public class Utils {
         if(n == 1d) return true;
         if(n == 0d) return false;
         return null;
+    }
+
+    public static String formatted(BusinessException ex) {
+        return MessageFormat.format(ex.getMessage(), ex.getErrorMessageArguments().toArray());
     }
 }
