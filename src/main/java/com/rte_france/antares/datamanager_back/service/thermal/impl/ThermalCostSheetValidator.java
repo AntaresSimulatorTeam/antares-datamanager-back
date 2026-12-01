@@ -72,18 +72,20 @@ final class ThermalCostSheetValidator {
     private static void validateHeaders(List<String> names, int offset, String trajectoryName) {
         int lastNonBlank = lastNonBlankIndex(names);
         int yearStart = offset + REQUIRED.size();
-        validateRequiredHeaders(names, offset, yearStart, lastNonBlank, trajectoryName);
+        validateRequiredHeaders(names, lastNonBlank, trajectoryName);
+        validateHeaderLayout(names, offset, yearStart, lastNonBlank, trajectoryName);
         validateUnexpectedHeaders(names, yearStart, lastNonBlank, trajectoryName, "costs");
     }
 
     private static void validateRequiredHeaders(
-            List<String> names, int offset, int yearStart, int lastNonBlank, String trajectoryName) {
+            List<String> names, int lastNonBlank, String trajectoryName) {
         Set<String> missing = new LinkedHashSet<>();
-        if (names.lastIndexOf("country") > 0) {
-            missing.add("country");
+        for (ThermalEconomicCostColumns column : REQUIRED) {
+            if (!names.contains(column.getDisplayName())) {
+                missing.add(column.getDisplayName());
+            }
         }
-        addMissingRequiredHeaders(names, offset, missing);
-        if (!containsYear(names, yearStart, lastNonBlank)) {
+        if (!containsYear(names, 0, lastNonBlank)) {
             missing.add("YYYY");
         }
         if (!missing.isEmpty()) {
@@ -92,15 +94,45 @@ final class ThermalCostSheetValidator {
         }
     }
 
-    private static void addMissingRequiredHeaders(List<String> names, int offset, Set<String> missing) {
-        for (int i = 0; i < REQUIRED.size(); i++) {
-            int position = i + offset;
-            String expected = REQUIRED.get(i).getDisplayName();
-            if (position >= names.size() || !expected.equals(names.get(position))
-                    || names.lastIndexOf(expected) > position) {
-                missing.add(expected);
+    private static void validateHeaderLayout(
+            List<String> names, int offset, int yearStart, int lastNonBlank, String trajectoryName) {
+        Set<String> duplicates = new LinkedHashSet<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (int i = 0; i <= lastNonBlank; i++) {
+            String name = names.get(i);
+            if (name != null && ("country".equals(name) || isRequiredHeader(name) || isYear(name))
+                    && !seen.add(name)) {
+                duplicates.add(name);
             }
         }
+        if (!duplicates.isEmpty()) {
+            throw badRequest("Duplicate columns {0} in Thermal Costs trajectory {1} in costs tab",
+                    String.join(", ", duplicates), trajectoryName);
+        }
+
+        Set<String> misplaced = new LinkedHashSet<>();
+        if (names.indexOf("country") > 0) {
+            misplaced.add("country");
+        }
+        for (int i = 0; i < REQUIRED.size(); i++) {
+            String expected = REQUIRED.get(i).getDisplayName();
+            if (names.indexOf(expected) != i + offset) {
+                misplaced.add(expected);
+            }
+        }
+        for (int i = 0; i < Math.min(yearStart, names.size()); i++) {
+            if (isYear(names.get(i))) {
+                misplaced.add(names.get(i));
+            }
+        }
+        if (!misplaced.isEmpty()) {
+            throw badRequest("Misplaced columns {0} in Thermal Costs trajectory {1} in costs tab",
+                    String.join(", ", misplaced), trajectoryName);
+        }
+    }
+
+    private static boolean isRequiredHeader(String name) {
+        return REQUIRED.stream().anyMatch(column -> column.getDisplayName().equals(name));
     }
 
     private static boolean containsYear(List<String> names, int yearStart, int lastNonBlank) {
