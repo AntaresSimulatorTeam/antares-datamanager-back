@@ -84,6 +84,29 @@ public class HydroMeToJsonService {
     private static final int DAYS_PER_YEAR = 365;
     private static final String ARROW_EXTENSION = ".arrow";
 
+    private static final String ERROR_MISSING_HYDRO_ME_RESERVOIR_LEVELS_DIR = "Missing HYDRO_ME Reservoir Levels trajectory directory {0}";
+    private static final String ERROR_MISSING_HYDRO_ME_RESERVOIR_LEVELS_CHECKSUM = "Missing checksum for HYDRO_ME Reservoir Levels trajectory ";
+    private static final String ERROR_NO_RESERVOIR_LEVELS_FILES_IN_HYDRO_ME = "No reservoir levels files found in HYDRO_ME trajectory {0}";
+    private static final String ERROR_GENERATE_HYDRO_ME_RESERVOIR_LEVELS_SERIES_FAILED = "Failed to generate HYDRO_ME Reservoir Levels series from trajectory ";
+    private static final String ERROR_MISSING_HYDRO_TIME_SERIES_ME_CHECKSUM = "Missing checksum for HYDRO_TIME_SERIES_ME trajectory ";
+    private static final String ERROR_MISSING_HYDRO_TIME_SERIES_ME_DIR = "Missing HYDRO_TIME_SERIES_ME trajectory directory {0}";
+    private static final String ERROR_NO_MATCHING_NODE_DIRS_IN_HYDRO_TIME_SERIES_ME = "No matching node directories found in HYDRO_TIME_SERIES_ME trajectory {0}";
+    private static final String ERROR_GENERATE_HYDRO_TIME_SERIES_ME_ARROW_FAILED = "Failed to generate HYDRO_TIME_SERIES_ME Arrow files from trajectory ";
+    private static final String ERROR_MISSING_XLSX_IN_HYDRO_TIME_SERIES_ME_NODE_DIR = "Missing {0}.xlsx in node directory {1} of HYDRO_TIME_SERIES_ME trajectory {2}";
+    private static final String ERROR_READ_XLSX_FOR_NODE_FAILED = "Failed to read {0}.xlsx for node {1}: {2}";
+    private static final String ERROR_MISSING_COLUMN_A_IN_HYDRO_TIME_SERIES_ME_XLSX = "Missing column A in {0}.xlsx for node {1} of HYDRO_TIME_SERIES_ME trajectory {2}";
+    private static final String ERROR_MISSING_HYDRO_WATER_VALUES_ME_CHECKSUM = "Missing checksum for HYDRO_WATER_VALUES_ME trajectory ";
+    private static final String ERROR_MISSING_HYDRO_WATER_VALUES_ME_DIR = "Missing HYDRO_WATER_VALUES_ME trajectory directory {0}";
+    private static final String ERROR_WATER_VALUES_FILE_MULTIPLE_NODES = "Water Values file {0} matches multiple nodes: {1}";
+    private static final String ERROR_READ_WATER_VALUES_FILE_FOR_NODE_FAILED = "Failed to read Water Values file for node {0}: {1}";
+    private static final String ERROR_WATER_VALUES_FILE_NO_DATA_IN_COLUMN_A = "Water Values file {0} for node {1} has no data in column A";
+    private static final String ERROR_NO_WATER_VALUES_FILES_MATCHED_HYDRO_ME_NODES = "No Water Values files matched HYDRO_ME nodes in trajectory {0}";
+    private static final String ERROR_GENERATE_HYDRO_WATER_VALUES_ME_ARROW_FAILED = "Failed to generate HYDRO_WATER_VALUES_ME Arrow files from trajectory ";
+    private static final String ERROR_INVALID_HEADERS_IN_HYDRO_ME_RESERVOIR_LEVELS_FILE = "Invalid headers in HYDRO_ME Reservoir Levels file {0}; expected Date, Minimum, Moyenne, Maximum in this order";
+    private static final String ERROR_MISSING_FILE_IN_HYDRO_ME_CAPACITY_DAILY = "Missing {0} file {1} in HYDRO_ME Capacity trajectory {2} (required for node {3} with daily timestep)";
+    private static final String ERROR_MISSING_NODE_IN_HEADERS_OF_HYDRO_ME_CAPACITY_DAILY = "Missing node {0} in headers of {1} file {2} in HYDRO_ME Capacity trajectory {3} (required with daily timestep)";
+    private static final String ERROR_GENERATE_SERIES_ARROWS_FROM_FILE_FAILED = "Failed to generate {0} series arrows from file {1}";
+
     private final HydroCapacityMeRepository hydroCapacityMeRepository;
     private final HydroParametersMeRepository hydroParametersMeRepository;
     private final HydroAllocationMeRepository hydroAllocationMeRepository;
@@ -204,14 +227,14 @@ public class HydroMeToJsonService {
                 antaresDataManagerProperties.getHydroReservoirLevelsMeDirectory(), trajectory.getFileName());
         if (!Files.isDirectory(trajectoryDirectory)) {
             throw BusinessException.builder()
-                    .message("Missing HYDRO_ME Reservoir Levels trajectory directory {0}")
+                    .message(ERROR_MISSING_HYDRO_ME_RESERVOIR_LEVELS_DIR)
                     .errorMessageArguments(List.of(trajectory.getFileName()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
         if (StringUtils.isBlank(trajectory.getChecksum())) {
             throw TechnicalException.builder()
-                    .message("Missing checksum for HYDRO_ME Reservoir Levels trajectory " + trajectory.getFileName())
+                    .message(ERROR_MISSING_HYDRO_ME_RESERVOIR_LEVELS_CHECKSUM + trajectory.getFileName())
                     .build();
         }
 
@@ -225,7 +248,7 @@ public class HydroMeToJsonService {
                     .toList();
             if (reservoirFiles.isEmpty()) {
                 throw BusinessException.builder()
-                        .message("No reservoir levels files found in HYDRO_ME trajectory {0}")
+                        .message(ERROR_NO_RESERVOIR_LEVELS_FILES_IN_HYDRO_ME)
                         .errorMessageArguments(List.of(trajectory.getFileName()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -250,7 +273,7 @@ public class HydroMeToJsonService {
             return reservoirSeries;
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Failed to generate HYDRO_ME Reservoir Levels series from trajectory "
+                    .message(ERROR_GENERATE_HYDRO_ME_RESERVOIR_LEVELS_SERIES_FAILED
                             + trajectory.getFileName())
                     .cause(e)
                     .build();
@@ -264,7 +287,7 @@ public class HydroMeToJsonService {
         }
         if (StringUtils.isBlank(trajectory.getChecksum())) {
             throw TechnicalException.builder()
-                    .message("Missing checksum for HYDRO_TIME_SERIES_ME trajectory " + trajectory.getFileName())
+                    .message(ERROR_MISSING_HYDRO_TIME_SERIES_ME_CHECKSUM + trajectory.getFileName())
                     .build();
         }
 
@@ -272,7 +295,7 @@ public class HydroMeToJsonService {
                 antaresDataManagerProperties.getHydroTimeSeriesMeDirectory(), trajectory.getFileName());
         if (!Files.isDirectory(trajectoryDirectory)) {
             throw BusinessException.builder()
-                    .message("Missing HYDRO_TIME_SERIES_ME trajectory directory {0}")
+                    .message(ERROR_MISSING_HYDRO_TIME_SERIES_ME_DIR)
                     .errorMessageArguments(List.of(trajectory.getFileName()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -288,7 +311,7 @@ public class HydroMeToJsonService {
                     .toList();
             if (nodeDirectories.isEmpty()) {
                 throw BusinessException.builder()
-                        .message("No matching node directories found in HYDRO_TIME_SERIES_ME trajectory {0}")
+                        .message(ERROR_NO_MATCHING_NODE_DIRS_IN_HYDRO_TIME_SERIES_ME)
                         .errorMessageArguments(List.of(trajectory.getFileName()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -308,7 +331,7 @@ public class HydroMeToJsonService {
             return result;
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Failed to generate HYDRO_TIME_SERIES_ME Arrow files from trajectory "
+                    .message(ERROR_GENERATE_HYDRO_TIME_SERIES_ME_ARROW_FAILED
                             + trajectory.getFileName())
                     .cause(e)
                     .build();
@@ -319,7 +342,7 @@ public class HydroMeToJsonService {
             Path xlsxFile, String node, String seriesName, TrajectoryEntity trajectory) throws IOException {
         if (!Files.isRegularFile(xlsxFile)) {
             throw BusinessException.builder()
-                    .message("Missing {0}.xlsx in node directory {1} of HYDRO_TIME_SERIES_ME trajectory {2}")
+                    .message(ERROR_MISSING_XLSX_IN_HYDRO_TIME_SERIES_ME_NODE_DIR)
                     .errorMessageArguments(List.of(seriesName, node, trajectory.getFileName()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -333,7 +356,7 @@ public class HydroMeToJsonService {
             String originalMessage = MessageFormat.format(
                     e.getMessage(), e.getErrorMessageArguments().toArray());
             throw BusinessException.builder()
-                    .message("Failed to read {0}.xlsx for node {1}: {2}")
+                    .message(ERROR_READ_XLSX_FOR_NODE_FAILED)
                     .errorMessageArguments(List.of(seriesName, node, originalMessage))
                     .httpStatus(e.getHttpStatus())
                     .antaresErrorCode(e.getAntaresErrorCode())
@@ -341,7 +364,7 @@ public class HydroMeToJsonService {
         }
         if (source.columns().isEmpty()) {
             throw BusinessException.builder()
-                    .message("Missing column A in {0}.xlsx for node {1} of HYDRO_TIME_SERIES_ME trajectory {2}")
+                    .message(ERROR_MISSING_COLUMN_A_IN_HYDRO_TIME_SERIES_ME_XLSX)
                     .errorMessageArguments(List.of(seriesName, node, trajectory.getFileName()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -363,7 +386,7 @@ public class HydroMeToJsonService {
         }
         if (StringUtils.isBlank(trajectory.getChecksum())) {
             throw TechnicalException.builder()
-                    .message("Missing checksum for HYDRO_WATER_VALUES_ME trajectory " + trajectory.getFileName())
+                    .message(ERROR_MISSING_HYDRO_WATER_VALUES_ME_CHECKSUM + trajectory.getFileName())
                     .build();
         }
 
@@ -371,7 +394,7 @@ public class HydroMeToJsonService {
                 antaresDataManagerProperties.getHydroWaterValuesMeDirectory(), trajectory.getFileName());
         if (!Files.isDirectory(trajectoryDirectory)) {
             throw BusinessException.builder()
-                    .message("Missing HYDRO_WATER_VALUES_ME trajectory directory {0}")
+                    .message(ERROR_MISSING_HYDRO_WATER_VALUES_ME_DIR)
                     .errorMessageArguments(List.of(trajectory.getFileName()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -392,7 +415,7 @@ public class HydroMeToJsonService {
                         .toList();
                 if (matchingNodes.size() > 1) {
                     throw BusinessException.builder()
-                            .message("Water Values file {0} matches multiple nodes: {1}")
+                            .message(ERROR_WATER_VALUES_FILE_MULTIPLE_NODES)
                             .errorMessageArguments(List.of(
                                     xlsxFile.getFileName().toString(),
                                     matchingNodes.stream().map(Map.Entry::getValue).collect(java.util.stream.Collectors.joining(", "))))
@@ -412,7 +435,7 @@ public class HydroMeToJsonService {
                     String originalMessage = MessageFormat.format(
                             e.getMessage(), e.getErrorMessageArguments().toArray());
                     throw BusinessException.builder()
-                            .message("Failed to read Water Values file for node {0}: {1}")
+                            .message(ERROR_READ_WATER_VALUES_FILE_FOR_NODE_FAILED)
                             .errorMessageArguments(List.of(nodeEntry.getValue(), originalMessage))
                             .httpStatus(e.getHttpStatus())
                             .antaresErrorCode(e.getAntaresErrorCode())
@@ -420,7 +443,7 @@ public class HydroMeToJsonService {
                 }
                 if (matrix.columns().isEmpty()) {
                     throw BusinessException.builder()
-                            .message("Water Values file {0} for node {1} has no data in column A")
+                            .message(ERROR_WATER_VALUES_FILE_NO_DATA_IN_COLUMN_A)
                             .errorMessageArguments(List.of(xlsxFile.getFileName().toString(), nodeEntry.getValue()))
                             .httpStatus(HttpStatus.BAD_REQUEST)
                             .build();
@@ -434,7 +457,7 @@ public class HydroMeToJsonService {
             }
             if (valuesByNode.isEmpty()) {
                 throw BusinessException.builder()
-                        .message("No Water Values files matched HYDRO_ME nodes in trajectory {0}")
+                        .message(ERROR_NO_WATER_VALUES_FILES_MATCHED_HYDRO_ME_NODES)
                         .errorMessageArguments(List.of(trajectory.getFileName()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -442,7 +465,7 @@ public class HydroMeToJsonService {
             return valuesByNode;
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Failed to generate HYDRO_WATER_VALUES_ME Arrow files from trajectory "
+                    .message(ERROR_GENERATE_HYDRO_WATER_VALUES_ME_ARROW_FAILED
                             + trajectory.getFileName())
                     .cause(e)
                     .build();
@@ -463,7 +486,7 @@ public class HydroMeToJsonService {
                 .toList();
         if (!headers.equals(RESERVOIR_LEVELS_HEADERS)) {
             throw BusinessException.builder()
-                    .message("Invalid headers in HYDRO_ME Reservoir Levels file {0}; expected Date, Minimum, Moyenne, Maximum in this order")
+                    .message(ERROR_INVALID_HEADERS_IN_HYDRO_ME_RESERVOIR_LEVELS_FILE)
                     .errorMessageArguments(List.of(file.getFileName().toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -604,7 +627,7 @@ public class HydroMeToJsonService {
         if (!Files.isRegularFile(tsFile)) {
             String nodeName = nodesToRead.values().iterator().next();
             throw BusinessException.builder()
-                    .message("Missing {0} file {1} in HYDRO_ME Capacity trajectory {2} (required for node {3} with daily timestep)")
+                    .message(ERROR_MISSING_FILE_IN_HYDRO_ME_CAPACITY_DAILY)
                     .errorMessageArguments(List.of(kind.tsDirectory, trajectory.getFileName() + EXCEL_EXTENSION,
                             trajectory.getFileName(), nodeName.trim()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
@@ -625,7 +648,7 @@ public class HydroMeToJsonService {
                 TimeSeriesMatrixColumn column = columnsByNode.get(normalize(node));
                 if (column == null) {
                     throw BusinessException.builder()
-                            .message("Missing node {0} in headers of {1} file {2} in HYDRO_ME Capacity trajectory {3} (required with daily timestep)")
+                            .message(ERROR_MISSING_NODE_IN_HEADERS_OF_HYDRO_ME_CAPACITY_DAILY)
                             .errorMessageArguments(List.of(node, kind.tsDirectory, trajectory.getFileName() + EXCEL_EXTENSION,
                                     trajectory.getFileName()))
                             .httpStatus(HttpStatus.BAD_REQUEST)
@@ -643,7 +666,8 @@ public class HydroMeToJsonService {
             return arrowFilesByNode;
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Failed to generate " + kind.filePrefix + " series arrows from file " + tsFile)
+                    .message(ERROR_GENERATE_SERIES_ARROWS_FROM_FILE_FAILED)
+                    .errorMessageArguments(List.of(kind.filePrefix, tsFile.toString()))
                     .cause(e)
                     .build();
         }

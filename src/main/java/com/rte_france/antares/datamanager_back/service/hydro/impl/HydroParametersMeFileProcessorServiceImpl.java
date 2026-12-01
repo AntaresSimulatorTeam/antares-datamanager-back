@@ -46,6 +46,22 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
     private static final String PARAM_HYDRO_ME_FILE = "param_hydro_ME.xlsx";
     private static final String HYDRO_ALLOCATION_ME_FILE = "hydroAllocation_ME.xlsx";
 
+    private static final String ERROR_USER_NNI_NOT_DETERMINED = "User NNI could not be determined";
+    private static final String ERROR_MISSING_REQUIRED_FILE = "Missing required file: {0}";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_NAME = "File already processed with same content : {0}";
+    private static final String ERROR_NO_AREA_FROM_HYDRO_ME_PARAM_HYDRO_IN_AREA_ME = "No area from the HYDRO_ME Param Hydro trajectory is present in the AREA_ME trajectory.";
+    private static final String ERROR_NO_AREA_FROM_HYDRO_ME_HYDRO_ALLOCATION_IN_AREA_ME = "No area from the HYDRO_ME Hydro Allocation trajectory is present in the AREA_ME trajectory";
+    private static final String ERROR_MISSING_HORIZON_IN_HYDRO_ME_PARAM_HYDRO = "Missing horizon {0} in HYDRO_ME Param Hydro trajectory {1}";
+    private static final String ERROR_NODE_COLUMN_MUST_BE_FILLED_IN_HYDRO_ME_PARAM_HYDRO = "Node column must be filled in HYDRO_ME Param Hydro trajectory {0}";
+    private static final String ERROR_NODE_EXCEEDS_MAX_LENGTH_IN_HYDRO_ME_PARAM_HYDRO = "Node cannot exceed 60 characters in HYDRO_ME Param Hydro trajectory {0}";
+    private static final String ERROR_MISSING_HORIZON_IN_HYDRO_ME_PARAM_ALLOCATION = "Missing horizon {0} in HYDRO_ME Param Allocation trajectory {1}";
+    private static final String ERROR_MISSING_HEADER_ROW_IN_HYDRO_ME_PARAM_ALLOCATION = "Missing header row in HYDRO_ME Param Allocation trajectory {0}";
+    private static final String ERROR_LOAD_COLUMN_MUST_BE_FILLED_IN_HYDRO_ME_PARAM_ALLOCATION = "load column must be filled in HYDRO_ME Param Allocation trajectory {0}";
+    private static final String ERROR_COLUMN_NOT_NULL_OR_EMPTY_IN_HYDRO_ME_PARAM_HYDRO = "Column {0} must not be null or empty  in HYDRO_ME Param Hydro trajectory {1}";
+    private static final String ERROR_COLUMN_MUST_BE_NUMERIC_IN_HYDRO_ME_PARAM_HYDRO = "Column {0} must be numeric in HYDRO_ME Param Hydro trajectory {1}";
+    private static final String ERROR_COLUMN_MUST_BE_NUMERIC_IN_HYDRO_ME_PARAM_ALLOCATION = "Column {0} must be numeric in HYDRO_ME Param Allocation trajectory {1}";
+    private static final String ERROR_COLUMN_MUST_BE_BOOLEAN_IN_HYDRO_ME_PARAM_HYDRO = "Column {0} must be boolean in HYDRO_ME Param Hydro trajectory {1}";
+
     @Transactional(rollbackFor = {IOException.class})
     @Override
     public TrajectoryEntity processHydroParametersMeDirectory(String trajectoryToUse, String horizon, Integer studyId) throws IOException {
@@ -57,7 +73,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
                 .map(UserInfoDto::getNni)
                 .orElseThrow(() ->
                         BusinessException.builder()
-                                .message("User NNI could not be determined")
+                                .message(ERROR_USER_NNI_NOT_DETERMINED)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build());
 
@@ -70,7 +86,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         // Validate files exist
         if (!Files.exists(paramHydroPath)) {
             throw BusinessException.builder()
-                    .message("Missing required file: {0}")
+                    .message(ERROR_MISSING_REQUIRED_FILE)
                     .errorMessageArguments(List.of(PARAM_HYDRO_ME_FILE))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -78,7 +94,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
 
         if (!Files.exists(hydroAllocationPath)) {
             throw BusinessException.builder()
-                    .message("Missing required file: {0}")
+                    .message(ERROR_MISSING_REQUIRED_FILE)
                     .errorMessageArguments(List.of(HYDRO_ALLOCATION_ME_FILE))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -92,7 +108,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
             TrajectoryEntity existingTrajectory = existingTrajectoryOpt.get();
             if (isSameFileWithSameContent(trajectoryDir, existingTrajectory)) {
                 throw BusinessException.builder()
-                        .message("File already processed with same content : {0}")
+                        .message(ERROR_FILE_ALREADY_PROCESSED_WITH_NAME)
                         .errorMessageArguments(List.of(trajectoryToUse))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -161,7 +177,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
                 .anyMatch(areaMeNames::contains);
         if (!hasMatchingParamNode) {
             throw BusinessException.builder()
-                    .message("No area from the HYDRO_ME Param Hydro trajectory is present in the AREA_ME trajectory.")
+                    .message(ERROR_NO_AREA_FROM_HYDRO_ME_PARAM_HYDRO_IN_AREA_ME)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -175,7 +191,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         if ((requireAllocationMatches || !loadAreas.isEmpty() || !allocationNodes.isEmpty())
                 && (!hasMatchingLoadArea || !hasMatchingAllocationNode)) {
             throw BusinessException.builder()
-                    .message("No area from the HYDRO_ME Hydro Allocation trajectory is present in the AREA_ME trajectory")
+                    .message(ERROR_NO_AREA_FROM_HYDRO_ME_HYDRO_ALLOCATION_IN_AREA_ME)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -208,7 +224,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
             Sheet sheet = workbook.getSheet(horizonYear);
             if (sheet == null) {
                 throw BusinessException.builder()
-                        .message("Missing horizon {0} in HYDRO_ME Param Hydro trajectory {1}")
+                        .message(ERROR_MISSING_HORIZON_IN_HYDRO_ME_PARAM_HYDRO)
                         .errorMessageArguments(List.of(horizonYear, trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -223,7 +239,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
                     String nodeName = getCellStringValue(nodeCell);
                     if (nodeName == null || nodeName.trim().isEmpty()) {
                         throw BusinessException.builder()
-                                .message("Node column must be filled in HYDRO_ME Param Hydro trajectory {0}")
+                                .message(ERROR_NODE_COLUMN_MUST_BE_FILLED_IN_HYDRO_ME_PARAM_HYDRO)
                                 .errorMessageArguments(List.of(trajectoryName))
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build();
@@ -232,7 +248,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
                     // Validate Node length <= 60 characters
                     if (nodeName.length() > 60) {
                         throw BusinessException.builder()
-                                .message("Node cannot exceed 60 characters in HYDRO_ME Param Hydro trajectory {0}")
+                                .message(ERROR_NODE_EXCEEDS_MAX_LENGTH_IN_HYDRO_ME_PARAM_HYDRO)
                                 .errorMessageArguments(List.of(trajectoryName))
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build();
@@ -315,7 +331,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
             Sheet sheet = workbook.getSheet(horizonYear);
             if (sheet == null) {
                 throw BusinessException.builder()
-                        .message("Missing horizon {0} in HYDRO_ME Param Allocation trajectory {1}")
+                        .message(ERROR_MISSING_HORIZON_IN_HYDRO_ME_PARAM_ALLOCATION)
                         .errorMessageArguments(List.of(horizonYear, trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -325,7 +341,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
             Row headerRow = sheet.getRow(0);
             if (headerRow == null) {
                 throw BusinessException.builder()
-                        .message("Missing header row in HYDRO_ME Param Allocation trajectory {0}")
+                        .message(ERROR_MISSING_HEADER_ROW_IN_HYDRO_ME_PARAM_ALLOCATION)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -366,7 +382,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         String areaName = getCellStringValue(loadCell);
         if (areaName == null || areaName.trim().isEmpty()) {
             throw BusinessException.builder()
-                    .message("load column must be filled in HYDRO_ME Param Allocation trajectory {0}")
+                    .message(ERROR_LOAD_COLUMN_MUST_BE_FILLED_IN_HYDRO_ME_PARAM_ALLOCATION)
                     .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -393,14 +409,14 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         if(cell == null || cell.getCellType() == CellType.BLANK || getCellStringValue(cell).isEmpty())
         {
             throw BusinessException.builder()
-                    .message("Column {0} must not be null or empty  in HYDRO_ME Param Hydro trajectory {1}")
+                    .message(ERROR_COLUMN_NOT_NULL_OR_EMPTY_IN_HYDRO_ME_PARAM_HYDRO)
                     .errorMessageArguments(List.of(columnName, trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
         if (cell.getCellType() != CellType.BLANK && !isNumeric(cell)) {
             throw BusinessException.builder()
-                    .message("Column {0} must be numeric in HYDRO_ME Param Hydro trajectory {1}")
+                    .message(ERROR_COLUMN_MUST_BE_NUMERIC_IN_HYDRO_ME_PARAM_HYDRO)
                     .errorMessageArguments(List.of(columnName, trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -415,7 +431,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         if (!isNumeric(cell)) {
             String columnLetter = getCellColumnLetter(cellIndex);
             throw BusinessException.builder()
-                    .message("Column {0} must be numeric in HYDRO_ME Param Allocation trajectory {1}")
+                    .message(ERROR_COLUMN_MUST_BE_NUMERIC_IN_HYDRO_ME_PARAM_ALLOCATION)
                     .errorMessageArguments(List.of(columnLetter, trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -442,14 +458,14 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         if(cell == null || cell.getCellType() == CellType.BLANK || rawValue == null || rawValue.isEmpty())
         {
             throw BusinessException.builder()
-                    .message("Column {0} must not be null or empty  in HYDRO_ME Param Hydro trajectory {1}")
+                    .message(ERROR_COLUMN_NOT_NULL_OR_EMPTY_IN_HYDRO_ME_PARAM_HYDRO)
                     .errorMessageArguments(List.of(columnName, trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
         if (cell.getCellType() != CellType.BLANK && getBooleanCellOrNull(cell.getRow(), cell.getColumnIndex()) == null) {
             throw BusinessException.builder()
-                    .message("Column {0} must be boolean in HYDRO_ME Param Hydro trajectory {1}")
+                    .message(ERROR_COLUMN_MUST_BE_BOOLEAN_IN_HYDRO_ME_PARAM_HYDRO)
                     .errorMessageArguments(List.of(columnName, trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();

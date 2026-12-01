@@ -53,6 +53,12 @@ public class HydroReservoirLevelsMeFileProcessorServiceImpl implements HydroRese
     private static final String MISSING_HORIZON_WATER_VALUES_MESSAGE = "Missing horizon {0} in water values file for {1} in HYDRO_ME Water values trajectory {2}";
     private static final String NO_FILE_RELATED_TO_NODES_WATER_VALUES_MESSAGE = "No file related to the nodes of the HYDRO_ME_CAPACITY trajectory in HYDRO_ME Water Values trajectory {0}";
 
+    private static final String ERROR_USER_NNI_NOT_DETERMINED = "User NNI could not be determined";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_CONTENT = "File already processed with same content: {0}";
+    private static final String ERROR_TRAJECTORY_NOT_A_DIRECTORY = "Trajectory must be a directory: {0}";
+    private static final String ERROR_NO_EXCEL_FILES_IN_DIRECTORY = "No Excel files found in the directory: {0}";
+    private static final String ERROR_ANTARES_PATH_CONFIG_INCOMPLETE = "Antares path configuration is incomplete";
+
     @Transactional(rollbackFor = {IOException.class})
     @Override
     public TrajectoryEntity processHydroReservoirLevelsMeFile(String trajectoryToUse, String horizon, Integer studyId) throws IOException {
@@ -65,7 +71,7 @@ public class HydroReservoirLevelsMeFileProcessorServiceImpl implements HydroRese
                 .map(UserInfoDto::getNni)
                 .orElseThrow(() ->
                         BusinessException.builder()
-                                .message("User NNI could not be determined")
+                                .message(ERROR_USER_NNI_NOT_DETERMINED)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build());
 
@@ -80,7 +86,7 @@ public class HydroReservoirLevelsMeFileProcessorServiceImpl implements HydroRese
             TrajectoryEntity existingTrajectory = existingTrajectoryOpt.get();
             if (isSameFileWithSameContent(trajectoryPath, existingTrajectory)) {
                 throw BusinessException.builder()
-                        .message("File already processed with same content: {0}")
+                        .message(ERROR_FILE_ALREADY_PROCESSED_WITH_CONTENT)
                         .errorMessageArguments(List.of(trajectoryToUse))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -114,7 +120,7 @@ public class HydroReservoirLevelsMeFileProcessorServiceImpl implements HydroRese
             BiPredicate<String, String> nodeMatcherFunction) throws IOException {
         if (!Files.isDirectory(trajectoryPath)) {
             throw BusinessException.builder()
-                    .message("Trajectory must be a directory: {0}")
+                    .message(ERROR_TRAJECTORY_NOT_A_DIRECTORY)
                     .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -129,7 +135,7 @@ public class HydroReservoirLevelsMeFileProcessorServiceImpl implements HydroRese
         }
         if (excelFilePaths.isEmpty()) {
             throw BusinessException.builder()
-                    .message("No Excel files found in the directory: {0}")
+                    .message(ERROR_NO_EXCEL_FILES_IN_DIRECTORY)
                     .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -177,7 +183,7 @@ public class HydroReservoirLevelsMeFileProcessorServiceImpl implements HydroRese
 
         if (nasDir == null || trajFilePath == null || directoryByType == null) {
             throw BusinessException.builder()
-                    .message("Antares path configuration is incomplete")
+                    .message(ERROR_ANTARES_PATH_CONFIG_INCOMPLETE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
