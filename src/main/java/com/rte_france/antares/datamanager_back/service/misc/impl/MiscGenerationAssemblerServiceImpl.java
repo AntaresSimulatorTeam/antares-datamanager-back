@@ -184,7 +184,7 @@ public class MiscGenerationAssemblerServiceImpl implements MiscGenerationAssembl
     private void processGroupEntry(Map.Entry<MiscFileProcessorServiceImpl.GroupClusterKey, List<String>> entry, Set<AreaKey> processedAreas, Path basePath, String horizon, TrajectoryEntity capacityTraj, Map<Path, TimeSeriesMatrix> cache, Map<AreaKey, double[]> weightedSum, Map<AreaKey, Double> totalCap, List<Path> files) {
         MiscFileProcessorServiceImpl.GroupClusterKey key = entry.getKey();
         String normalizedGroup = MiscGroupEnum.normalizeForGenerator(key.groupe());
-        Set<AreaKey> areasToProcess = toAreaKeys(entry.getValue());
+        Set<AreaKey> areasToProcess = AreaNaming.toAreaKeys(entry.getValue());
         areasToProcess.removeAll(processedAreas);
 
         if (areasToProcess.isEmpty()) return;
@@ -318,7 +318,7 @@ public class MiscGenerationAssemblerServiceImpl implements MiscGenerationAssembl
         if (matrix == null || matrix.columns().isEmpty()) {
             return Collections.emptyList();
         }
-        return splitMatrixColumns(matrix, toAreaKeys(areas), groupName);
+        return splitMatrixColumns(matrix, AreaNaming.toAreaKeys(areas), groupName);
     }
 
     private List<Path> splitMatrixColumns(TimeSeriesMatrix matrix, Set<AreaKey> areas, String groupName) throws IOException {
@@ -364,14 +364,6 @@ public class MiscGenerationAssemblerServiceImpl implements MiscGenerationAssembl
             return miscFileProcessorService.getAreasByGroupClusterByTrajectoryId(capacityTrajectory.getId());
         }
         return miscFileProcessorService.getAreasByGroupClusterByStudyId(study.getId(), area);
-    }
-
-    // A blank name can't match a series column: skip it before building the key
-    private Set<AreaKey> toAreaKeys(Collection<String> areas) {
-        return areas.stream()
-                .filter(area -> area != null && !area.isBlank())
-                .map(AreaKey::of)
-                .collect(Collectors.toCollection(HashSet::new));
     }
 
     private TimeSeriesMatrix readMatrix(Path file, String horizon) throws IOException {

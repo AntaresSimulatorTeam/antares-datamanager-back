@@ -2,10 +2,14 @@ package com.rte_france.antares.datamanager_back.util;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * How areas are named and compared.
@@ -63,6 +67,87 @@ public final class AreaNaming {
      */
     public static boolean containsArea(Collection<String> names, String name) {
         return names.stream().anyMatch(candidate -> sameArea(candidate, name));
+    }
+
+    /**
+     * Builds the keys of area names, skipping null and blank names.
+     *
+     * @param names the area names, in any case
+     * @return a new modifiable set with the keys of the names that are not null or blank
+     */
+    public static Set<AreaKey> toAreaKeys(Collection<String> names) {
+        return names.stream()
+                .filter(name -> trimName(name) != null)
+                .map(AreaKey::of)
+                .collect(Collectors.toCollection(HashSet::new));
+    }
+
+    /**
+     * Checks if a set of area keys has an area.
+     *
+     * @param keys the area keys
+     * @param name the area name, can be null
+     * @return true if the set has the key of this name; false if the name is null or blank
+     */
+    public static boolean hasArea(Set<AreaKey> keys, String name) {
+        return trimName(name) != null && keys.contains(AreaKey.of(name));
+    }
+
+    /**
+     * Lists the names that are not in a set of area keys, to report them in an error.
+     *
+     * @param names the area names to check, as written; a null or blank name is reported as missing
+     * @param keys  the keys of the known areas
+     * @return the missing names as written, without duplicates, in their first order
+     */
+    public static List<String> missingAreas(Collection<String> names, Set<AreaKey> keys) {
+        return names.stream()
+                .filter(name -> !hasArea(keys, name))
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * Gives the cluster name as should be shown in AW: area name + "_" + suffix.
+     *
+     * @param areaName the area name, as written in the AREA file
+     * @param suffix   the cluster name given by the input data, kept as is
+     * @return the cluster name, for example {@code DEkf_gas}
+     */
+    public static String clusterName(String areaName, String suffix) {
+        return areaName + "_" + suffix;
+    }
+
+    /**
+     * Gives the area part of a key built as a string, for example {@code "AREA/group/cluster"}.
+     *
+     * @param areaName the area name, in any case, can be null
+     * @return the value of the area key, or an empty string if the name is null or blank
+     */
+    public static String keyPart(String areaName) {
+        return trimName(areaName) == null ? "" : AreaKey.of(areaName).value();
+    }
+
+    /**
+     * Gives the key of a cluster name as shown in AW ({@code area_suffix}), to match it with a file column.
+     *
+     * @param clusterName the cluster name, in any case
+     * @return the name trimmed and in lowercase
+     * @throws NullPointerException if the name is null
+     */
+    public static String clusterNameKey(String clusterName) {
+        return clusterName.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Gives the area as written in input file names, for example {@code load_<area>_2030-2031.txt}.
+     *
+     * @param areaName the area name, in any case
+     * @return the name trimmed and in lowercase
+     * @throws NullPointerException if the name is null
+     */
+    public static String fileToken(String areaName) {
+        return areaName.trim().toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -209,7 +294,7 @@ public final class AreaNaming {
             if (suffix == null || suffix.isBlank()) {
                 throw new IllegalArgumentException("Cluster suffix must not be null or blank");
             }
-            return displayName(key) + "_" + suffix;
+            return clusterName(displayName(key), suffix);
         }
     }
 }
