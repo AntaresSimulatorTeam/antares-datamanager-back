@@ -5,10 +5,12 @@ import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.AreaRepository;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
+import com.rte_france.antares.datamanager_back.repository.model.AreaEntity;
 import com.rte_france.antares.datamanager_back.repository.model.DsrClusterEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.dsr.DsrFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.DsrClusterColumns;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,7 +57,7 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
         }
 
         Path trajectoryFilePath = getTrajectoryFilePath(trajectoryToUse);
-        List<String> studyAreas = areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString()).stream().map(a -> a.getName().toUpperCase()).toList();
+        List<String> studyAreas = areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString()).stream().map(AreaEntity::getName).toList();
         var dsrClusterEntities = buildDsrClusterEntities(horizon.split("-")[1], trajectoryFilePath, area, studyAreas);
 
         boolean isSeriesTrue = dsrClusterEntities.stream()
@@ -102,7 +104,7 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
     }
 
     private boolean shouldIncludeRow(String rowArea, String areaParam) {
-        return rowArea.equalsIgnoreCase(areaParam) || isOthers(areaParam);
+        return AreaNaming.sameArea(rowArea, areaParam) || isOthers(areaParam);
     }
 
     private void validateRow(String rowArea, String trajectoryFileName, int r) {
@@ -219,7 +221,7 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
                 if (toUse == null || !toUse) continue;
 
                 fileAreas.add(rowArea);
-                if (!shouldIncludeRow(rowArea, areaParam) || !studyAreas.contains(rowArea.toUpperCase())) {
+                if (!shouldIncludeRow(rowArea, areaParam) || !AreaNaming.containsArea(studyAreas, rowArea)) {
                     continue;
                 }
                 String clusterName = getStringCellValue(row, 2);

@@ -46,7 +46,7 @@ public final class ColumnSplitWriter {
 
         boolean isAllowed = false;
         if (allowed != null) {
-            String keyLower = areaCluster.toLowerCase();
+            String keyLower = AreaNaming.clusterNameKey(areaCluster);
             if (allowSuffixMatch) {
                 String suffixLower = keyLower.contains("_")
                         ? keyLower.substring(keyLower.lastIndexOf('_') + 1)

@@ -1,5 +1,6 @@
 package com.rte_france.antares.datamanager_back.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonView;
@@ -23,6 +24,10 @@ public class StsGenerationDTO {
         public interface Series {}
         public interface Constraints {}
     }
+
+    // Cluster name with original casing, used to build the cluster name in the JSON
+    @JsonIgnore
+    private String name;
 
     @JsonView(StsGenerationDTO.StsClustersViews.Properties.class)
     @JsonProperty("enabled")

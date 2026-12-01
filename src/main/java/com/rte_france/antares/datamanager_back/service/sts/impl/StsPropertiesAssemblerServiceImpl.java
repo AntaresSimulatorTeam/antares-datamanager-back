@@ -2,6 +2,9 @@ package com.rte_france.antares.datamanager_back.service.sts.impl;
 
 import static com.rte_france.antares.datamanager_back.util.AreaNaming.isOthers;
 import com.rte_france.antares.datamanager_back.configuration.AntaresDataManagerProperties;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.ExecutionTime;
 import com.rte_france.antares.datamanager_back.dto.StsConstraintParameterDTO;
 import com.rte_france.antares.datamanager_back.dto.StsGenerationDTO;
@@ -44,9 +47,21 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
     private final NasFileService nasFileService;
     private final TimeSeriesReader timeSeriesReader;
 
+    /**
+     * Builds the series column name of an STS ME cluster: {@code <area>.<cluster>}.
+     * The import checks the series files with it, so both sides build it the same way.
+     *
+     * @param area    the area name, as written; null gives an empty part
+     * @param cluster the cluster name, as written; null gives an empty part
+     * @return the column name, for example {@code v_me_h2_short_fr.battery}
+     */
+    public static String meSeriesColumn(String area, String cluster) {
+        return Objects.toString(area, "") + "." + Objects.toString(cluster, "");
+    }
+
     @ExecutionTime("STS")
     @Override
-    public Map<String, StsGenerationDTO> assembleStsProperties(
+    public Map<AreaClusterKey, StsGenerationDTO> assembleStsProperties(
             StudyEntity studyEntity) {
         if (studyEntity == null || studyEntity.getTrajectories() == null) {
             return Collections.emptyMap();
@@ -65,7 +80,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
     }
 
     @Override
-    public Map<String, StsGenerationDTO> assembleStsMeProperties(
+    public Map<AreaClusterKey, StsGenerationDTO> assembleStsMeProperties(
             StudyEntity studyEntity,
             TrajectoryEntity stsMeTrajectory) {
         if (stsMeTrajectory == null && studyEntity != null && studyEntity.getTrajectories() != null) {
@@ -83,7 +98,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
         return assembleStsTrajectories(studyEntity, List.of(stsMeTrajectory), true);
     }
 
-    private Map<String, StsGenerationDTO> assembleStsTrajectories(
+    private Map<AreaClusterKey, StsGenerationDTO> assembleStsTrajectories(
             StudyEntity studyEntity,
             List<TrajectoryEntity> trajectories,
             boolean isMe
@@ -95,6 +110,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
+                .filter(StsPropertiesAssemblerServiceImpl::hasClusterIdentity)
                 .filter(sts -> {
                     double injection = sts.getInjection() != null
                             ? sts.getInjection().doubleValue()
@@ -124,20 +140,18 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
 
         List<StorageConstraintsContext> contexts = isMe ? List.of() : buildStorageConstraintsContext(studyEntity);
 
-        Set<String> allAreas = trajectories.stream()
+        Set<AreaKey> allAreas = AreaNaming.toAreaKeys(trajectories.stream()
                 .map(TrajectoryEntity::getStStorageEntities)
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
                 .filter(s -> Boolean.TRUE.equals(s.getConstraintsFlag()))
                 .map(StStorageEntity::getArea)
-                .filter(Objects::nonNull)
-                .map(String::toUpperCase)
-                .collect(Collectors.toSet());
+                .toList());
 
         String studyHorizon = studyEntity != null ? studyEntity.getHorizon() : null;
         String horizon = isMe ? getMeHorizon(studyHorizon) : studyHorizon;
-        Map<String, List<String>> constraintsByArea = createConstraintsTsFiles(contexts, allAreas, horizon);
+        Map<AreaClusterKey, List<String>> constraintsByCluster = createConstraintsTsFiles(contexts, allAreas, horizon);
 
         // Pre-compute constraint parameters on the main thread while the Hibernate session is active,
         Map<Integer, Map<String, StsConstraintParameterDTO>> constraintParamsById =
@@ -151,7 +165,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                                 }
                         ));
 
-        Map<String, StsGenerationDTO> result = new LinkedHashMap<>();
+        Map<AreaClusterKey, StsGenerationDTO> result = new LinkedHashMap<>();
         Map<Path, SeriesFileJob> seriesJobs = new LinkedHashMap<>();
         for (StStorageEntity sts : eligibleEntities) {
             StsGenerationDTO dto = isMe
@@ -160,13 +174,24 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
             List<String> savedFiles = new ArrayList<>();
             dto.setStsTsList(savedFiles);
             addSeriesJobs(sts, savedFiles, seriesJobs);
-            String clusterKey = sts.getArea().toUpperCase(Locale.ROOT) + "_" + sts.getName();
-            dto.setStsConstraintsSeriesList(constraintsByArea.getOrDefault(clusterKey, List.of()));
+            AreaClusterKey clusterKey = AreaClusterKey.of(sts.getArea(), sts.getName());
+            dto.setStsConstraintsSeriesList(constraintsByCluster.getOrDefault(clusterKey, List.of()));
             dto.setConstraintParameters(constraintParamsById.get(sts.getId()));
-            result.putIfAbsent(sts.getArea().toUpperCase() + "_" + sts.getName(), dto);
+            if (result.putIfAbsent(clusterKey, dto) != null) {
+                log.warn("STS cluster {} of area {} skipped, an earlier one with the same name already exists", sts.getName(), sts.getArea());
+            }
         }
         generateSeriesFiles(seriesJobs, horizon);
         return result;
+    }
+
+    // A cluster needs an area and a name (v_me_h2_short_fr.battery)
+    private static boolean hasClusterIdentity(StStorageEntity sts) {
+        if (AreaNaming.trimName(sts.getArea()) == null || AreaNaming.trimName(sts.getName()) == null) {
+            log.warn("STS cluster skipped: blank area or name (area={}, name={})", sts.getArea(), sts.getName());
+            return false;
+        }
+        return true;
     }
 
     private void associateStStorageEntities(List<TrajectoryEntity> trajectories){
@@ -196,9 +221,9 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                 && !trajectory.getStStorageEntities().isEmpty();
     }
 
-    private Map<String, List<String>> createConstraintsTsFiles(
+    private Map<AreaClusterKey, List<String>> createConstraintsTsFiles(
             List<StorageConstraintsContext> contexts,
-            Set<String> allAreas,
+            Set<AreaKey> allAreas,
             String horizon
     ) {
         // Group contexts by file path to read each xlsx only once.
@@ -213,16 +238,16 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
 
         String outputDir = antaresDataManagerProperties.getStsTsOutputDirectory();
         List<Map.Entry<Path, List<ConstraintContextSnapshot>>> entries = List.copyOf(snapshotsByFile.entrySet());
-        Map<String, LinkedHashSet<String>> savedFilesByCluster = new LinkedHashMap<>();
+        Map<AreaClusterKey, LinkedHashSet<String>> savedFilesByCluster = new LinkedHashMap<>();
 
         // Each xlsx file is independent: parse them concurrently, then merge in file order.
         try (var executor = Executors.newFixedThreadPool(Math.min(MAX_CONCURRENT_CONSTRAINTS_FILES, entries.size()))) {
-            List<Future<Map<String, LinkedHashSet<String>>>> futures = entries.stream()
+            List<Future<Map<AreaClusterKey, LinkedHashSet<String>>>> futures = entries.stream()
                     .map(entry -> executor.submit(() ->
                             writeConstraintsForFile(entry.getKey(), entry.getValue(), allAreas, horizon, outputDir)))
                     .toList();
             try {
-                for (Future<Map<String, LinkedHashSet<String>>> future : futures) {
+                for (Future<Map<AreaClusterKey, LinkedHashSet<String>>> future : futures) {
                     future.get().forEach((clusterKey, files) ->
                             savedFilesByCluster.computeIfAbsent(clusterKey, ignored -> new LinkedHashSet<>()).addAll(files));
                 }
@@ -248,15 +273,15 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
             }
         }
 
-        Map<String, List<String>> result = new LinkedHashMap<>();
+        Map<AreaClusterKey, List<String>> result = new LinkedHashMap<>();
         savedFilesByCluster.forEach((clusterKey, files) -> result.put(clusterKey, new ArrayList<>(files)));
         return result;
     }
 
-    private Map<String, LinkedHashSet<String>> writeConstraintsForFile(
+    private Map<AreaClusterKey, LinkedHashSet<String>> writeConstraintsForFile(
             Path file,
             List<ConstraintContextSnapshot> snapshots,
-            Set<String> allAreas,
+            Set<AreaKey> allAreas,
             String horizon,
             String outputDir
     ) {
@@ -277,8 +302,8 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
             throw new UncheckedIOException(e);
         }
 
-        Map<String, Map<String, TimeSeriesMatrix>> columnsIndexByArea = indexMatrixColumnsByArea(matrix, allAreas);
-        Map<String, LinkedHashSet<String>> savedFilesByCluster = new LinkedHashMap<>();
+        Map<AreaKey, Map<String, TimeSeriesMatrix>> columnsIndexByArea = indexMatrixColumnsByArea(matrix, allAreas);
+        Map<AreaClusterKey, LinkedHashSet<String>> savedFilesByCluster = new LinkedHashMap<>();
         Map<ConstraintSeriesKey, String> savedSeriesByKey = new HashMap<>();
 
         for (ConstraintContextSnapshot ctx : snapshots) {
@@ -290,16 +315,16 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
     private void writeConstraintsForContext(
             ConstraintContextSnapshot ctx,
             Path constraintsFile,
-            Set<String> allAreas,
-            Map<String, Map<String, TimeSeriesMatrix>> columnsIndexByArea,
+            Set<AreaKey> allAreas,
+            Map<AreaKey, Map<String, TimeSeriesMatrix>> columnsIndexByArea,
             String outputDir,
-            Map<String, LinkedHashSet<String>> savedFilesByCluster,
+            Map<AreaClusterKey, LinkedHashSet<String>> savedFilesByCluster,
             Map<ConstraintSeriesKey, String> savedSeriesByKey
     ) {
-        Set<String> targetAreas = resolveTargetAreas(ctx.area(), allAreas);
+        Set<AreaKey> targetAreas = resolveTargetAreas(ctx.area(), allAreas);
         Set<String> allowedLower = toLowerCaseSet(ctx.parameterNames());
 
-        for (String area : targetAreas) {
+        for (AreaKey area : targetAreas) {
             Map<String, TimeSeriesMatrix> areaColumns = columnsIndexByArea.getOrDefault(area, Map.of());
             for (String paramName : allowedLower) {
                 TimeSeriesMatrix singleColMatrix = areaColumns.get(paramName);
@@ -320,7 +345,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                         }
                     });
 
-                    String clusterKey = area + "_" + ctx.storageName();
+                    AreaClusterKey clusterKey = new AreaClusterKey(area, ctx.storageName());
                     savedFilesByCluster.computeIfAbsent(clusterKey, ignored -> new LinkedHashSet<>())
                             .add(savedFile);
                 }
@@ -331,12 +356,14 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
     private record ConstraintContextSnapshot(String area, Set<String> parameterNames, String storageName) {
     }
 
-    private record ConstraintSeriesKey(Path constraintsFile, String area, String columnName) {
+    private record ConstraintSeriesKey(Path constraintsFile, AreaKey area, String columnName) {
     }
 
-    private Set<String> resolveTargetAreas(String contextArea, Set<String> allAreas) {
-        String upperContextArea = contextArea != null ? contextArea.toUpperCase(Locale.ROOT) : "";
-        return isOthers(upperContextArea) ? allAreas : Set.of(upperContextArea);
+    private Set<AreaKey> resolveTargetAreas(String contextArea, Set<AreaKey> allAreas) {
+        if (isOthers(contextArea)) {
+            return allAreas;
+        }
+        return AreaNaming.trimName(contextArea) == null ? Set.of() : Set.of(AreaKey.of(contextArea));
     }
 
     private Set<String> toLowerCaseSet(Set<String> values) {
@@ -347,23 +374,18 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                 .collect(Collectors.toSet());
     }
 
-    private Map<String, Map<String, TimeSeriesMatrix>> indexMatrixColumnsByArea(
+    private Map<AreaKey, Map<String, TimeSeriesMatrix>> indexMatrixColumnsByArea(
             TimeSeriesMatrix matrix,
-            Set<String> allAreas
+            Set<AreaKey> allAreas
     ) {
-        Map<String, Map<String, TimeSeriesMatrix>> index = new HashMap<>();
+        Map<AreaKey, Map<String, TimeSeriesMatrix>> index = new HashMap<>();
         allAreas.forEach(area -> index.put(area, new HashMap<>()));
-
-        Map<String, String> suffixToArea = new HashMap<>();
-        for (String area : allAreas) {
-            suffixToArea.put("_" + area.toLowerCase(Locale.ROOT), area);
-        }
 
         for (var column : matrix.columns()) {
             String clusterName = column.name() != null ? column.name().trim() : "";
             if (!clusterName.isEmpty()) {
                 String lower = clusterName.toLowerCase(Locale.ROOT);
-                findAreaBySuffix(lower, suffixToArea).ifPresent(area -> index.get(area.toUpperCase(Locale.ROOT)).putIfAbsent(
+                findAreaBySuffix(clusterName, allAreas).ifPresent(area -> index.get(area).putIfAbsent(
                         lower,
                         new TimeSeriesMatrix(List.of(new TimeSeriesMatrixColumn(clusterName, column.values())))
                 ));
@@ -373,11 +395,11 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
         return index;
     }
 
-    private Optional<String> findAreaBySuffix(String lowerColumnName, Map<String, String> suffixToArea) {
-        return suffixToArea.entrySet().stream()
-                .filter(entry -> lowerColumnName.endsWith(entry.getKey()))
-                .map(Map.Entry::getValue)
-                .findFirst();
+    private Optional<AreaKey> findAreaBySuffix(String columnName, Set<AreaKey> areas) {
+        String columnKey = columnName.toUpperCase(Locale.ROOT);
+        return areas.stream()
+                .filter(area -> columnKey.endsWith("_" + area.value()))
+                .max(Comparator.comparingInt(area -> area.value().length()));
     }
 
 
@@ -405,7 +427,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
         Path tsDir = Path.of(stsEntity.getTsPath()).normalize();
         TrajectoryType trajectoryType = resolveTrajectoryType(stsEntity);
         String meKey = trajectoryType == TrajectoryType.STS_ME
-                ? buildMeKey(stsEntity) : "";
+                ? meSeriesColumn(stsEntity.getArea(), stsEntity.getName()) : "";
         List<Path> inputPaths = new ArrayList<>();
         for (StsTsFile required : StsTsFile.requiredFiles(trajectoryType)) {
             Path file = resolveSeriesFile(tsDir, required, true);
@@ -539,13 +561,6 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
         return TrajectoryType.STS;
     }
 
-    //TS files have names as area.cluster in BDD cluster = name
-    private String buildMeKey(StStorageEntity sts) {
-        String area = sts.getArea() != null ? sts.getArea().toUpperCase() : "";
-        String name = sts.getName() != null ? sts.getName() : "";
-        return area + "." + name;
-    }
-
     private String saveSeriesMatrix(
             Path inputPath,
             TimeSeriesMatrix matrix,
@@ -622,6 +637,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                         .filter(Objects::nonNull)
                         .filter(s -> Boolean.TRUE.equals(s.getConstraintsFlag()))
                         .filter(s -> s.getConstraintsPath() != null)
+                        .filter(StsPropertiesAssemblerServiceImpl::hasClusterIdentity)
                         .map(storage -> {
                             Path file = basePath.resolve(storage.getConstraintsPath()).normalize();
                             Set<String> params = Optional.ofNullable(storage.getParameters())
@@ -645,21 +661,19 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
     }
     private Map<String, StsConstraintParameterDTO> mapConstraintParametersFromContext(
             StorageConstraintsContext ctx,
-            Set<String> allAreas
+            Set<AreaKey> allAreas
     ) {
         List<StConstraintsParameterEntity> params = ctx.storage().getParameters();
         if (params == null || params.isEmpty()) return Collections.emptyMap();
 
-        Set<String> targetAreasLower = resolveTargetAreas(ctx.area(), allAreas).stream()
-                .map(area -> area.toLowerCase(Locale.ROOT))
-                .collect(Collectors.toSet());
+        Set<AreaKey> targetAreas = resolveTargetAreas(ctx.area(), allAreas);
 
         Map<String, StsConstraintParameterDTO> result = new LinkedHashMap<>();
 
         for (StConstraintsParameterEntity param : params) {
             String name = param.getName();
             String zone = param.getZone();
-            if (name != null && zone != null && targetAreasLower.contains(zone.toLowerCase(Locale.ROOT))) {
+            if (name != null && AreaNaming.trimName(zone) != null && targetAreas.contains(AreaKey.of(zone))) {
                 List<List<Integer>> hours = null;
                 if (param.getHours() != null && !param.getHours().isEmpty()) {
                     hours = expandHoursPerOccurrence(param);

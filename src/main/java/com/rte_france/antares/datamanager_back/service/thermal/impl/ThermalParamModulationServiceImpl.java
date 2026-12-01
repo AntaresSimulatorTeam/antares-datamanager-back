@@ -12,6 +12,7 @@ import com.rte_france.antares.datamanager_back.service.common.impl.NasFileServic
 import com.rte_france.antares.datamanager_back.service.thermal.ThermalParamModulationService;
 import com.rte_france.antares.datamanager_back.service.thermal.ThermalSpecificFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import com.rte_france.antares.datamanager_back.util.ColumnSplitWriter;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrix;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrixColumn;
@@ -252,11 +253,10 @@ public class ThermalParamModulationServiceImpl implements ThermalParamModulation
     public List<Path> splitCmAndMrParamFiles(Path file, Set<String> listSpecificParamClusters) throws IOException {
         Objects.requireNonNull(file);
 
-        // normaliser la liste des clusters spécifiques (trim + toLowerCase)
         Set<String> allowedClusters = (listSpecificParamClusters == null) ? Collections.emptySet()
                 : listSpecificParamClusters.stream()
                 .filter(Objects::nonNull)
-                .map(s -> s.trim().toLowerCase())
+                .map(AreaNaming::clusterNameKey)
                 .collect(Collectors.toSet());
 
         List<Path> generatedFiles = new ArrayList<>();

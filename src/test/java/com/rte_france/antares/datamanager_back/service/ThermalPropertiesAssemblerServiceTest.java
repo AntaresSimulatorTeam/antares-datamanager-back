@@ -13,6 +13,7 @@ import com.rte_france.antares.datamanager_back.service.thermal.ThermalParamModul
 import com.rte_france.antares.datamanager_back.service.thermal.impl.ThermalCostAssembler;
 import com.rte_france.antares.datamanager_back.service.thermal.impl.ThermalGroupMappingService;
 import com.rte_france.antares.datamanager_back.service.thermal.impl.ThermalPropertiesAssemblerServiceImpl;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -1520,25 +1521,25 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalMeEntities(List.of(entity1, entity2))
                 .build();
 
-        when(paramModulationService.createThermalMeModulationArrowFile("2025", List.of("FR_GAS_1", "FR_GAS_2"), mcFile, trajectoryFileName))
+        when(paramModulationService.createThermalMeModulationArrowFile("2025", List.of("FR_gas_1", "FR_gas_2"), mcFile, trajectoryFileName))
                 .thenReturn(Map.of(
-                        "FR_GAS_1", List.of("arrow_mc_1.arrow"),
-                        "FR_GAS_2", List.of("arrow_mc_2.arrow")
+                        "FR_gas_1", List.of("arrow_mc_1.arrow"),
+                        "FR_gas_2", List.of("arrow_mc_2.arrow")
                 ));
 
-        when(paramModulationService.createThermalMeModulationArrowFile("2025", List.of("FR_GAS_2"), cmFile, trajectoryFileName))
+        when(paramModulationService.createThermalMeModulationArrowFile("2025", List.of("FR_gas_2"), cmFile, trajectoryFileName))
                 .thenReturn(Map.of(
-                        "FR_GAS_2", List.of("arrow_cm_2.arrow")
+                        "FR_gas_2", List.of("arrow_cm_2.arrow")
                 ));
 
-        Map<String, ThermalMEClusterGenerationDto> result = service.assembleThermalMeProperties(trajectoryEntity);
+        Map<AreaClusterKey, ThermalMEClusterGenerationDto> result = service.assembleThermalMeProperties(trajectoryEntity);
 
-        assertThat(result).hasSize(2).containsKey("FR_GAS_1").containsKey("FR_GAS_2");
+        assertThat(result).hasSize(2).containsKey(AreaClusterKey.of("FR", "gas_1")).containsKey(AreaClusterKey.of("FR", "gas_2"));
 
-        ThermalMEClusterGenerationDto dto1 = result.get("FR_GAS_1");
+        ThermalMEClusterGenerationDto dto1 = result.get(AreaClusterKey.of("FR", "gas_1"));
         assertThat(dto1.getTsList()).containsExactly("arrow_mc_1.arrow");
 
-        ThermalMEClusterGenerationDto dto2 = result.get("FR_GAS_2");
+        ThermalMEClusterGenerationDto dto2 = result.get(AreaClusterKey.of("FR", "gas_2"));
         assertThat(dto2.getTsList()).containsExactly("arrow_mc_2.arrow", "arrow_cm_2.arrow");
     }
 
@@ -1804,15 +1805,15 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalMeEntities(List.of(entity))
                 .build();
 
-        when(paramModulationService.createThermalMeModulationArrowFile("2028", List.of("FR_GAS_BID"), bidFile, trajectoryFileName))
-                .thenReturn(Map.of("FR_GAS_BID", List.of("arrow_bid.arrow")));
-        when(paramModulationService.createThermalMeModulationArrowFile("2028", List.of("FR_GAS_BID"), mrFile, trajectoryFileName))
-                .thenReturn(Map.of("FR_GAS_BID", List.of("arrow_mr.arrow")));
+        when(paramModulationService.createThermalMeModulationArrowFile("2028", List.of("FR_gas_bid"), bidFile, trajectoryFileName))
+                .thenReturn(Map.of("FR_gas_bid", List.of("arrow_bid.arrow")));
+        when(paramModulationService.createThermalMeModulationArrowFile("2028", List.of("FR_gas_bid"), mrFile, trajectoryFileName))
+                .thenReturn(Map.of("FR_gas_bid", List.of("arrow_mr.arrow")));
 
-        Map<String, ThermalMEClusterGenerationDto> result = service.assembleThermalMeProperties(trajectoryEntity);
+        Map<AreaClusterKey, ThermalMEClusterGenerationDto> result = service.assembleThermalMeProperties(trajectoryEntity);
 
-        assertThat(result).containsKey("FR_GAS_BID");
-        assertThat(result.get("FR_GAS_BID").getTsList()).containsExactly("arrow_bid.arrow", "arrow_mr.arrow");
+        assertThat(result).containsKey(AreaClusterKey.of("FR", "gas_bid"));
+        assertThat(result.get(AreaClusterKey.of("FR", "gas_bid")).getTsList()).containsExactly("arrow_bid.arrow", "arrow_mr.arrow");
     }
 
     @Test

@@ -141,7 +141,7 @@ public class ThermalSpecificFileProcessorServiceImpl implements ThermalSpecificF
     @Override
     public Set<String> getListClusterByAreaForSpecificParam(String horizon, Integer studyId, boolean mr) {
         List<ThermalSpecificParametersEntity> params = thermalSpecificParametersRepository.findPreferredEntitiesByStudyIdAndHorizon(studyId, horizon);
-       return params.stream().filter(p -> Objects.equals(mr ? p.getMrSpecific() : p.getCmSpecific(), 1)).map(p -> (p.getArea() + "_" + p.getCluster()).toLowerCase()).collect(Collectors.toSet());
+       return params.stream().filter(p -> Objects.equals(mr ? p.getMrSpecific() : p.getCmSpecific(), 1)).map(p -> AreaNaming.clusterNameKey(AreaNaming.clusterName(p.getArea(), p.getCluster()))).collect(Collectors.toSet());
     }
 
     @Override

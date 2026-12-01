@@ -1,7 +1,6 @@
 package com.rte_france.antares.datamanager_back.service.thermal.impl;
 
 import com.rte_france.antares.datamanager_back.util.AreaNaming;
-import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.StudyRepository;
@@ -144,8 +143,7 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
 
             //Retrieve all clusters/areas from installed power that already exists and the ones being imported
             Set<String> installedPowerAreaClusters = getInstalledPowerClusterAreaByStudyId(studyId, horizon, effectiveArea);
-            capacities.forEach(e -> installedPowerAreaClusters.add(
-                    e.getThermalClusterRef().getName() + "/" + (e.getArea() != null ? e.getArea() : "")));
+            capacities.forEach(e -> installedPowerAreaClusters.add(clusterAreaKey(e.getThermalClusterRef().getName(), e.getArea())));
 
             List<String> missingAreaClusters = installedPowerAreaClusters.stream()
                     .filter(ac -> !specificParamAreaClusters.contains(ac))
@@ -300,8 +298,7 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
      * @return the cluster, "/", then the area key (empty if the area is null or blank)
      */
     public static String clusterAreaKey(String cluster, String area) {
-        String areaPart = area == null || area.isBlank() ? "" : AreaKey.of(area).value();
-        return cluster + "/" + areaPart;
+        return cluster + "/" + AreaNaming.keyPart(area);
     }
 
     public Set<String> getInstalledPowerClustersByStudyId(Integer studyId, String horizon) {

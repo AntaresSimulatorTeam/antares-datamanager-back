@@ -12,6 +12,8 @@ import com.rte_france.antares.datamanager_back.repository.model.StudyEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.common.impl.NasFileService;
 import com.rte_france.antares.datamanager_back.service.dsr.DsrGenerationAssemblerService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import com.rte_france.antares.datamanager_back.util.ColumnSplitWriter;
 import com.rte_france.antares.datamanager_back.util.ExecutionTime;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrix;
@@ -45,7 +47,7 @@ public class DsrPropertiesAssemblerServiceImpl implements DsrGenerationAssembler
 
     @ExecutionTime("DSR")
     @Override
-    public Map<String, DsrGenerationDTO> assembleDsrProperties(StudyEntity studyEntity) {
+    public Map<AreaClusterKey, DsrGenerationDTO> assembleDsrProperties(StudyEntity studyEntity) {
 
         // Compute modulation files only once
         List<String> modulationFiles = createMatrixDsrTsFiles(studyEntity);
@@ -57,23 +59,27 @@ public class DsrPropertiesAssemblerServiceImpl implements DsrGenerationAssembler
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
+                .filter(DsrPropertiesAssemblerServiceImpl::hasClusterIdentity)
                 .filter(dsr ->
                         Boolean.TRUE.equals(dsr.getToUse()) &&
                                 dsr.getCapacity() != null &&
                                 dsr.getCapacity().compareTo(BigDecimal.ZERO) != 0
                 )
                 .collect(Collectors.toMap(
-                        this::buildDsrKey,
+                        dsr -> AreaClusterKey.of(dsr.getArea(), dsr.getName()),
                         dsr -> {
                             DsrGenerationDTO dto = DsrMapper.mapToDsrGenerationDTO(dsr);
                             if (Boolean.TRUE.equals(dsr.getModulation())) {
-                                String clusterKey = this.buildDsrKey(dsr);
-                                List<String> clusterModulationFiles = getClusterModulationFiles(modulationFiles, clusterKey);
+                                List<String> clusterModulationFiles = getClusterModulationFiles(modulationFiles, modulationColumn(dsr));
                                 dto.setDsrTsList(clusterModulationFiles);
                             }
                             return dto;
                         },
-                        (existing, replacement) -> existing
+                        (existing, replacement) -> {
+                            log.warn("DSR cluster {} skipped an earlier one with the same name already exists", replacement.getName());
+                            return existing;
+                        },
+                        LinkedHashMap::new
                 ));
     }
 
@@ -86,13 +92,18 @@ public class DsrPropertiesAssemblerServiceImpl implements DsrGenerationAssembler
     }
 
 
-    /**
-     * Builds key from uppercase area and name
-     */
-    private String buildDsrKey(DsrClusterEntity dsr) {
-        String area = dsr.getArea() != null ? dsr.getArea().toUpperCase() : "";
-        String name = dsr.getName() != null ? dsr.getName() : "";
-        return area + "_" + name;
+    // A cluster needs an area and a name (AREA + "_" + name)
+    private static boolean hasClusterIdentity(DsrClusterEntity dsr) {
+        if (AreaNaming.trimName(dsr.getArea()) == null || AreaNaming.trimName(dsr.getName()) == null) {
+            log.warn("DSR cluster skipped: blank area or name (area={}, name={})", dsr.getArea(), dsr.getName());
+            return false;
+        }
+        return true;
+    }
+
+    // modulation files has the full cluster name in its columns, matched without case
+    private static String modulationColumn(DsrClusterEntity dsr) {
+        return AreaNaming.clusterName(Objects.toString(dsr.getArea(), ""), Objects.toString(dsr.getName(), ""));
     }
 
     @Override
@@ -132,7 +143,7 @@ public class DsrPropertiesAssemblerServiceImpl implements DsrGenerationAssembler
                 .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
                 .flatMap(dsr -> Stream.of(
-                        this.buildDsrKey(dsr),
+                        modulationColumn(dsr),
                         dsr.getName()
                 ))
                 .filter(Objects::nonNull)

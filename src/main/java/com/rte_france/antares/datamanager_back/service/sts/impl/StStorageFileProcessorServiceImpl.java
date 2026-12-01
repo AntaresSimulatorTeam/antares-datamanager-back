@@ -1,5 +1,6 @@
 package com.rte_france.antares.datamanager_back.service.sts.impl;
 
+import com.rte_france.antares.datamanager_back.repository.model.AreaEntity;
 import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import com.rte_france.antares.datamanager_back.configuration.AntaresDataManagerProperties;
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
@@ -14,6 +15,7 @@ import com.rte_france.antares.datamanager_back.service.sts.StStorageConstraintsF
 import com.rte_france.antares.datamanager_back.service.sts.StStorageFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.sts.StsTsFile;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import com.rte_france.antares.datamanager_back.util.Utils;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.StStorageColumns;
@@ -73,13 +75,10 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         Path trajectoryFilePath = findTrajectoryFileCaseInsensitive(trajectoryToUse, technology);
 
         List<String> studyAreas = areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString()).stream()
-                .map(area -> area.getName().toUpperCase(Locale.ROOT))
+                .map(AreaEntity::getName)
                 .toList();
-        Set<String> existingStsAreas = isOthers(areaParam)
-                ? trajectoryRepository.findStStorageAreasByStudyIdAndType(studyId, TrajectoryType.STS.name()).stream()
-                .filter(Objects::nonNull)
-                .map(area -> area.toUpperCase(Locale.ROOT))
-                .collect(Collectors.toSet())
+        Set<AreaKey> existingStsAreas = isOthers(areaParam)
+                ? AreaNaming.toAreaKeys(trajectoryRepository.findStStorageAreasByStudyIdAndType(studyId, TrajectoryType.STS.name()))
                 : Set.of();
 
         String checksum = getFileChecksum(trajectoryFilePath.toString());
@@ -174,7 +173,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
 
     private List<StStorageEntity> buildStStorageLines(String horizon, Path trajectoryFilePath,
                                                       String areaParam, String technology, List<String> studyAreas,
-                                                      Integer studyId, Set<String> existingStsAreas)throws IOException {
+                                                      Integer studyId, Set<AreaKey> existingStsAreas)throws IOException {
         List<StStorageEntity> results = new ArrayList<>();
         String trajectoryFileName = trajectoryFilePath.getFileName().toString();
         // Parse additional constraints once and cache by area
@@ -214,7 +213,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
                                      List<String> studyAreas, Integer studyId, String horizon,
                                      Map<String, List<StConstraintsParameterEntity>> constraintsParamsCache,
                                      List<StStorageEntity> results, String trajectoryFileName,
-                                     Set<String> existingStsAreas) throws IOException {
+                                     Set<AreaKey> existingStsAreas) throws IOException {
         boolean foundStudyArea = false;
 
         for (int r = sheet.getFirstRowNum() + 1; r <= sheet.getLastRowNum(); r++) { // skip header
@@ -227,12 +226,12 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             // Zone must be present
             validateMandatoryArea(rowArea, trajectoryFileName, r);
 
-            if (!shouldIncludeRow(rowArea, areaParam) || !studyAreas.contains(rowArea.toUpperCase(Locale.ROOT))) {
+            if (!shouldIncludeRow(rowArea, areaParam) || !AreaNaming.containsArea(studyAreas, rowArea)) {
                 continue;
             }
             foundStudyArea = true;
             if (isOthers(areaParam)
-                    && existingStsAreas.contains(rowArea.toUpperCase(Locale.ROOT))) {
+                    && existingStsAreas.contains(AreaKey.of(rowArea))) {
                 continue;
             }
 
@@ -323,7 +322,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
     }
 
     private boolean shouldIncludeRow(String rowArea, String areaParam) {
-        return rowArea.equalsIgnoreCase(areaParam) || isOthers(areaParam);
+        return AreaNaming.sameArea(rowArea, areaParam) || isOthers(areaParam);
     }
 
     private String getStringCellValue(Row row, int idx) {
@@ -551,7 +550,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
 
         // Filter parameters by storage's area and cluster
         List<StConstraintsParameterEntity> filteredParams = parsedTemplateParams.stream()
-                .filter(p -> p.getZone().equalsIgnoreCase(rowAreaName)
+                .filter(p -> AreaNaming.sameArea(p.getZone(), rowAreaName)
                         && p.getCluster().equalsIgnoreCase(clusterName))
                 .toList();
 
@@ -610,7 +609,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
     }
 
     private String buildKey(StConstraintsParameterEntity p) {
-        return (p.getName() + "|" + p.getZone() + "|" + p.getCluster()).toLowerCase();
+        return (p.getName() + "|" + AreaNaming.keyPart(p.getZone()) + "|" + p.getCluster()).toLowerCase(Locale.ROOT);
     }
 
     private List<StConstraintsParameterEntity> deepCopyParams(List<StConstraintsParameterEntity> source) {

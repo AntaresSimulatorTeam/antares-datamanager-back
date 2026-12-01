@@ -6,6 +6,7 @@ import com.rte_france.antares.datamanager_back.repository.model.StConstraintsHou
 import com.rte_france.antares.datamanager_back.repository.model.StConstraintsParameterEntity;
 import com.rte_france.antares.datamanager_back.service.sts.StStorageConstraintsFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.sts.StsTsFile;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import com.rte_france.antares.datamanager_back.util.Utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -257,10 +258,9 @@ public class StStorageConstraintsFileProcessorServiceImpl implements StStorageCo
 
     private Predicate<String> buildZoneFilter(String areaParam, List<String> studyAreas) {
         if (isOthers(areaParam)) {
-            return zone -> studyAreas != null &&
-                    studyAreas.stream().anyMatch(a -> a.equalsIgnoreCase(zone));
+            return zone -> studyAreas != null && AreaNaming.containsArea(studyAreas, zone);
         }
-        return zone -> areaParam != null && areaParam.equalsIgnoreCase(zone);
+        return zone -> AreaNaming.sameArea(areaParam, zone);
     }
 }
 

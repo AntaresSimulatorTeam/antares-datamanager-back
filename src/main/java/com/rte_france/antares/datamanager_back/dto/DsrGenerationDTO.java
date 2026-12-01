@@ -1,5 +1,6 @@
 package com.rte_france.antares.datamanager_back.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonView;
@@ -20,6 +21,10 @@ public class DsrGenerationDTO {
         public interface Data{}
         public interface Modulation {}
     }
+    // Cluster name with its original case
+    @JsonIgnore
+    private String name;
+
     @JsonView(DsrClustersViews.Properties.class)
     @JsonProperty("enabled")
     private Boolean enabled;

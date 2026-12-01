@@ -10,6 +10,7 @@ import com.rte_france.antares.datamanager_back.repository.model.DsrClusterEntity
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.dsr.DsrCapacityModulationFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -90,11 +91,14 @@ public class DsrCapacityModulationFileProcessorServiceImpl implements DsrCapacit
             Sheet sheet = getRequiredSheet(workbook, horizon, trajectoryFilePath.getFileName().toString(), "DSR Capacity Modulation");
 
             List<String> headers = getClusterName(sheet);
-            Set<String> headerClusters = new HashSet<>(headers);
+            Set<String> headerClusters = headers.stream()
+                    .filter(Objects::nonNull)
+                    .map(AreaNaming::clusterNameKey)
+                    .collect(Collectors.toSet());
 
             // Compute the set of clusters that are required but missing in the file headers
             dsrClusterNames = dsrClusters.stream()
-                    .filter(cluster -> !headerClusters.contains(cluster))
+                    .filter(cluster -> !headerClusters.contains(AreaNaming.clusterNameKey(cluster)))
                     .collect(Collectors.toSet());
 
             if (!dsrClusterNames.isEmpty()) {
@@ -166,7 +170,7 @@ public class DsrCapacityModulationFileProcessorServiceImpl implements DsrCapacit
         List<DsrClusterEntity> dsrClusters = dsrRepository.findAllDsrClusterEntitiesByStudyId(studyId);
         return dsrClusters.stream()
                 .collect(Collectors.groupingBy(
-                        c -> c.getArea() + "_" + c.getName()
+                        c -> AreaNaming.keyPart(c.getArea()) + "_" + c.getName()
                 ))
                 .values()
                 .stream()

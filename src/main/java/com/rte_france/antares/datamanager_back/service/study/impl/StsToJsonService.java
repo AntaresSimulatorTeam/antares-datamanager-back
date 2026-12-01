@@ -4,6 +4,9 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rte_france.antares.datamanager_back.dto.StsGenerationDTO;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,27 +27,28 @@ public class StsToJsonService {
     private static final String CONSTRAINTS_SERIES_LIST = "stsConstraintsSeriesList";
 
 
-    public Map<String, Object> stsMapGenerator(String areaName, Map<String, StsGenerationDTO> stsClusterProps) {
+    public Map<String, Object> stsMapGenerator(String areaName, Map<AreaClusterKey, StsGenerationDTO> stsClusterProps) {
         return generateStsMap(areaName, stsClusterProps, false);
     }
 
     // New method specifically for STS_ME
-    public Map<String, Object> stsMeMapGenerator(String areaName, Map<String, StsGenerationDTO> stsClusterProps) {
+    public Map<String, Object> stsMeMapGenerator(String areaName, Map<AreaClusterKey, StsGenerationDTO> stsClusterProps) {
         return generateStsMap(areaName, stsClusterProps, true);
     }
-    public Map<String, Object> generateStsMap(String areaName, Map<String, StsGenerationDTO> stsClusterProps, boolean isMe) {
-        if (stsClusterProps == null || stsClusterProps.isEmpty()) {
+    public Map<String, Object> generateStsMap(String areaName, Map<AreaClusterKey, StsGenerationDTO> stsClusterProps, boolean isMe) {
+        if (stsClusterProps == null || stsClusterProps.isEmpty() || AreaNaming.trimName(areaName) == null) {
             log.info("stsMapGenerator: missing stsClusterProps for area ={}", areaName);
             return Collections.emptyMap();
         }
 
         Map<String, Object> stsClusterName = new LinkedHashMap<>();
 
+        AreaKey area = AreaKey.of(areaName);
         stsClusterProps.entrySet().stream()
-                .filter(e -> e.getKey().startsWith(areaName.toUpperCase() + "_"))
+                .filter(e -> e.getKey().area().equals(area))
                 .forEach(e -> {
-                    String clusterName = e.getKey();
                     StsGenerationDTO dto = e.getValue();
+                    String clusterName = AreaNaming.clusterName(areaName, dto.getName());
 
                     Map<String, Object> propertiesMap = PROPERTIES_MAPPER.convertValue(dto, new TypeReference<>() {});
                     Map<String, Object> constraintsMap = buildConstraintsMap(dto);
