@@ -2531,4 +2531,82 @@ class UtilsTest {
     void buildTrajectoryPath_throwsBusinessExceptionWhenConfigIsIncomplete() {
         assertThrows(BusinessException.class, () -> Utils.buildTrajectoryPath(null, "traj", "type", "file"));
     }
+
+    @Test
+    void computeChecksumByType_throwsTechnicalException_whenSheetMissing_forDsr() throws IOException {
+        Path file = workbookFile("dsr.xlsx", "other");
+        assertThrows(TechnicalException.class, () -> Utils.computeChecksumByType(file, TrajectoryType.DSR, "2030-2031", "FR"));
+    }
+
+    @Test
+    void computeChecksumByType_throwsTechnicalException_whenHorizonSheetMissing_forLink() throws IOException {
+        Path file = workbookFile("links.xlsx", "other", "parameters");
+        assertThrows(TechnicalException.class, () -> Utils.computeChecksumByType(file, TrajectoryType.LINK, "2030-2031", null));
+    }
+
+    @Test
+    void computeChecksumByType_throwsTechnicalException_whenParametersSheetMissing_forLink() throws IOException {
+        Path file = workbookFile("links.xlsx", "2030-2031");
+        assertThrows(TechnicalException.class, () -> Utils.computeChecksumByType(file, TrajectoryType.LINK, "2030-2031", null));
+    }
+
+    @Test
+    void computeChecksumByType_throwsTechnicalException_whenHorizonColumnMissing_forLink() throws IOException {
+        Path file = workbookFile("links.xlsx", "2030-2031", "parameters");
+        assertThrows(TechnicalException.class, () -> Utils.computeChecksumByType(file, TrajectoryType.LINK, "2030-2031", null));
+    }
+
+    @Test
+    void calculateDirectoryChecksumWithSpecificSheets_throwsTechnicalExceptionWhenFileResolvesOutsideDirectory() throws IOException {
+        Path base = Files.createDirectory(tempDir.resolve("base"));
+        Path outside = Files.writeString(tempDir.resolve("outside.xlsx"), "outside");
+        Files.createSymbolicLink(base.resolve("file.xlsx"), outside);
+        Map<String, List<String>> filesWithSheets = Map.of("file.xlsx", List.of());
+        assertThrows(TechnicalException.class, () -> Utils.calculateDirectoryChecksumWithSpecificSheets(base, filesWithSheets));
+    }
+
+    @Test
+    void calculateFlowbasedFilesChecksum_throwsTechnicalExceptionWhenRequiredFileResolvesOutside() throws IOException {
+        Path trajectory = flowbasedTrajectory();
+        Path outside = Files.writeString(tempDir.resolve("outside.xlsx"), "outside");
+        Path link = trajectory.resolve("Flowbased_nodes_links.xlsx");
+        Files.delete(link);
+        Files.createSymbolicLink(link, outside);
+        assertThrows(TechnicalException.class, () -> Utils.calculateFlowbasedFilesChecksum(trajectory));
+    }
+
+    @Test
+    void calculateFlowbasedFilesChecksum_throwsTechnicalExceptionWhenRestrictionsDirectoryResolvesOutside() throws IOException {
+        Path trajectory = flowbasedTrajectory();
+        Path outside = Files.createDirectory(tempDir.resolve("outside"));
+        Files.createSymbolicLink(trajectory.resolve("restriction_ahc"), outside);
+        assertThrows(TechnicalException.class, () -> Utils.calculateFlowbasedFilesChecksum(trajectory));
+    }
+
+    @Test
+    void calculateFlowbasedFilesChecksum_throwsTechnicalExceptionWhenRestrictionsDirectoryIsSymlink() throws IOException {
+        Path trajectory = flowbasedTrajectory();
+        Path other = Files.createDirectory(trajectory.resolve("other"));
+        Files.createSymbolicLink(trajectory.resolve("restriction_ahc"), other);
+        assertThrows(TechnicalException.class, () -> Utils.calculateFlowbasedFilesChecksum(trajectory));
+    }
+
+    private Path workbookFile(String name, String... sheets) throws IOException {
+        Path file = tempDir.resolve(name);
+        try (var wb = new XSSFWorkbook(); var out = Files.newOutputStream(file)) {
+            for (String sheet : sheets) {
+                wb.createSheet(sheet).createRow(0).createCell(0).setCellValue("Param");
+            }
+            wb.write(out);
+        }
+        return file;
+    }
+
+    private Path flowbasedTrajectory() throws IOException {
+        Path trajectory = Files.createDirectory(tempDir.resolve("trajectory"));
+        Files.writeString(trajectory.resolve("Flowbased_nodes_links.xlsx"), "nodes and links");
+        Files.writeString(trajectory.resolve("IdTypDays.csv"), "1,2,Winter");
+        Files.writeString(trajectory.resolve("areas_necessary.xlsx"), "areas\nFR");
+        return trajectory;
+    }
 }
