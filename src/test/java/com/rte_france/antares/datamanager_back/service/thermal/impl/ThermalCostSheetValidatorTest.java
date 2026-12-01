@@ -17,7 +17,9 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -63,6 +65,21 @@ class ThermalCostSheetValidatorTest {
         return MessageFormat.format(error.getMessage(), error.getErrorMessageArguments().toArray());
     }
 
+    private void replaceHeaders(Sheet sheet, String... names) {
+        Row header = sheet.getRow(0);
+        for (int i = header.getLastCellNum() - 1; i >= 0; i--) {
+            Cell cell = header.getCell(i);
+            if (cell != null) {
+                header.removeCell(cell);
+            }
+        }
+        for (int i = 0; i < names.length; i++) {
+            if (names[i] != null) {
+                header.createCell(i).setCellValue(names[i]);
+            }
+        }
+    }
+
     @Test
     void acceptsBothLayoutsAndYearTypes() throws Exception {
         for (boolean country : List.of(false, true)) {
@@ -105,7 +122,90 @@ class ThermalCostSheetValidatorTest {
             header.removeCell(header.getCell(5));
             BusinessException error = assertThrows(BusinessException.class,
                     () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY));
-            assertEquals("Missing columns fuel, comment, unit, YYYY in Thermal Costs trajectory costs_test in costs tab", message(error));
+            assertEquals("Missing columns comment, YYYY in Thermal Costs trajectory costs_test in costs tab", message(error));
+        }
+    }
+
+    @Test
+    void reportsOnlyAbsentColumnsWhenRemainingHeadersShift() throws Exception {
+        for (boolean country : List.of(false, true)) {
+            try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+                Sheet sheet = sheet(workbook, country, false);
+                String[] headers = country
+                        ? new String[]{"country", "fuel", "comment", " MODULATION ", "RATIO_NCV_HCV", "2025"}
+                        : new String[]{"fuel", "comment", " MODULATION ", "RATIO_NCV_HCV", "2025"};
+                replaceHeaders(sheet, headers);
+                String trajectory = "costs_PRD_BP27_A_Error2";
+                assertEquals("Missing columns unit in Thermal Costs trajectory " + trajectory + " in costs tab",
+                        message(assertThrows(BusinessException.class,
+                                () -> ThermalCostSheetValidator.validate(sheet, trajectory))));
+
+                replaceHeaders(sheet, country
+                        ? new String[]{"country", "fuel", "ratio_ncv_hcv", "2025"}
+                        : new String[]{"fuel", "ratio_ncv_hcv", "2025"});
+                assertEquals("Missing columns comment, unit, modulation in Thermal Costs trajectory costs_test in costs tab",
+                        message(assertThrows(BusinessException.class,
+                                () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
+            }
+        }
+    }
+
+    @Test
+    void reportsEachMissingRequiredColumnWithoutReportingShiftedHeaders() throws Exception {
+        for (boolean country : List.of(false, true)) {
+            for (int missingIndex = 0; missingIndex < HEADERS.length; missingIndex++) {
+                try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+                    Sheet sheet = sheet(workbook, country, false);
+                    List<String> headers = new ArrayList<>();
+                    if (country) {
+                        headers.add("country");
+                    }
+                    for (int i = 0; i < HEADERS.length; i++) {
+                        if (i != missingIndex) {
+                            headers.add(HEADERS[i]);
+                        }
+                    }
+                    headers.add("2025");
+                    replaceHeaders(sheet, headers.toArray(String[]::new));
+                    String missing = HEADERS[missingIndex].toLowerCase(Locale.ROOT);
+                    assertEquals("Missing columns " + missing + " in Thermal Costs trajectory costs_test in costs tab",
+                            message(assertThrows(BusinessException.class,
+                                    () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
+                }
+            }
+        }
+    }
+
+    @Test
+    void reportsMissingBeforeMisplacedAndDuplicateColumns() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = sheet(workbook, false, false);
+            replaceHeaders(sheet, "fuel", "modulation", "fuel", "ratio_ncv_hcv", "2025");
+            assertEquals("Missing columns comment, unit in Thermal Costs trajectory costs_test in costs tab",
+                    message(assertThrows(BusinessException.class,
+                            () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
+        }
+    }
+
+    @Test
+    void rejectsMisplacedAndDuplicateHeadersWithoutCallingThemMissing() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = sheet(workbook, false, false);
+            replaceHeaders(sheet, "unit", "comment", "fuel", "modulation", "ratio_ncv_hcv", "2025");
+            assertEquals("Misplaced columns fuel, unit in Thermal Costs trajectory costs_test in costs tab",
+                    message(assertThrows(BusinessException.class,
+                            () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
+
+            replaceHeaders(sheet, "fuel", "comment", "2025", "unit", "modulation", "ratio_ncv_hcv");
+            assertEquals("Misplaced columns unit, modulation, ratio_ncv_hcv, 2025 in Thermal Costs trajectory costs_test in costs tab",
+                    message(assertThrows(BusinessException.class,
+                            () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
+
+            replaceHeaders(sheet, "country", "fuel", "comment", "unit", "modulation",
+                    "ratio_ncv_hcv", "2025", "country");
+            assertEquals("Duplicate columns country in Thermal Costs trajectory costs_test in costs tab",
+                    message(assertThrows(BusinessException.class,
+                            () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
         }
     }
 
@@ -114,7 +214,7 @@ class ThermalCostSheetValidatorTest {
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
             Sheet sheet = sheet(workbook, false, false);
             sheet.getRow(0).createCell(6).setCellValue("country");
-            assertEquals("Missing columns country in Thermal Costs trajectory costs_test in costs tab",
+            assertEquals("Misplaced columns country in Thermal Costs trajectory costs_test in costs tab",
                     message(assertThrows(BusinessException.class, () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
         }
     }
@@ -125,7 +225,13 @@ class ThermalCostSheetValidatorTest {
             Sheet sheet = sheet(workbook, true, true);
             sheet.getRow(0).createCell(7).setCellValue("scenario");
             sheet.getRow(0).createCell(8).setCellValue(2025);
-            assertEquals("Unexpected columns scenario, 2025 in Thermal Costs trajectory costs_test in costs tab",
+            assertEquals("Duplicate columns 2025 in Thermal Costs trajectory costs_test in costs tab",
+                    message(assertThrows(BusinessException.class, () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
+            sheet.getRow(0).getCell(8).setCellValue(2030);
+            assertEquals("Unexpected columns scenario in Thermal Costs trajectory costs_test in costs tab",
+                    message(assertThrows(BusinessException.class, () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
+            sheet.getRow(0).removeCell(sheet.getRow(0).getCell(7));
+            assertEquals("Unexpected columns <empty at H> in Thermal Costs trajectory costs_test in costs tab",
                     message(assertThrows(BusinessException.class, () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
         }
     }
@@ -207,7 +313,7 @@ class ThermalCostSheetValidatorTest {
             sheet.getRow(0).createCell(6).setCellValue(2030);
             assertDoesNotThrow(() -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY));
             sheet.getRow(0).createCell(7).setCellValue("fuel");
-            assertEquals("Missing columns fuel in Thermal Costs trajectory costs_test in costs tab",
+            assertEquals("Duplicate columns fuel in Thermal Costs trajectory costs_test in costs tab",
                     message(assertThrows(BusinessException.class, () -> ThermalCostSheetValidator.validate(sheet, TRAJECTORY))));
         }
     }
@@ -293,6 +399,36 @@ class ThermalCostSheetValidatorTest {
                     mock(ThermalControlService.class), repository);
             assertThrows(BusinessException.class,
                     () -> service.buildThermalEconomicCostValueList(TRAJECTORY, path, "2030", 1));
+            verifyNoInteractions(repository);
+        }
+    }
+
+    @Test
+    void missingShiftedHeaderIsReportedByBothTrajectoryEntryPoints() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet costs = sheet(workbook, false, false);
+            replaceHeaders(costs, "fuel", "comment", "modulation", "ratio_ncv_hcv", "2025");
+            workbook.createSheet("rate");
+            Path path = tempDir.resolve("missing-unit.xlsx");
+            try (OutputStream out = Files.newOutputStream(path)) {
+                workbook.write(out);
+            }
+            String trajectory = "costs_PRD_BP27_A_Error2";
+            String expected = "Missing columns unit in Thermal Costs trajectory " + trajectory + " in costs tab";
+            var controls = new ThermalControlsServiceImpl(null, null);
+            BusinessException error = assertThrows(BusinessException.class,
+                    () -> controls.verifyCostsTrajectory("2025", path, trajectory, 1));
+            assertEquals(expected, message(error));
+            var response = new AntaresExceptionHandler().businessExceptionHandler(error);
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertNotNull(response.getBody());
+            assertEquals(expected, response.getBody().getAntaresErrorMessage());
+
+            var repository = mock(ThermalCostTypeRepository.class);
+            var service = new ThermalEconomicCostAndRateServiceImpl(mock(TrajectoryRepository.class),
+                    mock(ThermalControlService.class), repository);
+            assertEquals(expected, message(assertThrows(BusinessException.class,
+                    () -> service.buildThermalEconomicCostValueList(trajectory, path, "2025", 1))));
             verifyNoInteractions(repository);
         }
     }
