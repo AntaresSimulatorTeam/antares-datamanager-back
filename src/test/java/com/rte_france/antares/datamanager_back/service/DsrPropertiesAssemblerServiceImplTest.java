@@ -7,6 +7,7 @@ import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.common.impl.NasFileService;
 import com.rte_france.antares.datamanager_back.service.dsr.impl.DsrPropertiesAssemblerServiceImpl;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -78,12 +79,12 @@ class DsrPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
+        Map<AreaClusterKey, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
 
         // Then
         assertEquals(1, result.size());
-        assertTrue(result.containsKey("FR_Cluster1"));
-        DsrGenerationDTO dto = result.get("FR_Cluster1");
+        assertTrue(result.containsKey(AreaClusterKey.of("FR", "Cluster1")));
+        DsrGenerationDTO dto = result.get(AreaClusterKey.of("FR", "Cluster1"));
         assertEquals(true, dto.getEnabled());
         assertEquals(20.1, dto.getNominalCapacity());
         assertEquals(5, dto.getUnitCount());
@@ -114,11 +115,11 @@ class DsrPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
+        Map<AreaClusterKey, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
 
         // Then
         assertEquals(1, result.size());
-        assertTrue(result.containsKey("FR_ClusterValid"));
+        assertTrue(result.containsKey(AreaClusterKey.of("FR", "ClusterValid")));
     }
 
     @Test
@@ -161,11 +162,11 @@ class DsrPropertiesAssemblerServiceImplTest {
         });
 
         // When
-        Map<String, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
+        Map<AreaClusterKey, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
 
         // Then
-        assertNull(result.get("FR_ClusterModFalse").getDsrTsList());
-        assertNull(result.get("FR_ClusterModNull").getDsrTsList());
+        assertNull(result.get(AreaClusterKey.of("FR", "ClusterModFalse")).getDsrTsList());
+        assertNull(result.get(AreaClusterKey.of("FR", "ClusterModNull")).getDsrTsList());
     }
 
     @Test
@@ -180,7 +181,7 @@ class DsrPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
+        Map<AreaClusterKey, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
 
         // Then
         assertTrue(result.isEmpty());
@@ -542,12 +543,12 @@ class DsrPropertiesAssemblerServiceImplTest {
         StudyEntity study = StudyEntity.builder().trajectories(Set.of(dsrTrajectory)).build();
 
         // When
-        Map<String, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
+        Map<AreaClusterKey, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
 
         // Then
         assertEquals(1, result.size());
-        assertTrue(result.containsKey("FR_CL1"));
-        assertEquals(0.0, result.get("FR_CL1").getNominalCapacity()); 
+        assertTrue(result.containsKey(AreaClusterKey.of("FR", "CL1")));
+        assertEquals(0.0, result.get(AreaClusterKey.of("FR", "CL1")).getNominalCapacity()); 
     }
 
     @Test
@@ -562,7 +563,7 @@ class DsrPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
+        Map<AreaClusterKey, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
 
         // Then
         // Empty area -> "", null name -> "" -> Key is "_"
@@ -572,7 +573,8 @@ class DsrPropertiesAssemblerServiceImplTest {
         cluster.setToUse(true);
         cluster.setCapacity(BigDecimal.ONE);
         result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
-        assertTrue(result.containsKey("_"));
+        // A cluster without area or name can't be created
+        assertTrue(result.isEmpty());
     }
 
     @Test
@@ -640,10 +642,11 @@ class DsrPropertiesAssemblerServiceImplTest {
             when(nasFileService.readAndSaveMatrixToNas(any(), any(), any(), anyBoolean())).thenReturn("saved.txt");
 
             // When
-            Map<String, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
+            Map<AreaClusterKey, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
 
             // Then
-            assertTrue(result.get("FR_").getDsrTsList().isEmpty());
+            // A cluster without name can't be created in AW: it is skipped
+            assertTrue(result.isEmpty());
         } catch (IOException e) {
             fail(e);
         }

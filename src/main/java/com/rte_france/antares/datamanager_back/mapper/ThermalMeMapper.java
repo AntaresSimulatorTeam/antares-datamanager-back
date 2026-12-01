@@ -19,6 +19,7 @@ public class ThermalMeMapper {
         boolean isMinGenAnnual = TIMESTEP_ANNUAL.equalsIgnoreCase(entity.getMrTimestep());
         
         return ThermalMEClusterGenerationDto.builder()
+                .name(entity.getClusterName())
                 .enabled(Optional.ofNullable(entity.getEnabled()).orElse(false))
                 .group(entity.getGroupName())
                 .mustRun(Optional.ofNullable(entity.getMustRun()).orElse(false))

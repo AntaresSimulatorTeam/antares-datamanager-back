@@ -1,21 +1,20 @@
 package com.rte_france.antares.datamanager_back.service.study.impl;
 
-import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rte_france.antares.datamanager_back.dto.NuclearSMRMixageDTO;
 import com.rte_france.antares.datamanager_back.dto.ThermalClusterGenerationDto;
 import com.rte_france.antares.datamanager_back.dto.ThermalMEClusterGenerationDto;
-import com.rte_france.antares.datamanager_back.service.thermal.AreaClusterRefKey;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -26,21 +25,6 @@ public class ThermalToJsonService {
     private static final String MODULATION = "modulation";
     private static final String SERIES = "series";
     private static final String MATRIX_HASH = "matrix hash";
-
-    public String buildClusterKey(String area, String clusterName) {
-        return area.toUpperCase(Locale.ROOT) + "_" + clusterName;
-    }
-
-    public  Map<String, ThermalClusterGenerationDto> getClusterPropsForArea(Map<AreaClusterRefKey, ThermalClusterGenerationDto> areaRefProps, String areaName) {
-        return areaRefProps.entrySet().stream()
-                .filter(e -> AreaNaming.sameArea(e.getKey().area().value(), areaName))
-                .collect(Collectors.toMap(
-                        e -> buildClusterKey(e.getKey().area().value(), e.getKey().thermalClusterRef().getName()),
-                        Map.Entry::getValue,
-                        (a, b) -> a,
-                        LinkedHashMap::new
-                ));
-    }
 
     public Map<String, Object> thermalsMapGenerator(Map<String, ThermalClusterGenerationDto> clusterProps) {
         return thermalsMapGenerator(clusterProps, Collections.emptyMap(), Collections.emptyMap());
@@ -101,19 +85,20 @@ public class ThermalToJsonService {
             .setConfig(new ObjectMapper().getSerializationConfig().withView(ThermalMEClusterGenerationDto.ThermalClusterViews.Modulation.class));
 
     // ex: v_me_h2_long_euest : [v_me_h2_long_euest_import_canalisation]
-    public Map<String, Object> thermalsMeMapGenerator(String areaName, Map<String, ThermalMEClusterGenerationDto> clusterProps) {
-        if (clusterProps == null || clusterProps.isEmpty()) {
+    public Map<String, Object> thermalsMeMapGenerator(String areaName, Map<AreaClusterKey, ThermalMEClusterGenerationDto> clusterProps) {
+        if (clusterProps == null || clusterProps.isEmpty() || AreaNaming.trimName(areaName) == null) {
             log.info("thermalsMeMapGenerator: missing clusterProps for area ={}", areaName);
             return Collections.emptyMap();
         }
 
         Map<String, Object> thermalMeClusterName = new LinkedHashMap<>();
 
+        AreaKey area = AreaKey.of(areaName);
         clusterProps.entrySet().stream()
-                .filter(e -> e.getKey().startsWith(areaName.toUpperCase() + "_"))
+                .filter(e -> e.getKey().area().equals(area))
                 .forEach(e -> {
-                    String clusterName = e.getKey();
                     ThermalMEClusterGenerationDto dto = e.getValue();
+                    String clusterName = AreaNaming.clusterName(areaName, dto.getName());
 
                     Map<String, Object> propertiesMap = PROPERTIES_MAPPER_ME.convertValue(dto, new TypeReference<>() {});
                     Map<String, Object> dataMap = DATA_MAPPER_ME.convertValue(dto, new TypeReference<>() {

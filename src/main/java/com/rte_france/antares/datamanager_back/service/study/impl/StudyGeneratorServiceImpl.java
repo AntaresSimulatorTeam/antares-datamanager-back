@@ -27,6 +27,7 @@ import com.rte_france.antares.datamanager_back.service.study.*;
 import com.rte_france.antares.datamanager_back.service.thermal.AreaClusterRefKey;
 import com.rte_france.antares.datamanager_back.service.thermal.ThermalPropertiesAssemblerService;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.StudyAreas;
 import com.rte_france.antares.datamanager_back.util.ExecutionTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -331,6 +332,7 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
         List<AreaDTO> areaDTOs = trajectory.getAreaConfigEntities().stream()
                 .map(AreaMapper::toAreaDto)
                 .toList();
+        StudyAreas studyAreas = StudyAreas.of(areaDTOs.stream().map(AreaDTO::getName).toList());
 
         // Get LOAD files by area from all study trajectories
         Map<AreaKey, List<String>> listArrowLoadFilesByArea = loadToJsonService.getListArrowLoadFilesByAreaFromStudy(studyEntity);
@@ -354,26 +356,14 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
 
         AreasGenerationContextDTO context = AreasGenerationContextDTO.builder()
                 .arrowLoadFilesByArea(listArrowLoadFilesByArea)
-                .clusterPropsByArea(Optional.ofNullable(thermalClusterProps)
-                        .orElse(Collections.emptyMap())
-                        .entrySet()
-                        .stream()
-                        .collect(Collectors.groupingBy(
-                                e -> e.getKey().area(),
-                                Collectors.toMap(
-                                        e -> thermalToJsonService.buildClusterKey(e.getKey().area().value(), e.getKey().thermalClusterRef().getName()),
-                                        Map.Entry::getValue,
-                                        (a, b) -> a,
-                                        LinkedHashMap::new
-                                )
-                        )))
+                .clusterPropsByArea(thermalClustersByArea(thermalClusterProps, studyAreas))
                 .stsClusterProps(areaStsClusterGenerationDtoMap)
                 .dsrClusterProps(areaDsrClusterGenerationDtoMap)
                 .miscProps(areaMiscGenerationDtoMap)
                 .resProps(areaResGenerationMap)
                 .hydroProps(areaHydroGenerationMap)
-                .nuclearSeriesByClusterKey(projectByClusterKey(nuclearAvailability.seriesByCluster()))
-                .nuclearSmrMixageByClusterKey(projectByClusterKey(nuclearAvailability.smrMixageByCluster()))
+                .nuclearSeriesByClusterKey(projectByClusterName(nuclearAvailability.seriesByCluster(), studyAreas))
+                .nuclearSmrMixageByClusterKey(projectByClusterName(nuclearAvailability.smrMixageByCluster(), studyAreas))
                 .build();
 
         Map<String, Map<String, Object>> areasDataMap = areaDTOs.stream()
@@ -386,11 +376,27 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
         log.info("Areas data with {} entries", areasDataMap.size());
     }
 
-    private <T> Map<String, T> projectByClusterKey(Map<AreaClusterRefKey, T> byRefKey) {
-        Map<String, T> result = new LinkedHashMap<>();
-        byRefKey.forEach((key, value) -> result.put(
-                thermalToJsonService.buildClusterKey(key.area().value(), key.thermalClusterRef().getName()), value));
+    // Thermal clusters of each study area, by the cluster name (DEkf_gas)
+    private Map<AreaKey, Map<String, ThermalClusterGenerationDto>> thermalClustersByArea(
+            Map<AreaClusterRefKey, ThermalClusterGenerationDto> thermalClusterProps, StudyAreas studyAreas) {
+        Map<AreaKey, Map<String, ThermalClusterGenerationDto>> result = new LinkedHashMap<>();
+        Optional.ofNullable(thermalClusterProps).orElse(Collections.emptyMap()).forEach((key, dto) ->
+                thermalClusterName(key, studyAreas).ifPresent(name ->
+                        result.computeIfAbsent(key.area(), area -> new LinkedHashMap<>()).putIfAbsent(name, dto)));
         return result;
+    }
+
+    private <T> Map<String, T> projectByClusterName(Map<AreaClusterRefKey, T> byRefKey, StudyAreas studyAreas) {
+        Map<String, T> result = new LinkedHashMap<>();
+        byRefKey.forEach((key, value) -> thermalClusterName(key, studyAreas).ifPresent(name -> result.put(name, value)));
+        return result;
+    }
+
+    // Clusters of an area missing from the study are not written in the JSON
+    private static Optional<String> thermalClusterName(AreaClusterRefKey key, StudyAreas studyAreas) {
+        return studyAreas.contains(key.area())
+                ? Optional.of(studyAreas.clusterDisplayName(key.area(), key.thermalClusterRef().getName()))
+                : Optional.empty();
     }
 
     private List<String> extractFrNuclearClusterNames(Map<AreaClusterRefKey, ThermalClusterGenerationDto> thermalClusterProps) {

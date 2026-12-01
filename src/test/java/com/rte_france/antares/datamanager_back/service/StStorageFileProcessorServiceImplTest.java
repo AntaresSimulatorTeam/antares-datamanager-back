@@ -17,6 +17,7 @@ import com.rte_france.antares.datamanager_back.service.sts.StsTsFile;
 import com.rte_france.antares.datamanager_back.service.sts.impl.StStorageFileProcessorServiceImpl;
 import com.rte_france.antares.datamanager_back.service.sts.impl.StsPropertiesAssemblerServiceImpl;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import com.rte_france.antares.datamanager_back.util.Utils;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrix;
@@ -674,7 +675,7 @@ class StStorageFileProcessorServiceImplTest {
         when(writer.writeToByteArray(any())).thenReturn(new byte[]{1});
         when(nas.saveMatrixBytesToNas(any(), any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
 
-        assertThat(assembler.assembleStsProperties(study)).containsKey("FR_cluster1");
+        assertThat(assembler.assembleStsProperties(study)).containsKey(AreaClusterKey.of("FR", "cluster1"));
         verify(nas, times(6)).readMatrix(any(), any(), any(), any());
     }
 

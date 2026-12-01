@@ -81,6 +81,14 @@ class StStorageMapperTest {
         assertEquals(0.5, dto.getInitialLevel());
         assertEquals(true, dto.getInitialLevelOptim());
         assertEquals(true, dto.getAllowOverflow());
+        assertEquals("Storage1", dto.getName());
+    }
+
+    @Test
+    void toStStorageTrajectoryDataDTO_KeepsAreaAsWritten() {
+        StStorageEntity entity = StStorageEntity.builder().area("DEkf").name("b1").groupe("battery").series(false).build();
+
+        assertEquals("DEkf - battery - b1", StStorageMapper.toStStorageTrajectoryDataDTO(entity).getCluster());
     }
 
     @Test

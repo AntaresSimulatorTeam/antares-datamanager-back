@@ -24,6 +24,7 @@ import com.rte_france.antares.datamanager_back.service.study.impl.StsToJsonServi
 import com.rte_france.antares.datamanager_back.service.study.impl.ThermalToJsonService;
 import com.rte_france.antares.datamanager_back.service.thermal.AreaClusterRefKey;
 import com.rte_france.antares.datamanager_back.service.thermal.ThermalPropertiesAssemblerService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -420,36 +421,6 @@ class MultiEnergyServiceImplTest {
     }
 
     @Test
-    void buildMultiEnergyMap_withBlankKeysInLoads_shouldSkipThem() {
-        // Given
-        AreaConfigEntity validConfig = AreaConfigEntity.builder().area(AreaEntity.builder().name("AREA_EXACT").build()).build();
-
-        TrajectoryEntity areaMe = TrajectoryEntity.builder()
-                .type(TrajectoryType.AREA_ME.name())
-                .areaConfigEntities(List.of(validConfig))
-                .build();
-
-        Map<String, List<String>> loadFilesMap = new HashMap<>();
-        loadFilesMap.put(null, List.of("file.arrow"));
-        loadFilesMap.put("   ", List.of("file2.arrow"));
-        loadFilesMap.put("AREA_EXACT", List.of("file3.arrow"));
-
-        when(loadToJsonService.getListArrowLoadMeFilesFromStudy(studyEntity))
-                .thenReturn(loadFilesMap);
-
-        // When
-        Map<String, Object> result = multiEnergyService.buildMultiEnergyMap(studyEntity, areaMe);
-
-        // Then
-        assertThat(result).containsKey("area_me").doesNotContainKey("loads_me");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> areaMeMap = (Map<String, Object>) result.get("area_me");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> areaExact = (Map<String, Object>) areaMeMap.get("AREA_EXACT");
-        assertThat(areaExact.get("loads")).isEqualTo(List.of("file3.arrow"));
-    }
-
-    @Test
     void buildMultiEnergyMap_withLoadsCaseMatchingVariants_shouldMatchAllVariants() {
         // Given
         AreaConfigEntity exactConfig = AreaConfigEntity.builder().area(AreaEntity.builder().name("exact_match").build()).build();
@@ -462,11 +433,11 @@ class MultiEnergyServiceImplTest {
                 .areaConfigEntities(List.of(exactConfig, upperConfig, mixedConfig, noMatchConfig))
                 .build();
 
-        Map<String, List<String>> loadFilesMap = new HashMap<>();
-        loadFilesMap.put("exact_match", List.of("exact.arrow"));
-        loadFilesMap.put("UPPER_MATCH", List.of("upper.arrow"));
-        loadFilesMap.put("mIXeD_mATcH", List.of("mixed.arrow"));
-        loadFilesMap.put("other_area", List.of("other.arrow"));
+        Map<AreaKey, List<String>> loadFilesMap = new HashMap<>();
+        loadFilesMap.put(AreaKey.of("exact_match"), List.of("exact.arrow"));
+        loadFilesMap.put(AreaKey.of("UPPER_MATCH"), List.of("upper.arrow"));
+        loadFilesMap.put(AreaKey.of("mIXeD_mATcH"), List.of("mixed.arrow"));
+        loadFilesMap.put(AreaKey.of("other_area"), List.of("other.arrow"));
 
         when(loadToJsonService.getListArrowLoadMeFilesFromStudy(studyEntity)).thenReturn(loadFilesMap);
 
@@ -507,9 +478,9 @@ class MultiEnergyServiceImplTest {
                 .areaConfigEntities(List.of(configWithNullList, configWithEmptyList))
                 .build();
 
-        Map<String, List<String>> loadFilesMap = new HashMap<>();
-        loadFilesMap.put("AREA_WITH_NULL_LIST", null);
-        loadFilesMap.put("AREA_WITH_EMPTY_LIST", Collections.emptyList());
+        Map<AreaKey, List<String>> loadFilesMap = new HashMap<>();
+        loadFilesMap.put(AreaKey.of("AREA_WITH_NULL_LIST"), null);
+        loadFilesMap.put(AreaKey.of("AREA_WITH_EMPTY_LIST"), Collections.emptyList());
 
         when(loadToJsonService.getListArrowLoadMeFilesFromStudy(studyEntity)).thenReturn(loadFilesMap);
 
@@ -810,10 +781,6 @@ class MultiEnergyServiceImplTest {
         Map<AreaClusterRefKey, ThermalClusterGenerationDto> thermalClusterProps =
                 Map.of(AreaClusterRefKey.of("node_right_area1", cluster1Ref), cluster1Dto);
 
-        when(thermalToJsonService.buildClusterKey("NODE_RIGHT_AREA1", "cluster1")).thenReturn("NODE_RIGHT_AREA1_cluster1");
-        when(thermalToJsonService.buildClusterKey("node_right_area1", "cluster1")).thenReturn("NODE_RIGHT_AREA1_cluster1");
-        when(thermalToJsonService.buildClusterKey("node_right_area1", "cluster2")).thenReturn("NODE_RIGHT_AREA1_cluster2");
-
         // When
         Map<String, Object> result = multiEnergyService.buildMultiEnergyMapWithThermalClusterProps(
                 studyEntity, thermalClusterProps, constraintMeTrajectory);
@@ -898,7 +865,7 @@ class MultiEnergyServiceImplTest {
                 .build();
 
         when(loadToJsonService.getListArrowLoadMeFilesFromStudy(studyEntity))
-                .thenReturn(Map.of("V_ME_H2_SHORT_FR", List.of("load_V_ME_H2_SHORT_FR_2026-2027.txt.70bc925d-4887-463c-b9c6-2ac90ea44188.arrow")));
+                .thenReturn(Map.of(AreaKey.of("V_ME_H2_SHORT_FR"), List.of("load_V_ME_H2_SHORT_FR_2026-2027.txt.70bc925d-4887-463c-b9c6-2ac90ea44188.arrow")));
 
         // When
         Map<String, Object> result = multiEnergyService.buildMultiEnergyMap(studyEntity, customAreaMeTrajectory);
@@ -929,7 +896,7 @@ class MultiEnergyServiceImplTest {
                 .build();
 
         when(loadToJsonService.getListArrowLoadMeFilesFromStudy(studyEntity))
-                .thenReturn(Map.of("V_ME_H2_SHORT_FR", List.of("load_V_ME_H2_SHORT_FR_2026-2027.txt.70bc925d-4887-463c-b9c6-2ac90ea44188.arrow")));
+                .thenReturn(Map.of(AreaKey.of("V_ME_H2_SHORT_FR"), List.of("load_V_ME_H2_SHORT_FR_2026-2027.txt.70bc925d-4887-463c-b9c6-2ac90ea44188.arrow")));
 
         // When
         Map<String, Object> result = multiEnergyService.buildMultiEnergyMap(studyEntity, customAreaMeTrajectory);
@@ -966,7 +933,7 @@ class MultiEnergyServiceImplTest {
     void buildMultiEnergyMap_withBothAreaMeLinkMeAndLoads_shouldReturnBothSectionsWithoutLoadsMeKey() {
         // Given
         when(loadToJsonService.getListArrowLoadMeFilesFromStudy(studyEntity))
-                .thenReturn(Map.of("area_me", List.of("load_area_me_2026-2027.txt.arrow")));
+                .thenReturn(Map.of(AreaKey.of("area_me"), List.of("load_area_me_2026-2027.txt.arrow")));
 
         // When
         Map<String, Object> result = multiEnergyService.buildMultiEnergyMap(studyEntity, areaMeTrajectory, linkMeTrajectory);
@@ -997,8 +964,8 @@ class MultiEnergyServiceImplTest {
 
         when(loadToJsonService.getListArrowLoadMeFilesFromStudy(studyEntity))
                 .thenReturn(Map.of(
-                        "V_ME_H2_SHORT_FR", List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow"),
-                        "V_ME_GAZ_SHORT_FR", List.of("load_v_me_gaz_short_fr_2026-2027.csv.uuid2.arrow")
+                        AreaKey.of("V_ME_H2_SHORT_FR"), List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow"),
+                        AreaKey.of("V_ME_GAZ_SHORT_FR"), List.of("load_v_me_gaz_short_fr_2026-2027.csv.uuid2.arrow")
                 ));
 
         // When
@@ -1073,7 +1040,7 @@ class MultiEnergyServiceImplTest {
                 .build();
 
         when(stsPropertiesAssemblerService.assembleStsMeProperties(studyEntity, stsMeTrajectory))
-                .thenReturn(Map.of("AREA_1_cluster", com.rte_france.antares.datamanager_back.dto.StsGenerationDTO.builder().build()));
+                .thenReturn(Map.of(AreaClusterKey.of("AREA_1", "cluster"), com.rte_france.antares.datamanager_back.dto.StsGenerationDTO.builder().name("cluster").build()));
 
         // When
         Map<String, Object> result = multiEnergyService.buildMultiEnergyMap(studyEntity, multiAreaTrajectory, stsMeTrajectory);

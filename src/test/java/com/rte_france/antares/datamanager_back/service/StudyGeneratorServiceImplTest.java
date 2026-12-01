@@ -2,6 +2,7 @@ package com.rte_france.antares.datamanager_back.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.configuration.AntaresDataManagerProperties;
 import com.rte_france.antares.datamanager_back.dto.ResClusterGenerationDto;
@@ -278,14 +279,10 @@ class StudyGeneratorServiceImplTest {
         lenient().doAnswer(inv -> new StsToJsonService().stsMapGenerator(inv.getArgument(0), inv.getArgument(1)))
                 .when(stsToJsonService).stsMapGenerator(any(String.class), anyMap());
         // Delegate Thermal building to real implementation by default
-        lenient().doAnswer(inv -> new ThermalToJsonService().getClusterPropsForArea(inv.getArgument(0), inv.getArgument(1)))
-                .when(thermalToJsonService).getClusterPropsForArea(anyMap(), any(String.class));
         lenient().doAnswer(inv -> new ThermalToJsonService().thermalsMapGenerator(inv.getArgument(0)))
                 .when(thermalToJsonService).thermalsMapGenerator(anyMap());
         lenient().doAnswer(inv -> new ThermalToJsonService().thermalsMapGenerator(inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)))
                 .when(thermalToJsonService).thermalsMapGenerator(anyMap(), anyMap(), anyMap());
-        lenient().doAnswer(inv -> new ThermalToJsonService().buildClusterKey(inv.getArgument(0), inv.getArgument(1)))
-                .when(thermalToJsonService).buildClusterKey(any(String.class), any(String.class));
         lenient().doAnswer(inv -> new ThermalToJsonService().thermalsMeMapGenerator(inv.getArgument(0), inv.getArgument(1)))
                 .when(thermalToJsonService).thermalsMeMapGenerator(any(String.class), anyMap());
 
@@ -1131,6 +1128,42 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
     }
 
     @Test
+    void buildJsonForStudyGeneration_shouldNameAreaAndThermalClustersAsWrittenInTheAreaFile() throws Exception {
+        // Given: the AREA file writes "DEkf", the thermal data writes "DEKF"
+        var areaConfig = AreaConfigEntity.builder()
+                .area(AreaEntity.builder().name("DEkf").build())
+                .unsuppliedEnergyCost(3000.0)
+                .spilledEnergyCost(0.0)
+                .build();
+        var areaTrajectory = TrajectoryEntity.builder().type("AREA").areaConfigEntities(List.of(areaConfig)).area("DEkf").build();
+        var study = StudyEntity.builder().id(1).name("studyTest").trajectories(Set.of(areaTrajectory)).build();
+        when(studyRepository.findById(1)).thenReturn(Optional.of(study));
+
+        var dto = ThermalClusterGenerationDto.builder().efficiency(100.0).build();
+        var ref = ThermalClusterRef.builder().name("Gas1").build();
+        when(thermalPropertiesAssemblerService.assembleThermalForTrajectories(study)).thenReturn(Map.of(AreaClusterRefKey.of("DEKF", ref), dto));
+        when(antaresDataManagerProperties.getStudyJsonOutputDirectory()).thenReturn("output");
+
+        // When
+        studyGeneratorService.buildJsonForStudyGeneration(1);
+
+        // Then
+        var objectMapper = new ObjectMapper();
+        Map<String, Object> jsonMap = objectMapper.readValue(captureGeneratedJson(1), new TypeReference<>() {
+        });
+        Map<String, Object> studyMap = objectMapper.convertValue(jsonMap.get("studyTest"), new TypeReference<>() {
+        });
+        Map<String, Object> areasMap = objectMapper.convertValue(studyMap.get("areas"), new TypeReference<>() {
+        });
+        assertThat(areasMap).containsOnlyKeys("DEkf");
+        Map<String, Object> area = objectMapper.convertValue(areasMap.get("DEkf"), new TypeReference<>() {
+        });
+        Map<String, Object> thermals = objectMapper.convertValue(area.get("thermals"), new TypeReference<>() {
+        });
+        assertThat(thermals).containsOnlyKeys("DEkf_Gas1");
+    }
+
+    @Test
     void buildJsonForStudyGeneration_shouldIncludeThermalsDataCorrectly() throws Exception {
         // Given
         var areaEntity = AreaEntity.builder().name("FR").build();
@@ -1217,9 +1250,9 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
                 .initialLevelOptim(true)
                 .build();
         var frDto = StsGenerationDTO.builder().enabled(false).groupe("IGN").build();
-        Map<String, StsGenerationDTO> stsProps = new LinkedHashMap<>();
-        stsProps.put("DE_Storage1", deDto);
-        stsProps.put("FR_Ignore", frDto);
+        Map<AreaClusterKey, StsGenerationDTO> stsProps = new LinkedHashMap<>();
+        stsProps.put(AreaClusterKey.of("DE", "Storage1"), deDto.toBuilder().name("Storage1").build());
+        stsProps.put(AreaClusterKey.of("FR", "Ignore"), frDto.toBuilder().name("Ignore").build());
         when(stsPropertiesAssemblerService.assembleStsProperties(any())).thenReturn(stsProps);
         when(antaresDataManagerProperties.getStudyJsonOutputDirectory()).thenReturn("output");
 
@@ -1963,7 +1996,7 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
         when(antaresDataManagerProperties.getStudyJsonOutputDirectory()).thenReturn("output");
 
         when(loadToJsonService.getListArrowLoadMeFilesFromStudy(study)).thenReturn(
-                Map.of("V_ME_H2_SHORT_FR", List.of("load_V_ME_H2_SHORT_FR_2026-2027.txt.70bc925d-4887-463c-b9c6-2ac90ea44188.arrow"))
+                Map.of(AreaKey.of("V_ME_H2_SHORT_FR"), List.of("load_V_ME_H2_SHORT_FR_2026-2027.txt.70bc925d-4887-463c-b9c6-2ac90ea44188.arrow"))
         );
 
         studyGeneratorService.buildJsonForStudyGeneration(1);
@@ -2019,7 +2052,7 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
         when(antaresDataManagerProperties.getStudyJsonOutputDirectory()).thenReturn("output");
 
         when(loadToJsonService.getListArrowLoadMeFilesFromStudy(study)).thenReturn(
-                Map.of("V_ME_H2_SHORT_FR", List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid.arrow"))
+                Map.of(AreaKey.of("V_ME_H2_SHORT_FR"), List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid.arrow"))
         );
 
         studyGeneratorService.buildJsonForStudyGeneration(1);
@@ -2075,8 +2108,8 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
         when(loadToJsonService.getListArrowLoadFilesByAreaFromStudy(study)).thenReturn(Collections.emptyMap());
         when(loadToJsonService.getListArrowLoadMeFilesFromStudy(study)).thenReturn(
                 new LinkedHashMap<>(Map.of(
-                        "V_ME_H2_LONG_IBER", List.of("load_v_me_h2_long_iber_2026-2027.csv.uuid3.arrow"),
-                        "Z_ME_CONSOELEC", List.of("load_z_me_consoelec_2026-2027.csv.uuid4.arrow")
+                        AreaKey.of("V_ME_H2_LONG_IBER"), List.of("load_v_me_h2_long_iber_2026-2027.csv.uuid3.arrow"),
+                        AreaKey.of("Z_ME_CONSOELEC"), List.of("load_z_me_consoelec_2026-2027.csv.uuid4.arrow")
                 ))
         );
 
@@ -2148,7 +2181,7 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
                 .build();
 
         when(thermalPropertiesAssemblerService.assembleThermalMeProperties(thermalMeTrajectory))
-                .thenReturn(Map.of("V_ME_H2_SHORT_FR_IMPORT_CANALISATION", thermalMeDto));
+                .thenReturn(Map.of(AreaClusterKey.of("V_ME_H2_SHORT_FR", "IMPORT_CANALISATION"), thermalMeDto.toBuilder().name("IMPORT_CANALISATION").build()));
 
         studyGeneratorService.buildJsonForStudyGeneration(1);
 
@@ -2219,8 +2252,8 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
 
         when(thermalPropertiesAssemblerService.assembleThermalMeProperties(thermalMeTrajectory))
                 .thenReturn(Map.of(
-                        "AREA_ME_1_CLUSTER_A", dto1,
-                        "AREA_ME_2_CLUSTER_B", dto2
+                        AreaClusterKey.of("AREA_ME_1", "CLUSTER_A"), dto1.toBuilder().name("CLUSTER_A").build(),
+                        AreaClusterKey.of("AREA_ME_2", "CLUSTER_B"), dto2.toBuilder().name("CLUSTER_B").build()
                 ));
 
         studyGeneratorService.buildJsonForStudyGeneration(1);

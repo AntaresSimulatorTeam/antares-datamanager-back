@@ -12,6 +12,8 @@ import com.rte_france.antares.datamanager_back.service.study.impl.StsToJsonServi
 import com.rte_france.antares.datamanager_back.service.study.impl.ThermalToJsonService;
 import com.rte_france.antares.datamanager_back.service.thermal.AreaClusterRefKey;
 import com.rte_france.antares.datamanager_back.service.thermal.ThermalPropertiesAssemblerService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 
 import lombok.RequiredArgsConstructor;
@@ -27,9 +29,9 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -37,6 +39,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MultiEnergyServiceImpl implements MultiEnergyService {
 
+    private static final Pattern LOAD_PREFIX = Pattern.compile("^LOADS?_");
     private static final String AREA_ME = "area_me";
     private static final String LINKS_ME = "links_me";
     private static final String STS_ME = "sts_me";
@@ -88,20 +91,20 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
         Map<TrajectoryType, TrajectoryEntity> trajectoriesByType =
                 dispatchTrajectories(trajectories);
 
-        Map<String, Double> thermalEfficiencyByClusterKey =
+        Map<AreaClusterKey, Double> thermalEfficiencyByClusterKey =
                 buildThermalEfficiencyByClusterKey(thermalClusterProps);
 
         return buildMultiEnergyMap(study, trajectoriesByType, thermalEfficiencyByClusterKey);
     }
 
-    private Map<String, Double> buildThermalEfficiencyByClusterKey(
+    private Map<AreaClusterKey, Double> buildThermalEfficiencyByClusterKey(
             Map<AreaClusterRefKey, ThermalClusterGenerationDto> thermalClusterProps) {
 
         if (thermalClusterProps == null || thermalClusterProps.isEmpty()) {
             return Collections.emptyMap();
         }
 
-        Map<String, Double> efficiencyByClusterKey = new LinkedHashMap<>();
+        Map<AreaClusterKey, Double> efficiencyByClusterKey = new LinkedHashMap<>();
 
         for (Map.Entry<AreaClusterRefKey, ThermalClusterGenerationDto> entry : thermalClusterProps.entrySet()) {
             AreaClusterRefKey key = entry.getKey();
@@ -115,8 +118,10 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
                 continue;
             }
 
-            String clusterKey = thermalToJsonService.buildClusterKey(key.area().value(), key.thermalClusterRef().getName());
-            efficiencyByClusterKey.put(clusterKey, dto.getEfficiency());
+            if (AreaNaming.trimName(key.thermalClusterRef().getName()) == null) {
+                continue;
+            }
+            efficiencyByClusterKey.put(new AreaClusterKey(key.area(), key.thermalClusterRef().getName()), dto.getEfficiency());
         }
 
         return efficiencyByClusterKey;
@@ -190,7 +195,7 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
     private Map<String, Object> buildMultiEnergyMap(
             StudyEntity study,
             Map<TrajectoryType, TrajectoryEntity> trajectoriesByType,
-            Map<String, Double> thermalEfficiencyByClusterKey) {
+            Map<AreaClusterKey, Double> thermalEfficiencyByClusterKey) {
 
         TrajectoryEntity areaMeTrajectory =
                 trajectoriesByType.get(TrajectoryType.AREA_ME);
@@ -286,7 +291,7 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
                         .assembleAdequacyModeByArea(study)
                         : Collections.emptyMap();
 
-        Map<String, List<String>> loadFilesByArea =
+        Map<AreaKey, List<String>> loadFilesByArea =
                 study != null && loadToJsonService != null
                         ? loadToJsonService.getListArrowLoadMeFilesFromStudy(study)
                         : Collections.emptyMap();
@@ -294,7 +299,7 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
         var areaStsClusterGenerationDtoMap =
                 stPropertiesAssemblerService != null
                         ? stPropertiesAssemblerService.assembleStsMeProperties(study, stsMeTrajectory)
-                        : Collections.<String, com.rte_france.antares.datamanager_back.dto.StsGenerationDTO>emptyMap();
+                        : Collections.<AreaClusterKey, com.rte_france.antares.datamanager_back.dto.StsGenerationDTO>emptyMap();
         
         var areaThermalMeClusterGenerationDtoMap = thermalPropertiesAssemblerService.assembleThermalMeProperties(thermalMeTrajectory);               
 
@@ -360,61 +365,29 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
         return areasMap;
     }
 
-    private List<String> findLoadFilesForArea(
-            Map<String, List<String>> loadFilesByArea,
-            String areaName) {
-
-        if (loadFilesByArea == null
-                || loadFilesByArea.isEmpty()
-                || StringUtils.isBlank(areaName)) {
+    private List<String> findLoadFilesForArea(Map<AreaKey, List<String>> loadFilesByArea, String areaName) {
+        if (loadFilesByArea == null || StringUtils.isBlank(areaName)) {
             return Collections.emptyList();
         }
-
-        if (loadFilesByArea.containsKey(areaName)) {
-            return safeList(loadFilesByArea.get(areaName));
+        AreaKey area = AreaKey.of(areaName);
+        if (loadFilesByArea.containsKey(area)) {
+            return safeList(loadFilesByArea.get(area));
         }
-
-        String upperCaseAreaName = areaName.toUpperCase(Locale.ROOT);
-
-        if (loadFilesByArea.containsKey(upperCaseAreaName)) {
-            return safeList(loadFilesByArea.get(upperCaseAreaName));
-        }
-
-        for (Map.Entry<String, List<String>> entry :
-                loadFilesByArea.entrySet()) {
-
-            if (entry.getKey() != null
-                    && entry.getKey().equalsIgnoreCase(areaName)) {
-                return safeList(entry.getValue());
-            }
-        }
-
-        String normalizedArea = normalizedName(areaName);
-
-        for (Map.Entry<String, List<String>> entry :
-                loadFilesByArea.entrySet()) {
-
-            if (entry.getKey() == null) {
-                continue;
-            }
-
-            String normalizedKey =  normalizedName(entry.getKey());
-
-            if (normalizedKey.equals(normalizedArea)) {
-                return safeList(entry.getValue());
-            }
-        }
-
-        return Collections.emptyList();
+        // A load file can also name the area with a "load_" or "loads_" prefix
+        String areaWithoutPrefix = withoutLoadPrefix(area);
+        return loadFilesByArea.entrySet().stream()
+                .filter(entry -> withoutLoadPrefix(entry.getKey()).equals(areaWithoutPrefix))
+                .findFirst()
+                .map(entry -> safeList(entry.getValue()))
+                .orElse(Collections.emptyList());
     }
 
-    private List<String> safeList(List<String> list){
+    private List<String> safeList(List<String> list) {
         return list != null ? list : Collections.emptyList();
     }
 
-    private String normalizedName(String name){
-        return name.toLowerCase(Locale.ROOT)
-                .replaceFirst("^loads?_", "");
+    private static String withoutLoadPrefix(AreaKey area) {
+        return LOAD_PREFIX.matcher(area.value()).replaceFirst("");
     }
 
     private Map<String, Object> buildLinksMeMap(
@@ -458,7 +431,7 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
     private Map<String, Object> buildBindingConstraintsMeMap(
             TrajectoryEntity efficiencyMeTrajectory,
             TrajectoryEntity constraintMeTrajectory,
-            Map<String, Double> thermalEfficiencyByClusterKey) {
+            Map<AreaClusterKey, Double> thermalEfficiencyByClusterKey) {
 
         Map<String, Object> bindingConstraintsMeMap = new LinkedHashMap<>();
 
@@ -505,7 +478,7 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
 
     private List<Map<String, Object>> buildBindingG2PConstraints(
             TrajectoryEntity constraintMeTrajectory,
-            Map<String, Double> thermalEfficiencyByClusterKey) {
+            Map<AreaClusterKey, Double> thermalEfficiencyByClusterKey) {
         if (constraintMeTrajectory == null
                 || constraintMeTrajectory.getMeConstraintEntities() == null) {
             return Collections.emptyList();
@@ -539,7 +512,7 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
     private Map<String, Object> buildRightAreaClusters(
             MeConstraintEntity constraint,
             TrajectoryEntity constraintMeTrajectory,
-            Map<String, Double> thermalEfficiencyByClusterKey) {
+            Map<AreaClusterKey, Double> thermalEfficiencyByClusterKey) {
         List<String> areas =
                 findAreasForGroup(
                         constraintMeTrajectory.getGroupAreaDescEntities(),
@@ -553,8 +526,9 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
         for (String area : areas) {
             Map<String, Object> clusterEntries = new LinkedHashMap<>();
             for (String cluster : clusters) {
-                String clusterKey = thermalToJsonService.buildClusterKey(area, cluster);
-                Double efficiency = thermalEfficiencyByClusterKey.get(clusterKey);
+                Double efficiency = AreaNaming.trimName(cluster) == null
+                        ? null
+                        : thermalEfficiencyByClusterKey.get(AreaClusterKey.of(area, cluster));
                 if (efficiency == null) {
                     // Cluster not found in THERMAL: skip it, no error raised
                     continue;

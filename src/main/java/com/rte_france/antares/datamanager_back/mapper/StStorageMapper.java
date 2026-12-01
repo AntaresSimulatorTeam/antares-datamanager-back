@@ -12,7 +12,7 @@ import java.util.Optional;
 public class StStorageMapper {
     public static StStorageTrajectoryDataDTO toStStorageTrajectoryDataDTO(StStorageEntity stsStorageEntity) {
         return StStorageTrajectoryDataDTO.builder()
-                .cluster(String.format("%s - %s - %s", stsStorageEntity.getArea().toUpperCase(), stsStorageEntity.getGroupe(), stsStorageEntity.getName()))
+                .cluster(String.format("%s - %s - %s", stsStorageEntity.getArea(), stsStorageEntity.getGroupe(), stsStorageEntity.getName()))
                 .series(String.valueOf(stsStorageEntity.getSeries()).toUpperCase())
                 .constraints(String.valueOf(stsStorageEntity.getConstraintsFlag()).toUpperCase())
                 .build();
@@ -34,6 +34,7 @@ public class StStorageMapper {
 
     private static StsGenerationDTO.StsGenerationDTOBuilder commonFields(StStorageEntity entity) {
         return StsGenerationDTO.builder()
+                .name(entity.getName())
                 .enabled(Optional.ofNullable(entity.getEnabled()).orElse(false))
                 .groupe(entity.getGroupe())
                 .injection(Optional.ofNullable(entity.getInjection()).map(Number::intValue).orElse(0))

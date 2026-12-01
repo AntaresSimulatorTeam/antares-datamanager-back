@@ -1,6 +1,8 @@
 package com.rte_france.antares.datamanager_back.service.thermal.impl;
 
 import com.rte_france.antares.datamanager_back.configuration.AntaresDataManagerProperties;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.dto.*;
 import com.rte_france.antares.datamanager_back.mapper.ThermalMeMapper;
@@ -136,7 +138,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
     }
 
     @Override
-    public Map<String, ThermalMEClusterGenerationDto> assembleThermalMeProperties(TrajectoryEntity trajectoryEntity) {
+    public Map<AreaClusterKey, ThermalMEClusterGenerationDto> assembleThermalMeProperties(TrajectoryEntity trajectoryEntity) {
         if (trajectoryEntity == null || trajectoryEntity.getThermalMeEntities() == null) {
             return Collections.emptyMap();
         }
@@ -150,15 +152,22 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                 antaresDataManagerProperties.getThermalMeDirectory()
         );
 
-        Map<String, ThermalMEClusterGenerationDto> dtosByCluster = new LinkedHashMap<>();
+        Map<AreaClusterKey, ThermalMEClusterGenerationDto> dtosByCluster = new LinkedHashMap<>();
+        // Modulation files name their columns with the full cluster name
+        Map<String, AreaClusterKey> clusterByModulationColumn = new HashMap<>();
         Map<Path, List<String>> modulationFilesToClusters = new LinkedHashMap<>();
 
         for (ThermalMeEntity entity : thermalMeEntities) {
-            String clusterName = entity.getNode().toUpperCase(Locale.ROOT) + "_" + entity.getClusterName().toUpperCase(Locale.ROOT);
-            ThermalMEClusterGenerationDto dto = ThermalMeMapper.mapToThermalMeGenerationDTO(entity);
-            dtosByCluster.put(clusterName, dto);
+            if (AreaNaming.trimName(entity.getNode()) == null || AreaNaming.trimName(entity.getClusterName()) == null) {
+                log.warn("Thermal ME cluster skipped: blank node or cluster name (node={}, cluster={})", entity.getNode(), entity.getClusterName());
+                continue;
+            }
+            AreaClusterKey clusterKey = AreaClusterKey.of(entity.getNode(), entity.getClusterName());
+            dtosByCluster.put(clusterKey, ThermalMeMapper.mapToThermalMeGenerationDTO(entity));
+            String modulationColumn = AreaNaming.clusterName(entity.getNode(), entity.getClusterName());
+            clusterByModulationColumn.put(modulationColumn, clusterKey);
 
-            buildThermalMeClusterDto(modulationFilesToClusters, entity, trajectoryFileName, baseDirectory);
+            buildThermalMeClusterDto(modulationFilesToClusters, entity, modulationColumn, trajectoryFileName, baseDirectory);
         }
         String horizon = extractHorizonYear(trajectoryEntity.getHorizon());
         try {
@@ -168,9 +177,8 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                 Map<String, List<String>> clusterArrowFiles = thermalParamModulationService.createThermalMeModulationArrowFile(horizon, clusterNames, fullPath, trajectoryFileName);
 
                 for (Map.Entry<String, List<String>> arrowEntry : clusterArrowFiles.entrySet()) {
-                    String clusterName = arrowEntry.getKey();
                     List<String> arrowFiles = arrowEntry.getValue();
-                    ThermalMEClusterGenerationDto dto = dtosByCluster.get(clusterName);
+                    ThermalMEClusterGenerationDto dto = dtosByCluster.get(clusterByModulationColumn.get(arrowEntry.getKey()));
                     if (dto != null && arrowFiles != null && !arrowFiles.isEmpty()) {
                         if (dto.getTsList() == null) {
                             dto.setTsList(new ArrayList<>());
@@ -192,6 +200,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
     private Map<Path, List<String>> buildThermalMeClusterDto(
             Map<Path, List<String>> modulationFilesToClusters,
             ThermalMeEntity entity,
+            String clusterName,
             String trajectoryFileName,
             Path baseDirectory
     ) {
@@ -199,8 +208,6 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
         boolean isMarketBidCostHourly = TIMESTEP_HOURLY.equalsIgnoreCase(entity.getMarketBidCostTimestep());
         boolean isCapacityHourly = TIMESTEP_HOURLY.equalsIgnoreCase(entity.getCmTimestep());
         boolean isMinGenHourly = TIMESTEP_HOURLY.equalsIgnoreCase(entity.getMrTimestep());
-
-        String clusterName = entity.getNode().toUpperCase(Locale.ROOT) + "_" + entity.getClusterName().toUpperCase(Locale.ROOT);
 
         if (isMarginalCostHourly) {
             String folder = antaresDataManagerProperties.getThermalMeMarginalCostModulationDirectory();

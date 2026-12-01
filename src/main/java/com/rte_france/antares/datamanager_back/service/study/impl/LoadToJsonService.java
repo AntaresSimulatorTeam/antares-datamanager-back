@@ -19,7 +19,6 @@ import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -52,10 +51,10 @@ public class LoadToJsonService {
         return result;
     }
 
-    public Map<String, List<String>> getListArrowLoadMeFilesFromStudy(StudyEntity studyEntity) {
+    public Map<AreaKey, List<String>> getListArrowLoadMeFilesFromStudy(StudyEntity studyEntity) {
         log.info("Retrieve LOAD_ME files for study = {}", studyEntity.getId());
         Map<Integer, String> arrowFileCache = new HashMap<>();
-        Map<String, List<String>> result = studyEntity.getTrajectories().stream()
+        Map<AreaKey, List<String>> result = studyEntity.getTrajectories().stream()
                 .filter(this::isLoadMeTrajectoryWithEntities)
                 .flatMap(trajectory -> processTrajectoryLoadMe(trajectory, arrowFileCache))
                 .collect(Collectors.groupingBy(
@@ -92,16 +91,13 @@ public class LoadToJsonService {
         }
     }
 
-    private Stream<Map.Entry<String, String>> processTrajectoryLoadMe(TrajectoryEntity trajectory,
+    private Stream<Map.Entry<AreaKey, String>> processTrajectoryLoadMe(TrajectoryEntity trajectory,
                                                                       Map<Integer, String> arrowFileCache) {
         log.info("Load_ME processing for trajectory= {}", trajectory.getFileName());
         return trajectory.getLoadEntities().stream()
-                .map(loadEntity -> {
-                    String area = resolveLoadMeArea(loadEntity);
-                    return Map.entry(
-                            area.toUpperCase(Locale.ROOT),
-                            resolveOutputFileName(loadEntity, trajectory, arrowFileCache));
-                });
+                .map(loadEntity -> Map.entry(
+                        AreaKey.of(resolveLoadMeArea(loadEntity)),
+                        resolveOutputFileName(loadEntity, trajectory, arrowFileCache)));
     }
 
     private String resolveLoadMeArea(LoadEntity loadEntity) {
@@ -154,7 +150,7 @@ public class LoadToJsonService {
 
     private  String extractAreaFromFileName(String fileName, Pattern pattern) {
         var matcher = pattern.matcher(fileName);
-        String area = matcher.find() ? matcher.group(1).toUpperCase(Locale.ROOT) : AreaNaming.OTHERS;
+        String area = matcher.find() ? matcher.group(1) : AreaNaming.OTHERS;
         log.info("Extraction de la zone à partir du nom de fichier '{}': {}", fileName, area);
         return area;
     }

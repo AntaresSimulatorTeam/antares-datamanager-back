@@ -19,6 +19,7 @@ import com.rte_france.antares.datamanager_back.service.sts.impl.StsPropertiesAss
 import com.rte_france.antares.datamanager_back.service.sts.StsTsFile;
 import com.rte_france.antares.datamanager_back.service.study.impl.StsToJsonService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrix;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrixColumn;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesReader;
@@ -117,12 +118,12 @@ class StsPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         // Then
         assertEquals(1, result.size());
-        assertTrue(result.containsKey("FR_Storage1"));
-        StsGenerationDTO dto = result.get("FR_Storage1");
+        assertTrue(result.containsKey(AreaClusterKey.of("FR", "Storage1")));
+        StsGenerationDTO dto = result.get(AreaClusterKey.of("FR", "Storage1"));
         assertEquals(true, dto.getEnabled());
         assertEquals("Group1", dto.getGroupe());
         assertEquals(10, dto.getInjection());
@@ -136,7 +137,7 @@ class StsPropertiesAssemblerServiceImplTest {
 
     @Test
     void assembleStsMeProperties_ShouldReturnEmptyMapWhenTrajectoryIsNull() {
-        Map<String, StsGenerationDTO> result =
+        Map<AreaClusterKey, StsGenerationDTO> result =
                 stsPropertiesAssemblerService.assembleStsMeProperties(null, null);
 
         assertThat(result).isEmpty();
@@ -152,7 +153,7 @@ class StsPropertiesAssemblerServiceImplTest {
                 .stStorageEntities(List.of(allowed, disallowed)).build();
         StudyEntity study = StudyEntity.builder().trajectories(Set.of(trajectory)).build();
 
-        Map<String, StsGenerationDTO> assembled = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> assembled = stsPropertiesAssemblerService.assembleStsProperties(study);
         Map<String, Object> json = new StsToJsonService().stsMapGenerator("FR", assembled);
 
         assertThat(((Map<?, ?>) ((Map<?, ?>) json.get("FR_allowed")).get("properties")).get("allow_overflow"))
@@ -187,7 +188,7 @@ class StsPropertiesAssemblerServiceImplTest {
                 .stStorageEntities(List.of(storage)).build();
         StudyEntity study = StudyEntity.builder().trajectories(Set.of(trajectory)).build();
 
-        Map<String, StsGenerationDTO> assembled = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
+        Map<AreaClusterKey, StsGenerationDTO> assembled = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
         Map<String, Object> json = new StsToJsonService().stsMeMapGenerator("FR", assembled);
 
         assertFalse(((Map<?, ?>) ((Map<?, ?>) json.get("FR_battery")).get("properties"))
@@ -228,14 +229,14 @@ class StsPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         // Then
         assertEquals(2, result.size());
-        assertTrue(result.containsKey("FR_S1"));
-        assertTrue(result.containsKey("BE_S2"));
-        assertEquals(true, result.get("FR_S1").getEnabled());
-        assertEquals(false, result.get("BE_S2").getEnabled());
+        assertTrue(result.containsKey(AreaClusterKey.of("FR", "S1")));
+        assertTrue(result.containsKey(AreaClusterKey.of("BE", "S2")));
+        assertEquals(true, result.get(AreaClusterKey.of("FR", "S1")).getEnabled());
+        assertEquals(false, result.get(AreaClusterKey.of("BE", "S2")).getEnabled());
     }
 
     @Test
@@ -251,7 +252,7 @@ class StsPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         // Then
         assertTrue(result.isEmpty());
@@ -276,10 +277,10 @@ class StsPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         // Then
-        StsGenerationDTO dto = result.get("FR_S1");
+        StsGenerationDTO dto = result.get(AreaClusterKey.of("FR", "S1"));
         assertEquals(false, dto.getEnabled());
         assertEquals(0, dto.getInjection());
         assertEquals(0.0, dto.getWithdrawal());
@@ -318,12 +319,12 @@ class StsPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         // Then
         assertEquals(1, result.size());
-        assertTrue(result.containsKey("FR_PartialCapacity"));
-        assertFalse(result.containsKey("FR_ZeroCapacity"));
+        assertTrue(result.containsKey(AreaClusterKey.of("FR", "PartialCapacity")));
+        assertFalse(result.containsKey(AreaClusterKey.of("FR", "ZeroCapacity")));
     }
 
     @Test
@@ -413,7 +414,7 @@ class StsPropertiesAssemblerServiceImplTest {
                 .type(TrajectoryType.STS_ME.name()).stStorageEntities(List.of(storage)).build();
         StudyEntity study = StudyEntity.builder().horizon("2029-2030").trajectories(Set.of(trajectory)).build();
 
-        assertThat(stsPropertiesAssemblerService.assembleStsMeProperties(study, null)).containsKey("FR_battery");
+        assertThat(stsPropertiesAssemblerService.assembleStsMeProperties(study, null)).containsKey(AreaClusterKey.of("FR", "battery"));
         assertThat(storage.getTrajectory()).isSameAs(trajectory);
     }
 
@@ -557,10 +558,10 @@ class StsPropertiesAssemblerServiceImplTest {
                 .thenReturn("daily_min_ev_fr.csv.abc123.arrow");
 
         // When
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         // Then
-        StsGenerationDTO dto = result.get("FR_ev_FR");
+        StsGenerationDTO dto = result.get(AreaClusterKey.of("FR", "ev_FR"));
         assertNotNull(dto.getConstraintParameters());
         assertEquals(1, dto.getConstraintParameters().size());
 
@@ -602,10 +603,10 @@ class StsPropertiesAssemblerServiceImplTest {
                 .build();
 
         // When
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         // Then
-        assertNull(result.get("FR_S1").getConstraintParameters());
+        assertNull(result.get(AreaClusterKey.of("FR", "S1")).getConstraintParameters());
     }
 
     @Test
@@ -655,10 +656,10 @@ class StsPropertiesAssemblerServiceImplTest {
         when(nasFileService.saveMatrixBytesToNas(any(), any(), any())).thenReturn("daily_min.csv.abc.arrow");
 
         // When
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         // Then
-        StsGenerationDTO dto = result.get("FR_ev_FR");
+        StsGenerationDTO dto = result.get(AreaClusterKey.of("FR", "ev_FR"));
         assertNotNull(dto.getConstraintParameters(), "constraintParameters must not be null even when name has no area suffix");
         StsConstraintParameterDTO constraintParam = dto.getConstraintParameters().get("daily_min");
         assertNotNull(constraintParam);
@@ -732,10 +733,10 @@ class StsPropertiesAssemblerServiceImplTest {
                 .thenReturn("night_min_be.csv.def.arrow");
 
         // When
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         // Then
-        Map<String, StsConstraintParameterDTO> params = result.get("BE_bat").getConstraintParameters();
+        Map<String, StsConstraintParameterDTO> params = result.get(AreaClusterKey.of("BE", "bat")).getConstraintParameters();
         assertNotNull(params);
         assertEquals(2, params.size());
         assertEquals("injection", params.get("daily_min_be").getVariable());
@@ -786,17 +787,17 @@ class StsPropertiesAssemblerServiceImplTest {
                 .trajectories(Set.of(trajectory))
                 .build();
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         assertEquals(2, result.size());
         verify(nasFileService, times(StsTsFile.requiredFiles().size())).readMatrix(any(Path.class), eq(horizon), any(), any());
         verify(timeSeriesWriter, times(StsTsFile.requiredFiles().size())).writeToByteArray(any());
         verify(nasFileService, times(StsTsFile.requiredFiles().size()))
                 .saveMatrixBytesToNas(any(), any(), eq("/output"));
-        assertThat(result.get("FR_S1").getStsTsList())
-                .containsExactlyElementsOf(result.get("FR_S2").getStsTsList());
-        assertThat(result.get("FR_S1").getStsTsList())
-                .isNotSameAs(result.get("FR_S2").getStsTsList());
+        assertThat(result.get(AreaClusterKey.of("FR", "S1")).getStsTsList())
+                .containsExactlyElementsOf(result.get(AreaClusterKey.of("FR", "S2")).getStsTsList());
+        assertThat(result.get(AreaClusterKey.of("FR", "S1")).getStsTsList())
+                .isNotSameAs(result.get(AreaClusterKey.of("FR", "S2")).getStsTsList());
     }
 
     @Test
@@ -918,11 +919,11 @@ class StsPropertiesAssemblerServiceImplTest {
                 .type("STS").stStorageEntities(List.of(first, second)).build();
         StudyEntity study = StudyEntity.builder().horizon("2030").trajectories(Set.of(trajectory)).build();
 
-        Map<String, StsGenerationDTO> result = assembler.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = assembler.assembleStsProperties(study);
 
-        List<String> files = result.get("FR_S1").getStsTsList();
+        List<String> files = result.get(AreaClusterKey.of("FR", "S1")).getStsTsList();
         assertThat(files).hasSize(5).doesNotHaveDuplicates();
-        assertThat(result.get("FR_S2").getStsTsList()).containsExactlyElementsOf(files);
+        assertThat(result.get(AreaClusterKey.of("FR", "S2")).getStsTsList()).containsExactlyElementsOf(files);
         for (String file : files) {
             assertThat(tempDir.resolve("output").resolve(file)).isRegularFile().hasExtension("arrow");
             assertThat(Files.size(tempDir.resolve("output").resolve(file))).isPositive();
@@ -965,10 +966,10 @@ class StsPropertiesAssemblerServiceImplTest {
                 .trajectories(Set.of(trajectory))
                 .build();
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
-        assertNull(result.get("FR_S1").getConstraintParameters());
-        assertTrue(result.get("FR_S1").getStsConstraintsSeriesList().isEmpty());
+        assertNull(result.get(AreaClusterKey.of("FR", "S1")).getConstraintParameters());
+        assertTrue(result.get(AreaClusterKey.of("FR", "S1")).getStsConstraintsSeriesList().isEmpty());
     }
 
     @Test
@@ -1134,7 +1135,7 @@ class StsPropertiesAssemblerServiceImplTest {
         when(timeSeriesWriter.writeToByteArray(any())).thenReturn(new byte[]{1});
         when(nasFileService.saveMatrixBytesToNas(any(), any(), eq("/output"))).thenReturn("saved.arrow");
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         assertEquals(2, result.size());
         verify(timeSeriesReader, times(1)).readSelectedColumnsFromXlsx(eq(constraintsFile), eq("2029-2030"), any());
@@ -1208,10 +1209,10 @@ class StsPropertiesAssemblerServiceImplTest {
         when(nasFileService.saveMatrixBytesToNas(any(), eq("night_min_v2g_FR.csv"), eq("/output")))
                 .thenReturn("night_min_v2g_FR.csv.uuid.arrow");
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
-        assertEquals(List.of("night_min_v2g_FR.csv.uuid.arrow"), result.get("FR_ve_lourds").getStsConstraintsSeriesList());
-        assertEquals(List.of("night_min_v2g_FR.csv.uuid.arrow"), result.get("FR_v1g").getStsConstraintsSeriesList());
+        assertEquals(List.of("night_min_v2g_FR.csv.uuid.arrow"), result.get(AreaClusterKey.of("FR", "ve_lourds")).getStsConstraintsSeriesList());
+        assertEquals(List.of("night_min_v2g_FR.csv.uuid.arrow"), result.get(AreaClusterKey.of("FR", "v1g")).getStsConstraintsSeriesList());
         verify(nasFileService, times(1)).saveMatrixBytesToNas(any(), eq("night_min_v2g_FR.csv"), eq("/output"));
     }
 
@@ -1285,11 +1286,11 @@ class StsPropertiesAssemblerServiceImplTest {
         when(nasFileService.saveMatrixBytesToNas(any(), eq("daily_min_fr_2_FR.csv"), eq("/output")))
                 .thenReturn("file2.arrow");
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
 
         assertEquals(2, result.size());
-        assertThat(result.get("FR_cluster_1").getStsConstraintsSeriesList()).containsExactly("file1.arrow");
-        assertThat(result.get("FR_cluster_2").getStsConstraintsSeriesList()).containsExactly("file2.arrow");
+        assertThat(result.get(AreaClusterKey.of("FR", "cluster_1")).getStsConstraintsSeriesList()).containsExactly("file1.arrow");
+        assertThat(result.get(AreaClusterKey.of("FR", "cluster_2")).getStsConstraintsSeriesList()).containsExactly("file2.arrow");
     }
 
     @Test
@@ -1345,10 +1346,10 @@ class StsPropertiesAssemblerServiceImplTest {
         when(nasFileService.saveMatrixBytesToNas(any(), any(), eq("/output")))
                 .thenAnswer(inv -> inv.getArgument(1) + ".uuid.arrow");
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
 
-        assertThat(result).containsKey("V_ME_H2_SHORT_FR_st_storage");
-        StsGenerationDTO dto = result.get("V_ME_H2_SHORT_FR_st_storage");
+        assertThat(result).containsKey(AreaClusterKey.of("V_ME_H2_SHORT_FR", "st_storage"));
+        StsGenerationDTO dto = result.get(AreaClusterKey.of("V_ME_H2_SHORT_FR", "st_storage"));
         assertThat(dto.getStsTsList()).containsExactly(
                 "lower_curve.xlsx.uuid.arrow",
                 "Pmax_injection.xlsx.uuid.arrow",
@@ -1397,10 +1398,10 @@ class StsPropertiesAssemblerServiceImplTest {
                 .thenReturn(matrixWithoutMatchingColumn);
         when(antaresDataManagerProperties.getStsTsOutputDirectory()).thenReturn("/output");
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
 
-        assertThat(result).containsKey("V_ME_H2_SHORT_FR_st_storage");
-        StsGenerationDTO dto = result.get("V_ME_H2_SHORT_FR_st_storage");
+        assertThat(result).containsKey(AreaClusterKey.of("V_ME_H2_SHORT_FR", "st_storage"));
+        StsGenerationDTO dto = result.get(AreaClusterKey.of("V_ME_H2_SHORT_FR", "st_storage"));
         assertThat(dto.getStsTsList()).isEmpty();
     }
 
@@ -1453,10 +1454,10 @@ class StsPropertiesAssemblerServiceImplTest {
         when(nasFileService.saveMatrixBytesToNas(any(), any(), eq("/output")))
                 .thenAnswer(inv -> inv.getArgument(1) + ".uuid.arrow");
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
 
-        assertThat(result).containsKey("V_ME_H2_SHORT_FR_st_storage");
-        StsGenerationDTO dto = result.get("V_ME_H2_SHORT_FR_st_storage");
+        assertThat(result).containsKey(AreaClusterKey.of("V_ME_H2_SHORT_FR", "st_storage"));
+        StsGenerationDTO dto = result.get(AreaClusterKey.of("V_ME_H2_SHORT_FR", "st_storage"));
         assertThat(dto.getStsTsList()).containsExactly(
                 "lower_curve.xlsx.uuid.arrow",
                 "Pmax_injection.xlsx.uuid.arrow",
@@ -1518,11 +1519,11 @@ class StsPropertiesAssemblerServiceImplTest {
         when(nasFileService.saveMatrixBytesToNas(any(), any(), eq("/output")))
                 .thenAnswer(inv -> inv.getArgument(1) + ".uuid.arrow");
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
 
-        assertThat(result).containsKeys("V_ME_H2_SHORT_FR_st_storage1", "V_ME_POWER_FR_st_storage2");
-        assertThat(result.get("V_ME_H2_SHORT_FR_st_storage1").getStsTsList()).hasSize(4);
-        assertThat(result.get("V_ME_POWER_FR_st_storage2").getStsTsList()).hasSize(4);
+        assertThat(result).containsKeys(AreaClusterKey.of("V_ME_H2_SHORT_FR", "st_storage1"), AreaClusterKey.of("V_ME_POWER_FR", "st_storage2"));
+        assertThat(result.get(AreaClusterKey.of("V_ME_H2_SHORT_FR", "st_storage1")).getStsTsList()).hasSize(4);
+        assertThat(result.get(AreaClusterKey.of("V_ME_POWER_FR", "st_storage2")).getStsTsList()).hasSize(4);
         verify(timeSeriesReader, times(4)).readSelectedColumnsFromXlsx(any(Path.class), eq("2030"), any());
         ArgumentCaptor<TimeSeriesMatrix> matrices = ArgumentCaptor.forClass(TimeSeriesMatrix.class);
         verify(timeSeriesWriter, times(8)).writeToByteArray(matrices.capture());
@@ -1558,12 +1559,72 @@ class StsPropertiesAssemblerServiceImplTest {
         when(nasFileService.saveMatrixBytesToNas(any(), any(), eq("output")))
                 .thenAnswer(invocation -> invocation.getArgument(1) + ".arrow");
 
-        Map<String, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsMeProperties(study, trajectory);
 
-        assertThat(result).containsOnlyKeys("FR_storage", "FR_STORAGE");
-        assertThat(result.get("FR_storage").getStsTsList()).hasSize(4)
-                .containsExactlyElementsOf(result.get("FR_STORAGE").getStsTsList());
+                // Clusters differing only by case are the same cluster (AW)
+        assertThat(result).containsOnlyKeys(AreaClusterKey.of("FR", "storage"));
+        assertThat(result.get(AreaClusterKey.of("FR", "storage")).getName()).isEqualTo("storage");
+        assertThat(result.get(AreaClusterKey.of("FR", "storage")).getStsTsList()).hasSize(4);
         verify(timeSeriesWriter, times(4)).writeToByteArray(any());
         verify(nasFileService, times(4)).saveMatrixBytesToNas(any(), any(), eq("output"));
+    }
+
+    @Test
+    void assembleStsProperties_ShouldGiveConstraintColumnToTheLongestMatchingArea() throws Exception {
+        Path stsDir = tempDir.resolve("trajectories").resolve("sts");
+        Files.createDirectories(stsDir);
+        Path constraintsFile = stsDir.resolve("Additional-constraints.xlsx");
+        Files.createFile(constraintsFile);
+
+        StStorageEntity beStorage = constrainedStorage(31, "BE", "S_A", "daily_be");
+        StStorageEntity xBeStorage = constrainedStorage(32, "X_BE", "S_B", "daily_x_be");
+        StudyEntity study = StudyEntity.builder()
+                .horizon("2029-2030")
+                .trajectories(Set.of(
+                        TrajectoryEntity.builder().type(TrajectoryType.STS.name()).area("BE").stStorageEntities(List.of(beStorage)).build(),
+                        TrajectoryEntity.builder().type(TrajectoryType.STS.name()).area("X_BE").stStorageEntities(List.of(xBeStorage)).build()))
+                .build();
+
+        TimeSeriesMatrix matrix = new TimeSeriesMatrix(List.of(
+                new TimeSeriesMatrixColumn("daily_be", new double[]{1.0}),
+                new TimeSeriesMatrixColumn("daily_x_be", new double[]{2.0})));
+        when(timeSeriesReader.readSelectedColumnsFromXlsx(eq(constraintsFile), eq("2029-2030"), any())).thenReturn(matrix);
+        when(antaresDataManagerProperties.getStsTsOutputDirectory()).thenReturn("/output");
+        when(nasFileService.getWriter()).thenReturn(timeSeriesWriter);
+        when(timeSeriesWriter.writeToByteArray(any())).thenReturn(new byte[]{1});
+        when(nasFileService.saveMatrixBytesToNas(any(), any(), eq("/output"))).thenAnswer(invocation -> invocation.getArgument(1));
+
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+
+        assertEquals(List.of("daily_be.csv"), result.get(AreaClusterKey.of("BE", "S_A")).getStsConstraintsSeriesList());
+        assertEquals(List.of("daily_x_be.csv"), result.get(AreaClusterKey.of("X_BE", "S_B")).getStsConstraintsSeriesList());
+    }
+
+    @Test
+    void assembleStsProperties_ShouldSkipClusterWithBlankName() {
+        StStorageEntity blankName = StStorageEntity.builder()
+                .allowOverflow(false).area("FR").name("  ").injection(BigDecimal.ONE).build();
+        StStorageEntity valid = StStorageEntity.builder()
+                .allowOverflow(false).area("FR").name("S1").injection(BigDecimal.ONE).build();
+        TrajectoryEntity trajectory = TrajectoryEntity.builder().type(TrajectoryType.STS.name())
+                .stStorageEntities(List.of(blankName, valid)).build();
+        StudyEntity study = StudyEntity.builder().trajectories(Set.of(trajectory)).build();
+
+        assertThat(stsPropertiesAssemblerService.assembleStsProperties(study)).containsOnlyKeys(AreaClusterKey.of("FR", "S1"));
+    }
+
+    private static StStorageEntity constrainedStorage(int id, String area, String name, String parameter) {
+        StConstraintsParameterEntity param = StConstraintsParameterEntity.builder()
+                .name(parameter).zone(area).variable("injection").operator(">").enabled(true).build();
+        return StStorageEntity.builder()
+                .allowOverflow(false)
+                .id(id)
+                .area(area)
+                .name(name)
+                .injection(BigDecimal.ONE)
+                .constraintsFlag(true)
+                .constraintsPath("Additional-constraints.xlsx")
+                .parameters(List.of(param))
+                .build();
     }
 }

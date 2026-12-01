@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rte_france.antares.datamanager_back.dto.StsConstraintParameterDTO;
 import com.rte_france.antares.datamanager_back.dto.StsGenerationDTO;
 import com.rte_france.antares.datamanager_back.service.study.impl.StsToJsonService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -13,6 +14,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,9 +43,9 @@ class StsToJsonServiceTest {
     @Test
     void stsMapGenerator_ShouldFilterClustersByAreaPrefix() {
         StsGenerationDTO dto = StsGenerationDTO.builder().enabled(true).injection(100).build();
-        Map<String, StsGenerationDTO> input = Map.of(
-                "FR_ev_FR", dto,
-                "BE_bat", StsGenerationDTO.builder().enabled(false).build()
+        Map<AreaClusterKey, StsGenerationDTO> input = Map.of(
+                AreaClusterKey.of("FR", "ev_FR"), dto.toBuilder().name("ev_FR").build(),
+                AreaClusterKey.of("BE", "bat"), StsGenerationDTO.builder().name("bat").enabled(false).build()
         );
 
         Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", input);
@@ -70,7 +72,7 @@ class StsToJsonServiceTest {
                 .constraintParameters(Map.of("daily_min", StsConstraintParameterDTO.builder().variable("injection").build()))
                 .build();
 
-        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of("FR_ev_FR", dto));
+        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of(AreaClusterKey.of("FR", "ev_FR"), dto.toBuilder().name("ev_FR").build()));
 
         Map<String, Object> cluster = asMap(result.get("FR_ev_FR"));
         assertNotNull(cluster.get("properties"));
@@ -108,7 +110,7 @@ class StsToJsonServiceTest {
                 .injection(100)
                 .build();
 
-        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of("FR_S1", dto));
+        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of(AreaClusterKey.of("FR", "S1"), dto.toBuilder().name("S1").build()));
 
         Map<String, Object> cluster = asMap(result.get("FR_S1"));
         assertFalse(cluster.containsKey("constraints"));
@@ -137,7 +139,7 @@ class StsToJsonServiceTest {
                 .constraintParameters(Map.of("param1", param))
                 .build();
 
-        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of("FR_EV_FR", dto));
+        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of(AreaClusterKey.of("FR", "EV_FR"), dto.toBuilder().name("EV_FR").build()));
 
         Map<String, Object> cluster = asMap(result.get("FR_EV_FR"));
 
@@ -208,7 +210,7 @@ class StsToJsonServiceTest {
                 .build();
 
         // When
-        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of("FR_ev_FR", dto));
+        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of(AreaClusterKey.of("FR", "ev_FR"), dto.toBuilder().name("ev_FR").build()));
 
         // Then
         ObjectMapper mapper = new ObjectMapper();
@@ -265,7 +267,7 @@ class StsToJsonServiceTest {
                 .stsConstraintsSeriesList(Collections.emptyList())
                 .build();
 
-        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of("FR_S1", dto));
+        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of(AreaClusterKey.of("FR", "S1"), dto.toBuilder().name("S1").build()));
         Map<String, Object> cluster = asMap(result.get("FR_S1"));
 
         assertNotNull(cluster);
@@ -281,7 +283,7 @@ class StsToJsonServiceTest {
                 .stsConstraintsSeriesList(List.of("daily_min_fr.csv.arrow"))
                 .build();
 
-        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of("FR_S2", dto));
+        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of(AreaClusterKey.of("FR", "S2"), dto.toBuilder().name("S2").build()));
         Map<String, Object> cluster = asMap(result.get("FR_S2"));
 
         assertNotNull(cluster);
@@ -319,7 +321,7 @@ class StsToJsonServiceTest {
                 ))
                 .build();
 
-        Map<String, Object> result = stsToJsonService.stsMeMapGenerator("FR", Map.of("FR_V_ME_H2", dto));
+        Map<String, Object> result = stsToJsonService.stsMeMapGenerator("FR", Map.of(AreaClusterKey.of("FR", "V_ME_H2"), dto.toBuilder().name("V_ME_H2").build()));
 
         assertEquals(1, result.size());
         assertTrue(result.containsKey("FR_V_ME_H2"));
@@ -344,7 +346,7 @@ class StsToJsonServiceTest {
                 .stsTsList(null)
                 .build();
 
-        Map<String, Object> result = stsToJsonService.stsMeMapGenerator("FR", Map.of("FR_cluster", dto));
+        Map<String, Object> result = stsToJsonService.stsMeMapGenerator("FR", Map.of(AreaClusterKey.of("FR", "cluster"), dto.toBuilder().name("cluster").build()));
 
         Map<String, Object> cluster = asMap(result.get("FR_cluster"));
         assertEquals(Collections.emptyList(), cluster.get("series"));
@@ -357,10 +359,11 @@ class StsToJsonServiceTest {
                 .injection(50)
                 .build();
 
-        Map<String, Object> result = stsToJsonService.generateStsMap("fr", Map.of("FR_cluster1", dto, "BE_cluster2", dto), false);
+        Map<String, Object> result = stsToJsonService.generateStsMap("fr", Map.of(AreaClusterKey.of("FR", "cluster1"), dto.toBuilder().name("cluster1").build(), AreaClusterKey.of("BE", "cluster2"), dto.toBuilder().name("cluster2").build()), false);
 
+        // The cluster name uses the area name as given
         assertEquals(1, result.size());
-        assertTrue(result.containsKey("FR_cluster1"));
+        assertTrue(result.containsKey("fr_cluster1"));
         assertFalse(result.containsKey("BE_cluster2"));
     }
 
@@ -379,7 +382,7 @@ class StsToJsonServiceTest {
                 .stsConstraintsSeriesList(Collections.emptyList())
                 .build();
 
-        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of("FR_S3", dto));
+        Map<String, Object> result = stsToJsonService.stsMapGenerator("FR", Map.of(AreaClusterKey.of("FR", "S3"), dto.toBuilder().name("S3").build()));
         Map<String, Object> cluster = asMap(result.get("FR_S3"));
 
         assertNotNull(cluster);
@@ -391,5 +394,17 @@ class StsToJsonServiceTest {
     private Map<String, Object> asMap(Object value) {
         assertInstanceOf(Map.class, value);
         return (Map<String, Object>) value;
+    }
+
+    @Test
+    void stsMapGenerator_ShouldTakeOnlyItsAreaClustersNamedWithTheAreaAsWritten() {
+        StsGenerationDTO dto = StsGenerationDTO.builder().enabled(true).build();
+        Map<AreaClusterKey, StsGenerationDTO> input = Map.of(
+                AreaClusterKey.of("DEKF", "s1"), dto.toBuilder().name("s1").build(),
+                AreaClusterKey.of("DEKF_X", "s2"), dto.toBuilder().name("s2").build());
+
+        Map<String, Object> result = stsToJsonService.stsMapGenerator("DEkf", input);
+
+        assertEquals(Set.of("DEkf_s1"), result.keySet());
     }
 }

@@ -20,6 +20,7 @@ public class DsrMapper {
         Integer unitCount = Optional.ofNullable(dsrEntity.getNbUnits()).map(Number::intValue).orElse(0);
         
         return DsrGenerationDTO.builder()
+                .name(dsrEntity.getName())
                 .enabled(Optional.ofNullable(dsrEntity.getToUse()).orElse(false))
                 .group(GROUP)
                 .nominalCapacity(unitCount == 0 ? 0.0 : (nominalCapacity / unitCount))

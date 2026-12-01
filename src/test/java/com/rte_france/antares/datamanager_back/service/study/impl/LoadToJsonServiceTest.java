@@ -81,12 +81,12 @@ class LoadToJsonServiceTest {
                 .thenReturn("load_v_me_gaz_short_fr_2026-2027.csv.uuid2.arrow");
 
         // When
-        Map<String, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
+        Map<AreaKey, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
 
         // Then
         assertThat(result).hasSize(2)
-                .containsEntry("V_ME_H2_SHORT_FR", List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow"))
-                .containsEntry("V_ME_GAZ_SHORT_FR", List.of("load_v_me_gaz_short_fr_2026-2027.csv.uuid2.arrow"));
+                .containsEntry(AreaKey.of("V_ME_H2_SHORT_FR"), List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow"))
+                .containsEntry(AreaKey.of("V_ME_GAZ_SHORT_FR"), List.of("load_v_me_gaz_short_fr_2026-2027.csv.uuid2.arrow"));
     }
 
     @Test
@@ -142,11 +142,11 @@ class LoadToJsonServiceTest {
                 .thenReturn("load_fr_2026-2027.csv.uuid1.arrow");
 
         // When
-        Map<String, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
+        Map<AreaKey, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
 
         // Then
         assertThat(result).hasSize(1)
-                .containsKey("FR");
+                .containsKey(AreaKey.of("FR"));
     }
 
     @Test
@@ -174,11 +174,11 @@ class LoadToJsonServiceTest {
                 .thenReturn("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow");
 
         // When
-        Map<String, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
+        Map<AreaKey, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
 
         // Then
         assertThat(result).hasSize(1)
-                .containsEntry("V_ME_H2_SHORT_FR", List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow"));
+                .containsEntry(AreaKey.of("V_ME_H2_SHORT_FR"), List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow"));
     }
 
     @Test
@@ -346,11 +346,11 @@ class LoadToJsonServiceTest {
                 .thenReturn("load_be_2026-2027.csv.uuid.arrow");
 
         // When
-        Map<String, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
+        Map<AreaKey, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
 
         // Then
         assertThat(result).hasSize(1)
-                .containsKey("BE");
+                .containsKey(AreaKey.of("BE"));
     }
 
     @Test
@@ -378,11 +378,11 @@ class LoadToJsonServiceTest {
                 .thenReturn("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow");
 
         // When
-        Map<String, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
+        Map<AreaKey, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
 
         // Then
         assertThat(result).hasSize(1)
-                .containsEntry("V_ME_H2_SHORT_FR", List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow"));
+                .containsEntry(AreaKey.of("V_ME_H2_SHORT_FR"), List.of("load_v_me_h2_short_fr_2026-2027.csv.uuid1.arrow"));
     }
 
     @Test
@@ -410,11 +410,11 @@ class LoadToJsonServiceTest {
                 .thenReturn("unmatchedfilename.uuid.arrow");
 
         // When
-        Map<String, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
+        Map<AreaKey, List<String>> result = loadToJsonService.getListArrowLoadMeFilesFromStudy(study);
 
         // Then
         assertThat(result).hasSize(1)
-                .containsKey("OTHERS");
+                .containsKey(AreaKey.of("OTHERS"));
     }
 
     @Test

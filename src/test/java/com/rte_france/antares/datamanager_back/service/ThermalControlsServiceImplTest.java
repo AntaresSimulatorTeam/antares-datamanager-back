@@ -430,6 +430,24 @@ class ThermalControlsServiceImplTest {
     }
 
     @org.junit.jupiter.api.Test
+    void verifyClustersInSpecificParamTrajectory_shouldMatchAreaWrittenWithAnotherCase() {
+        List<ThermalClusterCapacityEntity> capacities = List.of(
+                ThermalClusterCapacityEntity.builder().area("DEkf")
+                        .thermalClusterRef(ThermalClusterRef.builder().name("ClusterA").build())
+                        .build()
+        );
+        TrajectoryEntity specificParamTrajectory = TrajectoryEntity.builder()
+                .area("DEkf")
+                .thermalSpecificParameters(List.of(ThermalSpecificParametersEntity.builder().area("DEKF").cluster("ClusterA").build()))
+                .build();
+        when(trajectoryRepository.findByTypeAndStudyId(any(), any())).thenReturn(List.of(specificParamTrajectory));
+
+        assertDoesNotThrow(() ->
+                thermalControlsService.verifyClustersInSpecificParamTrajectory(1, "2025-2026", capacities, "DEkf")
+        );
+    }
+
+    @org.junit.jupiter.api.Test
     void verifyClustersInSpecificParamTrajectory_shouldNotThrowExceptionWhenNoSpecificParamTrajectoryExists() {
         Integer studyId = 1;
         String horizon = "2025-2026";

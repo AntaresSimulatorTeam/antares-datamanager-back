@@ -2,12 +2,14 @@ package com.rte_france.antares.datamanager_back.service;
 
 import com.rte_france.antares.datamanager_back.dto.DsrGenerationDTO;
 import com.rte_france.antares.datamanager_back.service.study.impl.DsrToJsonService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -36,7 +38,7 @@ class DsrToJsonServiceTest {
                 .foMonthlyRate(Collections.nCopies(12, 0.1))
                 .build();
 
-        Map<String, DsrGenerationDTO> dsrClusterProps = Map.of("FR_Cluster1", dto);
+        Map<AreaClusterKey, DsrGenerationDTO> dsrClusterProps = Map.of(AreaClusterKey.of("FR", "Cluster1"), dto.toBuilder().name("Cluster1").build());
 
         // When
         Map<String, Object> result = dsrToJsonService.buildDsrDataMap(areaName, dsrClusterProps);
@@ -77,7 +79,7 @@ class DsrToJsonServiceTest {
         // Given
         String areaName = "FR";
         DsrGenerationDTO dto = DsrGenerationDTO.builder().build();
-        Map<String, DsrGenerationDTO> dsrClusterProps = Map.of("EN_Cluster1", dto);
+        Map<AreaClusterKey, DsrGenerationDTO> dsrClusterProps = Map.of(AreaClusterKey.of("EN", "Cluster1"), dto.toBuilder().name("Cluster1").build());
 
         // When
         Map<String, Object> result = dsrToJsonService.buildDsrDataMap(areaName, dsrClusterProps);
@@ -99,12 +101,24 @@ class DsrToJsonServiceTest {
     void buildDsrDataMap_ShouldReturnEmptyMapWhenAreaNameIsEmpty() {
         // Given
         DsrGenerationDTO dto = DsrGenerationDTO.builder().build();
-        Map<String, DsrGenerationDTO> dsrClusterProps = Map.of("EN_Cluster1", dto);
+        Map<AreaClusterKey, DsrGenerationDTO> dsrClusterProps = Map.of(AreaClusterKey.of("EN", "Cluster1"), dto.toBuilder().name("Cluster1").build());
 
         // When
         Map<String, Object> result = dsrToJsonService.buildDsrDataMap(null, dsrClusterProps);
 
         // Then
         assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void buildDsrDataMap_ShouldTakeOnlyItsAreaClustersNamedWithTheAreaAsWritten() {
+        DsrGenerationDTO dto = DsrGenerationDTO.builder().enabled(true).build();
+        Map<AreaClusterKey, DsrGenerationDTO> dsrClusterProps = Map.of(
+                AreaClusterKey.of("DEKF", "c1"), dto.toBuilder().name("c1").build(),
+                AreaClusterKey.of("DEKF_X", "c2"), dto.toBuilder().name("c2").build());
+
+        Map<String, Object> result = dsrToJsonService.buildDsrDataMap("DEkf", dsrClusterProps);
+
+        assertEquals(Set.of("DEkf_c1"), result.keySet());
     }
 }

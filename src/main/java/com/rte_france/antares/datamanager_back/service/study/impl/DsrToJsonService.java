@@ -3,6 +3,9 @@ package com.rte_france.antares.datamanager_back.service.study.impl;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rte_france.antares.datamanager_back.dto.DsrGenerationDTO;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -20,24 +23,25 @@ public class DsrToJsonService {
     private static final String MODULATION = "modulation";
 
 
-    public Map<String, Object> buildDsrDataMap(String areaName, Map<String, DsrGenerationDTO> dsrClusterProps) {
+    public Map<String, Object> buildDsrDataMap(String areaName, Map<AreaClusterKey, DsrGenerationDTO> dsrClusterProps) {
         if (dsrClusterProps == null || dsrClusterProps.isEmpty()) {
             log.info("dsrMapGenerator: missing dsrClusterProps for area={}", areaName);
             return Collections.emptyMap();
         }
 
-        if(areaName == null || areaName.isEmpty()){
+        if (AreaNaming.trimName(areaName) == null) {
             log.info("dsrMapGenerator: missing areaName");
             return Collections.emptyMap();
         }
 
         Map<String, Object> dsrClusterMap = new LinkedHashMap<>();
 
+        AreaKey area = AreaKey.of(areaName);
         dsrClusterProps.entrySet().stream()
-                .filter(e -> e.getKey().startsWith(areaName.toUpperCase() + "_"))
+                .filter(e -> e.getKey().area().equals(area))
                 .forEach(e -> {
-                    String clusterName = e.getKey();
                     DsrGenerationDTO dto = e.getValue();
+                    String clusterName = AreaNaming.clusterName(areaName, dto.getName());
 
                     Map<String, Object> propertiesMap = PROPERTIES_MAPPER.convertValue(dto, new TypeReference<>() {
                     });
