@@ -2438,4 +2438,97 @@ class UtilsTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("{0} tab does not exist in the {1} trajectory {2}");
     }
+
+    @Test
+    void getFileChecksum_throwsTechnicalExceptionWhenFileNotFound() {
+        String missing = tempDir.resolve("missing.xlsx").toString();
+        assertThrows(TechnicalException.class, () -> Utils.getFileChecksum(missing));
+    }
+
+    @Test
+    void getFileNameWithoutExtensionAndWithoutPrefix_throwsTechnicalExceptionWhenBlank() {
+        String type = TrajectoryType.AREA.name();
+        assertThrows(TechnicalException.class, () -> Utils.getFileNameWithoutExtensionAndWithoutPrefix("  ", type));
+    }
+
+    @Test
+    void checkIfHorizonExist_throwsTechnicalExceptionWhenFileNotFound() {
+        Path missing = tempDir.resolve("missing.xlsx");
+        String type = TrajectoryType.AREA.name();
+        assertThrows(TechnicalException.class, () -> Utils.checkIfHorizonExist(missing, "2030-2031", type));
+    }
+
+    @Test
+    void throwTechnicalException_throwsTechnicalException() {
+        IOException cause = new IOException("boom");
+        assertThrows(TechnicalException.class, () -> Utils.throwTechnicalException(cause));
+    }
+
+    @Test
+    void findHorizonSheetOrThrow_throwsBusinessExceptionWhenSheetMissing() {
+        Workbook workbook = mock(Workbook.class);
+        assertThrows(BusinessException.class, () -> Utils.findHorizonSheetOrThrow(workbook, "2030-2031"));
+    }
+
+    @Test
+    void findChildDirectoryIgnoreCase_throwsBusinessExceptionWhenDirectoryNotFound() {
+        assertThrows(BusinessException.class, () -> Utils.findChildDirectoryIgnoreCase(tempDir, "missing"));
+    }
+
+    @Test
+    void throwAlreadyProcessedFileException_throwsBusinessException() {
+        Path path = Path.of("file.xlsx");
+        assertThrows(BusinessException.class, () -> Utils.throwAlreadyProcessedFileException(path));
+    }
+
+    @Test
+    void validateTrajectoryAreasPresence_throwsBusinessExceptionWhenNoAreaInFile() {
+        List<String> studyAreas = List.of("FR");
+        List<String> fileAreas = List.of("BE");
+        assertThrows(BusinessException.class, () -> Utils.validateTrajectoryAreasPresence(studyAreas, fileAreas, TrajectoryType.RES_CAPACITY, "trajectory"));
+    }
+
+    @Test
+    void validateSelectedAreaPresence_throwsBusinessExceptionWhenAreaNotInFile() {
+        List<String> fileAreas = List.of("FR");
+        assertThrows(BusinessException.class, () -> Utils.validateSelectedAreaPresence("BE", fileAreas, TrajectoryType.RES_CAPACITY, "trajectory"));
+    }
+
+    @Test
+    void validateSelectedOthersAreaPresence_throwsBusinessExceptionWhenAreaNotInFile() {
+        List<String> areasToCompare = List.of("BE");
+        List<String> fileAreas = List.of("FR");
+        assertThrows(BusinessException.class, () -> Utils.validateSelectedOthersAreaPresence(areasToCompare, fileAreas, TrajectoryType.RES_CAPACITY, "trajectory"));
+    }
+
+    @Test
+    void findFilesFromDepthWithPrefix_throwsBusinessExceptionWhenDirectoryIsNull() {
+        assertThrows(BusinessException.class, () -> Utils.findFilesFromDepthWithPrefix(null, "prefix", 1, null));
+    }
+
+    @Test
+    void validateInvalidCombos_throwsBusinessExceptionWhenCombosNotEmpty() {
+        Set<String> invalidCombos = Set.of("n1/g1");
+        assertThrows(BusinessException.class, () -> Utils.validateInvalidCombos(invalidCombos, "trajectory", TrajectoryType.RES_CAPACITY));
+    }
+
+    @Test
+    void validateEmptyRows_throwsBusinessExceptionWhenAllRowsEmpty() {
+        assertThrows(BusinessException.class, () -> Utils.validateEmptyRows(true, TrajectoryType.RES_CAPACITY, "trajectory"));
+    }
+
+    @Test
+    void validateDataPresence_throwsBusinessExceptionWhenOnlyHeader() {
+        assertThrows(BusinessException.class, () -> Utils.validateDataPresence(true, "file.xlsx", "2030-2031"));
+    }
+
+    @Test
+    void validateAndResolveTrajectoryPath_throwsBusinessExceptionWhenPathTraversal() {
+        assertThrows(BusinessException.class, () -> Utils.validateAndResolveTrajectoryPath(tempDir, "../outside.xlsx"));
+    }
+
+    @Test
+    void buildTrajectoryPath_throwsBusinessExceptionWhenConfigIsIncomplete() {
+        assertThrows(BusinessException.class, () -> Utils.buildTrajectoryPath(null, "traj", "type", "file"));
+    }
 }
