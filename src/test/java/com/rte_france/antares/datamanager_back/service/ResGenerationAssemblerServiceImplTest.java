@@ -746,4 +746,57 @@ class ResGenerationAssemblerServiceImplTest {
     private ResClusterGenerationDto getGroupPayload(Map<AreaKey, Map<String, ResClusterGenerationDto>> res, String a, String g) {
         return res.get(AreaKey.of(a)).get(g.replace(" ", "_"));
     }
+
+    @Test
+    void shouldFailWhenNoLoadFactorSeriesForAreaGroupCluster() {
+        StudyEntity study = createStudy(
+                createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("DE", "wind onshore", 100))
+        );
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+        assertTrue(ex.getMessage().contains("No load-factor series found"));
+    }
+
+    @Test
+    void shouldFailWhenNoLoadFactorSeriesForFrZoneClusterTech() {
+        StudyEntity study = createStudy(
+                createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 1000)),
+                createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", 100)),
+                createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION,
+                        createTech("FR", "solar pv", "FR01", "solar_pv_utility", 100.0))
+        );
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+        assertTrue(ex.getMessage().contains("No load-factor series found for FR zone"));
+    }
+
+    @Test
+    void shouldFailOnInvalidFrZoneKey() {
+        StudyEntity study = createStudy(
+                createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 100)),
+                createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "INVALID", 100))
+        );
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+        assertTrue(ex.getMessage().contains("Invalid FR zone key"));
+    }
+
+    @Test
+    void shouldFailOnMissingWeight() {
+        ResZonalDistributionEntity zonalWithoutWeight = ResZonalDistributionEntity.builder()
+                .area("FR").groupe("solar pv").pecdZone("FR01").build();
+        StudyEntity study = createStudy(
+                createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 100)),
+                createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, zonalWithoutWeight)
+        );
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+        assertTrue(ex.getMessage().contains("Missing RES"));
+    }
+
+    @Test
+    void shouldThrowTechnicalExceptionWhenTrajectoryPathIsUnsafe() {
+        StudyEntity study = createStudy(
+                createTrajectory(TrajectoryType.RES_LOAD, "../outside"),
+                createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("DE", "wind onshore", 100))
+        );
+        assertThrows(TechnicalException.class, () -> service.assembleResProperties(study));
+    }
 }
