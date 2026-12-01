@@ -25,6 +25,12 @@ public class AreasValidator {
     private static final int AREAS_ME_MAX_LENGTH = 60;
     private static final int DISTRICT_MAX_LENGTH = 100;
 
+    private static final String ERROR_SHEET_NOT_FOUND_IN_FILE = "Sheet {0} not found in file: {1}";
+    private static final String ERROR_READING_FILE = "Error reading file:  {0}";
+    private static final String ERROR_NUMERIC_VALUES_EXPECTED_FOR_AREAS = "Waiting for Numeric values in {0} columns for area(s) {1}";
+    private static final String ERROR_POSITIVE_NUMERIC_VALUES_EXPECTED_FOR_AREAS = "Waiting for positive Numeric values in {0} columns for area(s) {1}";
+    private static final String ERROR_VALUE_TOO_LONG_IN_TRAJECTORY = "Value too long for {0}(s) : {1} in {2} trajectory";
+
     private AreasValidator() {
 
     }
@@ -34,7 +40,7 @@ public class AreasValidator {
             Sheet sheet = workbook.getSheet(horizon);
             if (sheet == null) {
                 throw BusinessException.builder()
-                        .message("Sheet {0} not found in file: {1}")
+                        .message(ERROR_SHEET_NOT_FOUND_IN_FILE)
                         .errorMessageArguments(List.of(horizon, path.getFileName().toString()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -46,7 +52,7 @@ public class AreasValidator {
             checkForDuplicateValues(sheet, AreaColumns.AREAS.getDisplayName(), horizon, false, TrajectoryType.AREA.name());
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Error reading file:  {0}")
+                    .message(ERROR_READING_FILE)
                     .errorMessageArguments(List.of(path.getFileName().toString()))
                     .cause(e.getCause())
                     .build();
@@ -103,8 +109,8 @@ public class AreasValidator {
             }
         }
 
-        throwExceptionIfErrors(invalidColumns, invalidAreas, "Waiting for Numeric values in {0} columns for area(s) {1}");
-        throwExceptionIfErrors(negativeValueColumns, negativeValueAreas, "Waiting for positive Numeric values in {0} columns for area(s) {1}");
+        throwExceptionIfErrors(invalidColumns, invalidAreas, ERROR_NUMERIC_VALUES_EXPECTED_FOR_AREAS);
+        throwExceptionIfErrors(negativeValueColumns, negativeValueAreas, ERROR_POSITIVE_NUMERIC_VALUES_EXPECTED_FOR_AREAS);
     }
 
     private static boolean isCellNotNumeric(Cell cell) {
@@ -158,7 +164,7 @@ public class AreasValidator {
         if (!invalidRows.isEmpty()) {
             var invalidRowsJoin = String.join(", ", invalidRows);
             throw BusinessException.builder()
-                    .message("Value too long for {0}(s) : {1} in {2} trajectory")
+                    .message(ERROR_VALUE_TOO_LONG_IN_TRAJECTORY)
                     .errorMessageArguments(List.of(columnName, invalidRowsJoin, TrajectoryType.AREA.name()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
