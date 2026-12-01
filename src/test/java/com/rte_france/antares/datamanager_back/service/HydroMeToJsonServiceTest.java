@@ -12,6 +12,7 @@ import com.rte_france.antares.datamanager_back.repository.model.HydroParametersM
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.common.impl.NasFileService;
 import com.rte_france.antares.datamanager_back.service.study.impl.HydroMeToJsonService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrix;
 import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrixColumn;
@@ -343,10 +344,10 @@ class HydroMeToJsonServiceTest {
                 .checksum("checksum123")
                 .build();
 
-        Map<String, String> result = hydroMeToJsonService.buildReservoirTs(reservoirTrajectory);
+        Map<AreaKey, String> result = hydroMeToJsonService.buildReservoirTs(reservoirTrajectory);
 
         assertThat(result).containsExactly(Map.entry(
-                "node_a",
+                AreaKey.of("node_a"),
                 "node_a_reservoir_levels_checksum123.arrow"));
         ArgumentCaptor<TimeSeriesMatrix> matrixCaptor = ArgumentCaptor.forClass(TimeSeriesMatrix.class);
         verify(nasFileService).saveMatrixToNasWithName(

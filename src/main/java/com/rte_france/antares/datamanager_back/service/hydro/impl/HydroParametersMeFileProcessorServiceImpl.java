@@ -4,11 +4,14 @@ import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.dto.UserInfoDto;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.*;
+import com.rte_france.antares.datamanager_back.repository.model.AreaEntity;
 import com.rte_france.antares.datamanager_back.repository.model.HydroAllocationMeEntity;
 import com.rte_france.antares.datamanager_back.repository.model.HydroParametersMeEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.hydro.HydroParametersMeFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.HydroParametersMeColumns;
 import lombok.RequiredArgsConstructor;
@@ -118,8 +121,8 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         Set<String> paramNodes = new HashSet<>();
         Set<String> loadAreas = new HashSet<>();
         Set<String> allocationNodes = new HashSet<>();
-        Set<String> areaMeNames = getStudyAreaNames(studyId, TrajectoryType.AREA_ME);
-        Set<String> validAreaNames = new HashSet<>(areaMeNames);
+        Set<AreaKey> areaMeNames = getStudyAreaNames(studyId, TrajectoryType.AREA_ME);
+        Set<AreaKey> validAreaNames = new HashSet<>(areaMeNames);
         validAreaNames.addAll(getStudyAreaNames(studyId, TrajectoryType.AREA));
 
         parseAndInsertParamHydroMe(paramHydroPath, trajectoryToUse, horizon, trajectoryId, areaMeNames, paramNodes);
@@ -159,13 +162,12 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
             Set<String> paramNodes,
             Set<String> loadAreas,
             Set<String> allocationNodes) {
-        Set<String> areaMeNames = getStudyAreaNames(studyId, TrajectoryType.AREA_ME);
-        Set<String> validAreaNames = new HashSet<>(areaMeNames);
+        Set<AreaKey> areaMeNames = getStudyAreaNames(studyId, TrajectoryType.AREA_ME);
+        Set<AreaKey> validAreaNames = new HashSet<>(areaMeNames);
         validAreaNames.addAll(getStudyAreaNames(studyId, TrajectoryType.AREA));
 
         boolean hasMatchingParamNode = paramNodes.stream()
-                .map(HydroParametersMeFileProcessorServiceImpl::normalizeName)
-                .anyMatch(areaMeNames::contains);
+                .anyMatch(node -> AreaNaming.hasArea(areaMeNames, node));
         if (!hasMatchingParamNode) {
             throw BusinessException.builder()
                     .message("No area from the HYDRO_ME Param Hydro trajectory is present in the AREA_ME trajectory.")
@@ -174,11 +176,9 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         }
 
         boolean hasMatchingLoadArea = loadAreas.stream()
-                .map(HydroParametersMeFileProcessorServiceImpl::normalizeName)
-                .anyMatch(validAreaNames::contains);
+                .anyMatch(area -> AreaNaming.hasArea(validAreaNames, area));
         boolean hasMatchingAllocationNode = allocationNodes.stream()
-                .map(HydroParametersMeFileProcessorServiceImpl::normalizeName)
-                .anyMatch(validAreaNames::contains);
+                .anyMatch(node -> AreaNaming.hasArea(validAreaNames, node));
         if ((!loadAreas.isEmpty())
                 && (!hasMatchingLoadArea || !hasMatchingAllocationNode)) {
             throw BusinessException.builder()
@@ -188,14 +188,10 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         }
     }
 
-    private Set<String> getStudyAreaNames(Integer studyId, TrajectoryType trajectoryType) {
-        return areaRepository.findAllByStudyId(studyId, trajectoryType.name()).stream()
-                .map(area -> normalizeName(area.getName()))
-                .collect(Collectors.toSet());
-    }
-
-    private static String normalizeName(String name) {
-        return name.trim().toLowerCase(Locale.ROOT);
+    private Set<AreaKey> getStudyAreaNames(Integer studyId, TrajectoryType trajectoryType) {
+        return AreaNaming.toAreaKeys(areaRepository.findAllByStudyId(studyId, trajectoryType.name()).stream()
+                .map(AreaEntity::getName)
+                .toList());
     }
 
     private void parseAndInsertParamHydroMe(
@@ -203,7 +199,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
             String trajectoryName,
             String horizon,
             Integer trajectoryId,
-            Set<String> areaMeNames,
+            Set<AreaKey> areaMeNames,
             Set<String> paramNodes) throws IOException {
         String horizonYear = extractHorizonYear(horizon);
         List<HydroParametersMeEntity> entitiesToInsert = new ArrayList<>();
@@ -246,7 +242,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
                     }
 
                     String normalizedNodeName = nodeName.trim();
-                    if (!areaMeNames.contains(normalizeName(normalizedNodeName))) {
+                    if (!AreaNaming.hasArea(areaMeNames, normalizedNodeName)) {
                         continue;
                     }
 
@@ -309,7 +305,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
             String trajectoryName,
             String horizon,
             Integer trajectoryId,
-            Set<String> validAreaNames,
+            Set<AreaKey> validAreaNames,
             Set<String> loadAreas,
             Set<String> allocationNodes) throws IOException {
         String horizonYear = extractHorizonYear(horizon);
@@ -343,7 +339,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
                 String nodeName = getCellStringValue(headerRow.getCell(cellIndex));
                 if (nodeName != null
                         && !nodeName.trim().isEmpty()
-                        && validAreaNames.contains(normalizeName(nodeName))) {
+                        && AreaNaming.hasArea(validAreaNames, nodeName)) {
                     String normalizedNodeName = nodeName.trim();
                     validNodesByColumn.put(cellIndex, normalizedNodeName);
                     allocationNodes.add(normalizedNodeName);
@@ -366,7 +362,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         }
     }
 
-    private void processRow(Row row, String trajectoryName, Integer trajectoryId, Set<String> validAreaNames, Map<Integer, String> validNodesByColumn, Set<String> loadAreas, List<HydroAllocationMeEntity> entitiesToInsert){
+    private void processRow(Row row, String trajectoryName, Integer trajectoryId, Set<AreaKey> validAreaNames, Map<Integer, String> validNodesByColumn, Set<String> loadAreas, List<HydroAllocationMeEntity> entitiesToInsert){
 
         // Validate load column (A) - must be filled
         Cell loadCell = row.getCell(0);
@@ -380,7 +376,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         }
 
         String normalizedAreaName = areaName.trim();
-        boolean isValidLoadArea = validAreaNames.contains(normalizeName(normalizedAreaName));
+        boolean isValidLoadArea = AreaNaming.hasArea(validAreaNames, normalizedAreaName);
         if (!isValidLoadArea) {
             return;
         }

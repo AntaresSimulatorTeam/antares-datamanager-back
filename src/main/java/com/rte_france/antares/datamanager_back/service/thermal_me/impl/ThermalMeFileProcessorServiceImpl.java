@@ -11,6 +11,8 @@ import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.thermal_me.ThermalMeFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.ThermalCapacityMeColumns;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -171,7 +173,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
             existingTrajectoryOpt.ifPresent(existing -> newTrajectory.setVersion(existing.getVersion() + 1));
 
             Path baseDirectory = Path.of(nasDir, trajFilePath, directoryByType);
-            Set<String> areasMeList = multiEnergyCoherenceCheckService.getAreasMe(studyId);
+            Set<AreaKey> areasMeList = multiEnergyCoherenceCheckService.getAreasMe(studyId);
             buildEntities(sheet, newTrajectory, trajectoryToUse, baseDirectory, areasMeList);
             return trajectoryRepository.save(newTrajectory);
 
@@ -183,7 +185,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
         }
     }
 
-    private void buildEntities(Sheet sheet, TrajectoryEntity trajectory, String trajectoryToUse, Path trajectoryPath, Set<String> areasMeList) {
+    private void buildEntities(Sheet sheet, TrajectoryEntity trajectory, String trajectoryToUse, Path trajectoryPath, Set<AreaKey> areasMeList) {
         List<ThermalMeEntity> thermalMeEntities = new ArrayList<>();
         List<String> columnNames = new ArrayList<>();
         Set<String> seenCombinations = new HashSet<>();
@@ -199,7 +201,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
             }
             
             String node = Objects.toString(getCellValue(row, ThermalCapacityMeColumns.NODE.getIndex()), "").trim();
-            if (!areasMeList.contains(node.toUpperCase(Locale.ROOT))) continue;
+            if (!AreaNaming.hasArea(areasMeList, node)) continue;
             
             checkRow(row, columnNames, trajectoryToUse, trajectoryPath);
 
@@ -207,7 +209,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
             String clusterName = Objects.toString(getCellValue(row, ThermalCapacityMeColumns.CLUSTER_NAME.getIndex()), "").trim();
 
             // --- Validation d'unicité (insensible à la casse) ---
-            String uniqueKey = node.toUpperCase() + "|" + clusterName.toUpperCase();
+            String uniqueKey = AreaKey.of(node).value() + "|" + clusterName.toUpperCase(Locale.ROOT);
             if (!seenCombinations.add(uniqueKey)) {
                 throw BusinessException.builder()
                         .message("Duplicate entry detected in {0} trajectory {1}: node {2} and cluster {3} is defined more than once for this horizon.")

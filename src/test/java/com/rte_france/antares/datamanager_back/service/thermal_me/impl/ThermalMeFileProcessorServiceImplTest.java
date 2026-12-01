@@ -11,6 +11,7 @@ import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity
 import com.rte_france.antares.datamanager_back.service.TestConstants;
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -89,7 +90,7 @@ class ThermalMeFileProcessorServiceImplTest {
         lenient().when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
         lenient().when(antaresDataManagerProperties.getThermalMeDirectory()).thenReturn("thermal_me");
         lenient().when(userService.getCurrentUserDetails()).thenReturn(UserInfoDto.builder().nni("USER123").build());
-        lenient().when(multiEnergyCoherenceCheckService.getAreasMe(any())).thenReturn(Set.of("FR", "DE", "ES", "CH", "IT", "BE", "NODE1", "NODE2"));
+        lenient().when(multiEnergyCoherenceCheckService.getAreasMe(any())).thenReturn(AreaNaming.toAreaKeys(Set.of("FR", "DE", "ES", "CH", "IT", "BE", "NODE1", "NODE2")));
     }
 
     @Test
@@ -350,14 +351,14 @@ class ThermalMeFileProcessorServiceImplTest {
         String trajectoryName = "test_trajectory";
         String horizon = "2024-2025";
         createExcelFileWithSpecificCell(trajectoryName, horizon, 0, null);
-        when(multiEnergyCoherenceCheckService.getAreasMe(5)).thenReturn(Set.of(""));
+        when(multiEnergyCoherenceCheckService.getAreasMe(5)).thenReturn(AreaNaming.toAreaKeys(Set.of("")));
 
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 service.saveThermalMeTrajectoryInDb(trajectoryName, horizon, 5)
         );
 
-        assertEquals("{0} column must be filled in {1} trajectory {2}", exception.getMessage());
-        assertThat(exception.getErrorMessageArguments()).containsExactly("node", "THERMAL_ME", trajectoryName);
+        // A blank node is never an AREA_ME area: the row is skipped, so no area of the file matches
+        assertEquals("No area from the THERMAL_ME trajectory is present in the AREA_ME trajectory", exception.getMessage());
     }
 
     @Test
@@ -367,7 +368,7 @@ class ThermalMeFileProcessorServiceImplTest {
         String horizon = "2024-2025";
         String longNode = "a".repeat(61);
         createExcelFileWithSpecificCell(trajectoryName, horizon, 0, longNode);
-        when(multiEnergyCoherenceCheckService.getAreasMe(7)).thenReturn(Set.of(longNode.toUpperCase()));
+        when(multiEnergyCoherenceCheckService.getAreasMe(7)).thenReturn(AreaNaming.toAreaKeys(Set.of(longNode.toUpperCase())));
 
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 service.saveThermalMeTrajectoryInDb(trajectoryName, horizon, 7)
@@ -692,7 +693,7 @@ class ThermalMeFileProcessorServiceImplTest {
         when(trajectoryRepository.findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(
                 trajectoryName, horizon, TrajectoryType.THERMAL_CAPACITY_ME.name()))
                 .thenReturn(Optional.empty());
-        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(Set.of("OTHER_AREA"));
+        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(AreaNaming.toAreaKeys(Set.of("OTHER_AREA")));
 
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 service.saveThermalMeTrajectoryInDb(trajectoryName, horizon, 1)
@@ -737,7 +738,7 @@ class ThermalMeFileProcessorServiceImplTest {
                 trajectoryName, horizon, TrajectoryType.THERMAL_CAPACITY_ME.name()))
                 .thenReturn(Optional.empty());
         when(trajectoryRepository.save(any(TrajectoryEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(Set.of("FR"));
+        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(AreaNaming.toAreaKeys(Set.of("FR")));
 
         TrajectoryEntity result = service.saveThermalMeTrajectoryInDb(trajectoryName, horizon, 1);
 

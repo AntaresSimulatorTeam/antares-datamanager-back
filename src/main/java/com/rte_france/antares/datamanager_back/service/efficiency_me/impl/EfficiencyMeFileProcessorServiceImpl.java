@@ -9,6 +9,8 @@ import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.efficiency_me.EfficiencyMeFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Row;
@@ -81,7 +83,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
             
             Optional<TrajectoryEntity> existingTrajectoryOpt = trajectoryRepository
                     .findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(trajectoryToUse, horizon, TrajectoryType.EFFICIENCY_ME.name());
-            Set<String> areasMeList = multiEnergyCoherenceCheckService.getAreasMe(studyId);
+            Set<AreaKey> areasMeList = multiEnergyCoherenceCheckService.getAreasMe(studyId);
             
             if (existingTrajectoryOpt.isPresent()) {
                 TrajectoryEntity existingTrajectory = existingTrajectoryOpt.get();
@@ -106,12 +108,12 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
         }
     }
 
-    private void insertEfficiencyMeData(Workbook workbook, String horizon, TrajectoryEntity trajectory, Set<String> areasMeList) {
+    private void insertEfficiencyMeData(Workbook workbook, String horizon, TrajectoryEntity trajectory, Set<AreaKey> areasMeList) {
         String horizonYear = horizon.matches("^\\d{4}-\\d{4}$") ? horizon.split("-")[1] : horizon;
         processHorizonSheet(workbook, horizonYear, trajectory, areasMeList);
     }
 
-    private void processHorizonSheet(Workbook workbook, String horizonYear, TrajectoryEntity trajectory, Set<String> areasMeList) {
+    private void processHorizonSheet(Workbook workbook, String horizonYear, TrajectoryEntity trajectory, Set<AreaKey> areasMeList) {
         Sheet sheet = workbook.getSheet(horizonYear);
         List<EfficiencyMeEntity> efficiencyMeEntities = new ArrayList<>();
         if (sheet == null) return;
@@ -145,12 +147,12 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
         trajectory.setEfficiencyMeEntities(efficiencyMeEntities);
     }
 
-    private boolean isRowValid(Row row, Set<String> areasMeList){
+    private boolean isRowValid(Row row, Set<AreaKey> areasMeList){
         if (row.getRowNum() == 0){
             return false;
         }
         String nodeCluster = getCellStringValue(row, 0);
-        return nodeCluster != null && !nodeCluster.trim().isEmpty() && nodeCluster.toLowerCase(Locale.ROOT).startsWith(PREFIX_EFFICIENCY_AREA) && areasMeList.contains(nodeCluster.toUpperCase(Locale.ROOT));
+        return nodeCluster != null && !nodeCluster.trim().isEmpty() && nodeCluster.toLowerCase(Locale.ROOT).startsWith(PREFIX_EFFICIENCY_AREA) && AreaNaming.hasArea(areasMeList, nodeCluster);
     }
 
     private String getCellStringValue(Row row, int cellIndex) {

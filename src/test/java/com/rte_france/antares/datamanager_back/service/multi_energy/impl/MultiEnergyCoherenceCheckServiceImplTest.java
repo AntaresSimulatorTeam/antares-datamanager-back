@@ -15,6 +15,8 @@ import com.rte_france.antares.datamanager_back.repository.model.LoadEntity;
 import com.rte_france.antares.datamanager_back.repository.model.StStorageEntity;
 import com.rte_france.antares.datamanager_back.repository.model.ThermalMeEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -77,9 +79,9 @@ class MultiEnergyCoherenceCheckServiceImplTest {
         when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.AREA_ME.name(), studyId))
                 .thenReturn(List.of(areaMeTrajectory));
 
-        Set<String> result = coherenceCheckService.getAreasMe(studyId);
+        Set<AreaKey> result = coherenceCheckService.getAreasMe(studyId);
 
-        assertThat(result).containsExactlyInAnyOrder("FR", "BE");
+        assertThat(result).containsExactlyInAnyOrder(AreaKey.of("FR"), AreaKey.of("BE"));
     }
 
     @Test
@@ -87,7 +89,7 @@ class MultiEnergyCoherenceCheckServiceImplTest {
         when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.AREA_ME.name(), studyId))
                 .thenReturn(Collections.emptyList());
 
-        Set<String> result = coherenceCheckService.getAreasMe(studyId);
+        Set<AreaKey> result = coherenceCheckService.getAreasMe(studyId);
 
         assertThat(result).isEmpty();
     }
@@ -487,9 +489,10 @@ class MultiEnergyCoherenceCheckServiceImplTest {
         assertEquals("Areas {0} from HYDRO_ME Capacity trajectory is (are) not present in AREAS_ME trajectory", exception.getMessage());
         assertEquals(1, exception.getErrorMessageArguments().size());
         String missing = exception.getErrorMessageArguments().get(0);
-        assertTrue(missing.contains("de"), "Missing nodes should contain de: " + missing);
-        assertTrue(missing.contains("es"), "Missing nodes should contain es: " + missing);
-        assertFalse(missing.contains("fr"), "Present node must not be reported: " + missing);
+        // Missing nodes are written as in the file
+        assertTrue(missing.contains("DE"), "Missing nodes should contain DE: " + missing);
+        assertTrue(missing.contains("ES"), "Missing nodes should contain ES: " + missing);
+        assertFalse(missing.contains("FR"), "Present node must not be reported: " + missing);
     }
 
     @Test
@@ -500,7 +503,7 @@ class MultiEnergyCoherenceCheckServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> coherenceCheckService.validateHydroCapacityMeCoherence(studyId, trajectory));
 
-        assertEquals(List.of("fr"), exception.getErrorMessageArguments());
+        assertEquals(List.of("FR"), exception.getErrorMessageArguments());
     }
 
     // ==================== validateConstraintMeCoherence ====================
@@ -542,9 +545,10 @@ class MultiEnergyCoherenceCheckServiceImplTest {
         assertEquals("Areas {0} from CONSTRAINT_ME trajectory is (are) not present in AREA trajectory", exception.getMessage());
         assertEquals(1, exception.getErrorMessageArguments().size());
         String missing = exception.getErrorMessageArguments().get(0);
-        assertTrue(missing.contains("de"), "Missing areas should contain de: " + missing);
-        assertTrue(missing.contains("es"), "Missing areas should contain es: " + missing);
-        assertFalse(missing.contains("fr"), "Present area must not be reported: " + missing);
+        // Missing areas are written as in the file
+        assertTrue(missing.contains("DE"), "Missing areas should contain DE: " + missing);
+        assertTrue(missing.contains("ES"), "Missing areas should contain ES: " + missing);
+        assertFalse(missing.contains("FR"), "Present area must not be reported: " + missing);
     }
 
     @Test
@@ -561,12 +565,12 @@ class MultiEnergyCoherenceCheckServiceImplTest {
     // ==================== extractNodesFromAreaMeTrajectory ====================
 
     @Test
-    void extractNodesFromAreaMeTrajectory_shouldReturnLowerCaseAreaNames() {
+    void extractNodesFromAreaMeTrajectory_shouldReturnAreaKeys() {
         stubAreaMeAreas("FR", "Ch", "it");
 
-        Set<String> nodes = coherenceCheckService.extractNodesFromAreaMeTrajectory(studyId);
+        Set<AreaKey> nodes = coherenceCheckService.extractNodesFromAreaMeTrajectory(studyId);
 
-        assertThat(nodes).containsExactlyInAnyOrder("fr", "ch", "it");
+        assertThat(nodes).containsExactlyInAnyOrder(AreaKey.of("fr"), AreaKey.of("ch"), AreaKey.of("it"));
     }
 
     @Test
@@ -592,7 +596,7 @@ class MultiEnergyCoherenceCheckServiceImplTest {
 
     @Test
     void validateConstraintData_whenAllNodesAndClustersAreValid_shouldPass() {
-        Set<String> areaMeNodes = Set.of("fr", "ch");
+        Set<AreaKey> areaMeNodes = AreaNaming.toAreaKeys(Set.of("fr", "ch"));
         Set<String> groupAreas = Set.of("grp_a");
         Set<String> groupClusters = Set.of("cl_1");
 
@@ -607,7 +611,7 @@ class MultiEnergyCoherenceCheckServiceImplTest {
         ConstraintRowData row = constraintRow("DE", null, null, null, null, null);
 
         BusinessException exception = assertThrows(BusinessException.class, () ->
-                coherenceCheckService.validateConstraintData(row, Set.of("fr"), Set.of(), Set.of(), "2021"));
+                coherenceCheckService.validateConstraintData(row, AreaNaming.toAreaKeys(Set.of("fr")), Set.of(), Set.of(), "2021"));
 
         assertEquals("Node {0} in {1} tab must belong to AREA_ME trajectory", exception.getMessage());
         assertEquals(List.of("DE", "2021"), exception.getErrorMessageArguments());

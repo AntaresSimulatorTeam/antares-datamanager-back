@@ -10,6 +10,8 @@ import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.constraint_me.ConstraintMeFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.ConstraintMeColumns;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -145,7 +147,7 @@ public class ConstraintMeFileProcessorServiceImpl implements ConstraintMeFilePro
         Row headerRow = sheet.getRow(0);
         if (headerRow == null) return groupAreaNames;
 
-        Set<String> studyAreaNames = buildStudyAreaNameSet(studyId);
+        Set<AreaKey> studyAreaNames = buildStudyAreaNameSet(studyId);
         int lastCellNum = headerRow.getLastCellNum();
         
         for (int colIdx = 0; colIdx < lastCellNum; colIdx++) {
@@ -166,11 +168,10 @@ public class ConstraintMeFileProcessorServiceImpl implements ConstraintMeFilePro
         return groupAreaNames;
     }
     
-    private Set<String> buildStudyAreaNameSet(Integer studyId) {
-        Set<String> studyAreaNames = new HashSet<>();
-        areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.name())
-                .forEach(area -> studyAreaNames.add(area.getName().toLowerCase(Locale.ROOT)));
-        return studyAreaNames;
+    private Set<AreaKey> buildStudyAreaNameSet(Integer studyId) {
+        return AreaNaming.toAreaKeys(areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.name()).stream()
+                .map(AreaEntity::getName)
+                .toList());
     }
     
     private GroupAreaDescEntity createGroupAreaDesc(String groupName, TrajectoryEntity trajectory) {
@@ -182,7 +183,7 @@ public class ConstraintMeFileProcessorServiceImpl implements ConstraintMeFilePro
     }
     
     private void processAreaDescColumn(Sheet sheet, int colIdx, GroupAreaDescEntity groupAreaDesc, 
-                                       Set<String> studyAreaNames, String groupName) {
+                                       Set<AreaKey> studyAreaNames, String groupName) {
         for (int rowIdx = 1; rowIdx <= sheet.getLastRowNum(); rowIdx++) {
             Row row = sheet.getRow(rowIdx);
             if (row == null) continue;
@@ -190,8 +191,8 @@ public class ConstraintMeFileProcessorServiceImpl implements ConstraintMeFilePro
             String area = getCellStringValue(row, colIdx);
             if (isEmptyString(area)) continue;
             
-            String trimmedArea = area.trim().toLowerCase(Locale.ROOT);
-            if (!studyAreaNames.contains(trimmedArea)) {
+            String trimmedArea = area.trim();
+            if (!AreaNaming.hasArea(studyAreaNames, trimmedArea)) {
                 throw BusinessException.builder()
                         .message(MSG_AREA_NOT_IN_STUDY)
                         .errorMessageArguments(List.of(area, groupName))
@@ -270,7 +271,7 @@ public class ConstraintMeFileProcessorServiceImpl implements ConstraintMeFilePro
         Sheet sheet = workbook.getSheet(horizonYear);
         if (sheet == null) return;
 
-        Set<String> areaMeNodes = multiEnergyCoherenceCheckService.extractNodesFromAreaMeTrajectory(studyId);
+        Set<AreaKey> areaMeNodes = multiEnergyCoherenceCheckService.extractNodesFromAreaMeTrajectory(studyId);
 
         for (Row row : sheet) {
             if (row.getRowNum() == 0) continue;

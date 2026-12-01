@@ -10,6 +10,7 @@ import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.TestConstants;
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,7 +72,7 @@ class StStorageMeFileProcessorServiceImplTest {
         AreaEntity areaEntity = new AreaEntity();
         areaEntity.setName("FR");
 
-        when(multiEnergyCoherenceCheckService.getAreasMe(anyInt())).thenReturn(Set.of("FR", "DE", "BE", "ES"));
+        when(multiEnergyCoherenceCheckService.getAreasMe(anyInt())).thenReturn(AreaNaming.toAreaKeys(Set.of("FR", "DE", "BE", "ES")));
 
         // Mock default return for repository to avoid NPE
         when(trajectoryRepository.findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(any(String.class), any(String.class), any(String.class)))
@@ -97,7 +98,7 @@ class StStorageMeFileProcessorServiceImplTest {
     void shouldThrowExceptionWhenNodeColumnHasNoValue() throws IOException {
         Path xlsx = createMeWorkbookWithEmptyNode();
         placeInMeClusters(xlsx, "me_test.xlsx");
-        when(multiEnergyCoherenceCheckService.getAreasMe(anyInt())).thenReturn(Set.of(""));
+        when(multiEnergyCoherenceCheckService.getAreasMe(anyInt())).thenReturn(AreaNaming.toAreaKeys(Set.of("")));
 
         assertThatThrownBy(() ->
                 service.processStStorageMeFile("me_test", "2029-2030", 1)
@@ -109,7 +110,7 @@ class StStorageMeFileProcessorServiceImplTest {
     void shouldThrowExceptionWhenNodeExceedsMaxLength() throws IOException {
         Path xlsx = createMeWorkbookWithLongNode(61);
         placeInMeClusters(xlsx, "me_test.xlsx");
-        when(multiEnergyCoherenceCheckService.getAreasMe(anyInt())).thenReturn(Set.of("A".repeat(61)));
+        when(multiEnergyCoherenceCheckService.getAreasMe(anyInt())).thenReturn(AreaNaming.toAreaKeys(Set.of("A".repeat(61))));
 
         assertThatThrownBy(() ->
                 service.processStStorageMeFile("me_test", "2029-2030", 1)
@@ -1033,7 +1034,7 @@ class StStorageMeFileProcessorServiceImplTest {
         Path xlsx = createValidMeWorkbook();
         placeInMeClusters(xlsx, "me_test.xlsx");
 
-        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(Set.of("OTHER_AREA"));
+        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(AreaNaming.toAreaKeys(Set.of("OTHER_AREA")));
 
         assertThatThrownBy(() ->
                 service.processStStorageMeFile("me_test", "2029-2030", 1)
@@ -1088,7 +1089,7 @@ class StStorageMeFileProcessorServiceImplTest {
         }
         placeInMeClusters(xlsx, "me_test.xlsx");
 
-        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(Set.of("FR"));
+        when(multiEnergyCoherenceCheckService.getAreasMe(1)).thenReturn(AreaNaming.toAreaKeys(Set.of("FR")));
 
         TrajectoryEntity trajectory = new TrajectoryEntity();
         trajectory.setHorizon("2030");
@@ -1171,5 +1172,3 @@ class StStorageMeFileProcessorServiceImplTest {
         Files.copy(file, clustersDir.resolve(fileName));
     }
 }
-
-

@@ -15,6 +15,7 @@ import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity
 import com.rte_france.antares.datamanager_back.service.common.impl.TrajectoryServiceImpl;
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,7 +97,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
         when(studyRepository.findById(1)).thenReturn(Optional.of(mockStudy));
         
         when(multiEnergyCoherenceCheckService.getAreasMe(any()))
-                .thenReturn(java.util.Set.of("AREA_1", "AREA2", "AREA3"));
+                .thenReturn(AreaNaming.toAreaKeys(java.util.Set.of("AREA_1", "AREA2", "AREA3")));
         
         setupExcelFile();
     }
@@ -159,7 +160,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
                 .thenReturn(testExcelPath);
         
         when(multiEnergyCoherenceCheckService.getAreasMe(1))
-                .thenReturn(java.util.Set.of("A".repeat(61)));
+                .thenReturn(AreaNaming.toAreaKeys(java.util.Set.of("A".repeat(61))));
         
         when(trajectoryRepository.findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(any(String.class), any(String.class), any(String.class)))
                 .thenReturn(Optional.empty());
@@ -732,7 +733,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
                 .thenReturn(testExcelPath);
         
         when(multiEnergyCoherenceCheckService.getAreasMe(1))
-                .thenReturn(java.util.Collections.emptySet());
+                .thenReturn(AreaNaming.toAreaKeys(java.util.Collections.emptySet()));
         
         TrajectoryEntity mockTrajectory = TrajectoryEntity.builder()
                 .id(1)
@@ -762,7 +763,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
                 .thenReturn(testExcelPath);
         
         when(multiEnergyCoherenceCheckService.getAreasMe(1))
-                .thenReturn(java.util.Set.of("AREA_1"));
+                .thenReturn(AreaNaming.toAreaKeys(java.util.Set.of("AREA_1")));
         
         when(trajectoryRepository.findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(any(String.class), any(String.class), any(String.class)))
                 .thenReturn(Optional.empty());
@@ -783,7 +784,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
                 .thenReturn(testExcelPath);
         
         when(multiEnergyCoherenceCheckService.getAreasMe(1))
-                .thenReturn(java.util.Set.of("AREA_1", "AREA_2", "AREA_3"));
+                .thenReturn(AreaNaming.toAreaKeys(java.util.Set.of("AREA_1", "AREA_2", "AREA_3")));
         
         when(trajectoryRepository.findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(any(String.class), any(String.class), any(String.class)))
                 .thenReturn(Optional.empty());

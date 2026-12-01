@@ -7,6 +7,8 @@ import com.rte_france.antares.datamanager_back.repository.AreaRepository;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -14,9 +16,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
-import static com.rte_france.antares.datamanager_back.util.Utils.extractAreaNamesFromAreaMe;
+import static com.rte_france.antares.datamanager_back.util.Utils.extractAreaKeysFromAreaConfigs;
 
 @Slf4j
 @Service
@@ -36,9 +37,9 @@ public class MultiEnergyCoherenceCheckServiceImpl implements MultiEnergyCoherenc
             return;
         }
 
-        Set<String> areasList = getAreasMe(studyId);
+        Set<AreaKey> areasList = getAreasMe(studyId);
         
-        Set<String> nodeList = getNodeListFromTrajectory(trajectoryType, trajectory);
+        Set<AreaKey> nodeList = getNodeListFromTrajectory(trajectoryType, trajectory);
         boolean hasMatchingArea = nodeList.stream()
                 .anyMatch(areasList::contains);        
 
@@ -51,9 +52,9 @@ public class MultiEnergyCoherenceCheckServiceImpl implements MultiEnergyCoherenc
         }
     }
     
-    public Set<String> getAreasMe(Integer studyId) {
+    public Set<AreaKey> getAreasMe(Integer studyId) {
         List<TrajectoryEntity> areaMeTrajectories = trajectoryRepository.findByTypeAndStudyId(TrajectoryType.AREA_ME.name(), studyId);
-        return extractAreaNamesFromAreaMe(areaMeTrajectories);
+        return extractAreaKeysFromAreaConfigs(areaMeTrajectories);
     }
 
     private BusinessException createValidationError(String typeToUse) {
@@ -64,21 +65,17 @@ public class MultiEnergyCoherenceCheckServiceImpl implements MultiEnergyCoherenc
                 .build();
     }
 
-    private <T> Set<String> extractAreas(Collection<T> entities, Function<T, String> areaExtractor) {
+    private <T> Set<AreaKey> extractAreas(Collection<T> entities, Function<T, String> areaExtractor) {
         if (entities == null || entities.isEmpty()) {
             return Collections.emptySet();
         }
 
-        return entities.stream()
+        return AreaNaming.toAreaKeys(entities.stream()
                 .map(areaExtractor)
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(area -> !area.isEmpty())
-                .map(String::toUpperCase)
-                .collect(Collectors.toSet());
+                .toList());
     }
 
-    private Set<String> getNodeListFromTrajectory(String trajectoryType, TrajectoryEntity trajectory) {
+    private Set<AreaKey> getNodeListFromTrajectory(String trajectoryType, TrajectoryEntity trajectory) {
         if (trajectory == null || trajectoryType == null) {
             return Collections.emptySet();
         }
@@ -98,17 +95,15 @@ public class MultiEnergyCoherenceCheckServiceImpl implements MultiEnergyCoherenc
     @Override
     public void validateHydroCapacityMeCoherence(Integer studyId, TrajectoryEntity trajectoryEntity) {
 
-        Set<String> areasMeList = extractNodesFromAreaMeTrajectory(studyId);
+        Set<AreaKey> areasMeList = extractNodesFromAreaMeTrajectory(studyId);
 
-        Set<String> hydroMeCapacityAreas = trajectoryEntity.getHydroCapacityMeEntities().stream()
+        List<String> missingHydroMeAreas = AreaNaming.missingAreas(trajectoryEntity.getHydroCapacityMeEntities().stream()
                 .map(HydroCapacityMeEntity::getNode)
-                .map(String::toLowerCase)
-                .collect(Collectors.toSet());
+                .toList(), areasMeList);
 
-        if (!areasMeList.containsAll(hydroMeCapacityAreas)) {
-            hydroMeCapacityAreas.removeAll(areasMeList);
+        if (!missingHydroMeAreas.isEmpty()) {
             throw BusinessException.builder()
-                    .errorMessageArguments(List.of(String.join(", ", hydroMeCapacityAreas)))
+                    .errorMessageArguments(List.of(String.join(", ", missingHydroMeAreas)))
                     .message("Areas {0} from HYDRO_ME Capacity trajectory is (are) not present in AREAS_ME trajectory")
                     .build();
         }
@@ -121,45 +116,54 @@ public class MultiEnergyCoherenceCheckServiceImpl implements MultiEnergyCoherenc
         //RG sheet :listArea_desc
 
         //get list area from group area  from Constraint trajectory
-        Set<String> areasMeList = trajectory.getGroupAreaDescEntities()
-                .stream()
-                .flatMap(groupAreaDescEntity ->
-                        groupAreaDescEntity.getAreas().stream().map(area -> area.getArea().toLowerCase(Locale.ROOT)))
-                .collect(Collectors.toSet());
-
         //get area from area trajectory by study id and trajectory type AREA
-        Set<String> listAreaFromAreaTrajectory = areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.name())
+        Set<AreaKey> listAreaFromAreaTrajectory = AreaNaming.toAreaKeys(areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.name())
                 .stream()
-                .map(areaEntity -> areaEntity.getName().toLowerCase(Locale.ROOT))
-                .collect(Collectors.toSet());
+                .map(AreaEntity::getName)
+                .toList());
 
         //all area constraint must be present in area trajectory
-        if (!listAreaFromAreaTrajectory.containsAll(areasMeList)) {
-            areasMeList.removeAll(listAreaFromAreaTrajectory);
+        List<String> missingAreas = AreaNaming.missingAreas(trajectory.getGroupAreaDescEntities()
+                .stream()
+                .flatMap(groupAreaDescEntity -> groupAreaDescEntity.getAreas().stream().map(ListAreaDescEntity::getArea))
+                .toList(), listAreaFromAreaTrajectory);
+        if (!missingAreas.isEmpty()) {
             throw BusinessException.builder()
-                    .errorMessageArguments(List.of(String.join(", ", areasMeList)))
+                    .errorMessageArguments(List.of(String.join(", ", missingAreas)))
                     .message("Areas {0} from CONSTRAINT_ME trajectory is (are) not present in AREA trajectory")
                     .build();
         }
 
     }
 
-    public Set<String> extractNodesFromAreaMeTrajectory(Integer studyId) {
-        return  areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA_ME.name()).stream()
-                .map(area -> area.getName().toLowerCase(Locale.ROOT))
-                .collect(Collectors.toSet());
+    public Set<AreaKey> extractNodesFromAreaMeTrajectory(Integer studyId) {
+        return AreaNaming.toAreaKeys(areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA_ME.name()).stream()
+                .map(AreaEntity::getName)
+                .toList());
     }
 
-    public void validateConstraintData(ConstraintRowData data, Set<String> areaMeNodes,
+    public void validateConstraintData(ConstraintRowData data, Set<AreaKey> areaMeNodes,
                                        Set<String> groupAreaNames, Set<String> groupClusterNames, String horizonYear) {
-        validateNode(data.getNoeud1Gauche(), areaMeNodes, horizonYear, MSG_NODE_MUST_BELONG_AREA_ME);
-        validateNode(data.getNoeud2Gauche(), areaMeNodes, horizonYear, MSG_NODE_MUST_BELONG_AREA_ME);
+        validateAreaMeNode(data.getNoeud1Gauche(), areaMeNodes, horizonYear);
+        validateAreaMeNode(data.getNoeud2Gauche(), areaMeNodes, horizonYear);
         validateCluster(data.getClusterGauche(), groupClusterNames, horizonYear);
         validateNode(data.getNoeud1Droite(), groupAreaNames, horizonYear, MSG_NODE_MUST_BELONG_AREA_DESC);
         validateNode(data.getNoeud2Droite(), groupAreaNames, horizonYear, MSG_NODE_MUST_BELONG_AREA_DESC);
         validateCluster(data.getClusterDroite(), groupClusterNames, horizonYear);
     }
 
+    // Checks the AREA_ME areas
+    private void validateAreaMeNode(String node, Set<AreaKey> areaMeNodes, String horizonYear) {
+        if (isEmptyString(node) && !AreaNaming.hasArea(areaMeNodes, node)) {
+            throw BusinessException.builder()
+                    .message(MSG_NODE_MUST_BELONG_AREA_ME)
+                    .errorMessageArguments(List.of(node.trim(), horizonYear))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
+        }
+    }
+
+    // Checks the group name of the listArea_desc tab (which is not an area in the study)
     private void validateNode(String node, Set<String> validNodes, String horizonYear, String errorMsg) {
         if (isEmptyString(node) && !validNodes.contains(node.trim().toLowerCase(Locale.ROOT))) {
             throw BusinessException.builder()

@@ -995,7 +995,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
 
         for (String area : studyAreas) {
             if (!AreaNaming.containsArea(importedAreas, area)) {
-                String fileName = "load_" + area.toLowerCase() + "_" + horizon + ".txt";
+                String fileName = "load_" + AreaNaming.fileToken(area) + "_" + horizon + ".txt";
                 if (Files.exists(trajectoryPath.resolve(fileName))) {
                     log.info("at least one load is not  missing in the file system for area : {}", area);
                     return false;
@@ -1221,7 +1221,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
         }
 
         // Extract area names from AREA_ME trajectory
-        Set<String> areaMeNames = extractAreaNamesFromAreaMe(areaMeTrajectories);
+        Set<AreaKey> areaMeNames = extractAreaKeysFromAreaConfigs(areaMeTrajectories);
 
         if (areaMeNames.isEmpty()) {
             log.debug("No areas found in AREA_ME trajectory for study ID: {}", studyId);
@@ -1234,7 +1234,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
 
         // Filter load me file against area me name 
         Map<String, String> loadFiles = loadsFileWithAreas.entrySet().stream()
-                .filter(entry -> areaMeNames.contains(entry.getValue().toUpperCase(Locale.ROOT)))
+                .filter(entry -> AreaNaming.hasArea(areaMeNames, entry.getValue()))
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         Map.Entry::getValue
@@ -1487,21 +1487,25 @@ public class TrajectoryServiceImpl implements TrajectoryService {
     }
 
     private String getResCapacityDirectory(String area) {
-        return isDefaultArea(area) ?
-                Path.of(antaresDataManagerProperties.getResCapacityDirectory()).resolve(area).toString()
-                : Path.of(antaresDataManagerProperties.getResCapacityDirectory()).toString();
+        Path directory = Path.of(antaresDataManagerProperties.getResCapacityDirectory());
+        return findDefaultArea(area).map(directory::resolve).orElse(directory).toString();
     }
 
     private boolean isDefaultArea(String area) {
-        return defaultConfigService.fetchAllDefaults()
-                .stream().anyMatch(defaultLoadDTO -> defaultLoadDTO.getName().equals(area));
+        return findDefaultArea(area).isPresent();
+    }
+
+    // A default area has its own directory, named as in the default configuration
+    private Optional<String> findDefaultArea(String area) {
+        return defaultConfigService.fetchAllDefaults().stream()
+                .map(DefaultLoadDTO::getName)
+                .filter(name -> AreaNaming.sameArea(name, area))
+                .findFirst();
     }
 
     private String getThermalCapacityDirectory(String area) {
-        return isDefaultArea(area) ?
-                Path.of(antaresDataManagerProperties.getThermalCapacityDirectory()).resolve(area).toString()
-                :
-                Path.of(antaresDataManagerProperties.getThermalCapacityDirectory()).toString();
+        Path directory = Path.of(antaresDataManagerProperties.getThermalCapacityDirectory());
+        return findDefaultArea(area).map(directory::resolve).orElse(directory).toString();
     }
 
 

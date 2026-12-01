@@ -178,19 +178,6 @@ class UtilsAdditionalTest {
     }
 
     @Test
-    void normalize_returnsUppercaseString() {
-        String result = Utils.normalize("  test  ");
-
-        assertThat(result).isEqualTo("TEST");
-    }
-
-    @Test
-    void normalize_throwsWhenNull() {
-        assertThatThrownBy(() -> Utils.normalize(null))
-                .isInstanceOf(NullPointerException.class);
-    }
-
-    @Test
     void getFormulaAndValue_returnsFormulaWhenCellContainsFormula() throws IOException {
         try (Workbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet();
