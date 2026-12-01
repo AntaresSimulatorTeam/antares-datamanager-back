@@ -376,10 +376,8 @@ class UtilsTest {
                 () -> Utils.computeSheetChecksum(file.toString(), "2030-2031")
         );
 
-        assertTrue(
-                ex.getMessage().startsWith("Feuille '2030-2031' non trouvée"),
-                "Unexpected exception message: " + ex.getMessage()
-        );
+        assertEquals("Feuille '{0}' non trouvée dans le fichier : {1}", ex.getMessage(), "Unexpected exception message: " + ex.getMessage());
+        assertEquals(List.of("2030-2031", file.toString()), ex.getErrorMessageArguments());
     }
 
     @Test
@@ -399,10 +397,8 @@ class UtilsTest {
                 () -> Utils.computeChecksumByType(file, TrajectoryType.LINK, horizon, null)
         );
 
-        assertTrue(
-                ex.getMessage().startsWith("Header row missing in sheet 'parameters'"),
-                "Unexpected exception message: " + ex.getMessage()
-        );
+        assertEquals("Header row missing in sheet '{0}'", ex.getMessage(), "Unexpected exception message: " + ex.getMessage());
+        assertEquals(List.of("parameters"), ex.getErrorMessageArguments());
     }
     @Test
     void getFileNameWithoutExtensionAndWithoutPrefix_areaType_stripsPrefixAndExtension() {
