@@ -18,7 +18,7 @@ class AreaMapperTest {
 
         AreaDTO dto = AreaMapper.toAreaDto(config);
 
-        assertThat(dto.getName()).isEqualTo("FR");
+        assertThat(dto.getName()).isEqualTo("fr"); // as written above
         assertThat(dto.getX()).isEqualTo(12.5);
         assertThat(dto.getY()).isEqualTo("-34.5");
         assertThat(dto.getR()).isEqualTo("255.0");

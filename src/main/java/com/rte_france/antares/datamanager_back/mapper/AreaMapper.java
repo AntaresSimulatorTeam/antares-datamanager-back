@@ -20,7 +20,7 @@ public class AreaMapper {
     public static AreaDTO toAreaDto(AreaConfigEntity areaConfigEntity) {
         AreaEntity area = areaConfigEntity.getArea();
         return AreaDTO.builder()
-                .name(area.getName().toUpperCase())
+                .name(area.getName())
                 .x(area.getX())
                 .y(Objects.toString(area.getY(), null))
                 .r(Objects.toString(area.getR(), null))
