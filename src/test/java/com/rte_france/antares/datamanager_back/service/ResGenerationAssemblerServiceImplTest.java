@@ -799,4 +799,27 @@ class ResGenerationAssemblerServiceImplTest {
         );
         assertThrows(TechnicalException.class, () -> service.assembleResProperties(study));
     }
+
+    @Test
+    void shouldFailWhenZoneIsNullForFrAggregation() {
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                ReflectionTestUtils.invokeMethod(service, "resolveIndexedFrSeries",
+                        null, "solar_pv", "solar_pv", "utility", null));
+        assertTrue(ex.getMessage().contains("Invalid or missing zone"));
+    }
+
+    @Test
+    void shouldFailWhenFrAggregationHasNoZoneWeights() throws Exception {
+        Class<?> accClass = Class.forName(
+                ResGenerationAssemblerServiceImpl.class.getName() + "$FrAggregationAccumulator");
+        var constructor = accClass.getDeclaredConstructors()[0];
+        constructor.setAccessible(true);
+        Object emptyAccumulator = constructor.newInstance(
+                new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                ReflectionTestUtils.invokeMethod(service, "validateFrAggregation",
+                        "solar_pv", "solar_pv", 100d, emptyAccumulator));
+        assertTrue(ex.getMessage().contains("Missing FR aggregation data"));
+    }
 }
