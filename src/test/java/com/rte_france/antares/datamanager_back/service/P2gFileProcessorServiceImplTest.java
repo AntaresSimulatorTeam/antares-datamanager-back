@@ -678,7 +678,8 @@ public class P2gFileProcessorServiceImplTest {
 
         assertThatThrownBy(() -> service.processCapacityP2gFile("trajCapMissingHorizonInParams", "2025-2026", 1, false))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Missing horizon '2025-2026' in parameters tab")
+                .hasMessage("Missing horizon '{0}' in parameters tab in P2G Capacity trajectory {1}")
+                .hasFieldOrPropertyWithValue("errorMessageArguments", List.of("2025-2026", "trajCapMissingHorizonInParams"))
                 .hasFieldOrPropertyWithValue("httpStatus", HttpStatus.BAD_REQUEST);
     }
 
@@ -1030,7 +1031,8 @@ public class P2gFileProcessorServiceImplTest {
 
         assertThatThrownBy(() -> service.processCapacityP2gFile("trajCapMissingHorizonYearInCosts", "2025-2026", 1, false))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Missing horizon '2026' in P2G Costs trajectory");
+                .hasMessage("Missing horizon '{0}' in P2G Costs trajectory {1}")
+                .hasFieldOrPropertyWithValue("errorMessageArguments", List.of("2026", "trajCapMissingHorizonYearInCosts"));
     }
 
     @Test
