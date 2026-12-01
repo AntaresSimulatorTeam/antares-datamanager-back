@@ -49,6 +49,21 @@ public class LinkMeProcessorServiceImpl {
     private final AntaresDataManagerProperties antaresDataManagerProperties;
     private final LinkMeCoherenceCheckService linkMeCoherenceCheckService;
 
+    private static final String ERROR_INVALID_HORIZON_FORMAT = "Invalid horizon format. Expected YYYY-YYYY+1";
+    private static final String ERROR_TRAJECTORY_NAME_EMPTY = "Trajectory name cannot be empty";
+    private static final String ERROR_TRAJECTORY_NAME_EXCEEDS_MAX_LENGTH = "Trajectory name cannot exceed 40 characters";
+    private static final String ERROR_MISSING_HORIZON_IN_LINKS_ME = "Missing horizon {0} in LINKS_ME trajectory {1}";
+    private static final String ERROR_READ_LINKS_ME_FILE_FAILED = "Could not read LINKS_ME trajectory file: {0}";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_NAME = "File already processed with same content : {0}";
+    private static final String ERROR_NODE_FROM_MUST_BE_FILLED_IN_LINKS_ME = "nodeFrom column must be filled in in LINKS_ME trajectory {0}";
+    private static final String ERROR_NODE_FROM_EXCEEDS_MAX_LENGTH_IN_LINKS_ME = "nodeFrom cannot exceed 60 characters in LINKS_ME trajectory {0}";
+    private static final String ERROR_NODE_TO_MUST_BE_FILLED_IN_LINKS_ME = "nodeTo column must be filled in in LINKS_ME trajectory {0}";
+    private static final String ERROR_NODE_TO_EXCEEDS_MAX_LENGTH_IN_LINKS_ME = "nodeTo cannot exceed 60 characters in LINKS_ME trajectory {0}";
+    private static final String ERROR_DIRECT_MW_MUST_BE_NUMERIC_OR_INFINITE_IN_LINKS_ME = "Column Direct_MW must be numeric or 'infinite' in LINKS_ME trajectory {0}";
+    private static final String ERROR_INDIRECT_MW_MUST_BE_NUMERIC_OR_INFINITE_IN_LINKS_ME = "Column Indirect_MW must be numeric or 'infinite' in LINKS_ME trajectory {0}";
+    private static final String ERROR_HURDLE_COSTS_DIRECT_MUST_BE_NUMERIC_IN_LINKS_ME = "Column Hurdle Costs Direct must be numeric in LINKS_ME trajectory {0}";
+    private static final String ERROR_HURDLE_COSTS_INDIRECT_MUST_BE_NUMERIC_IN_LINKS_ME = "Column Hurdle Costs Indirect must be numeric in LINKS_ME trajectory {0}";
+
     private static final int MAX_TRAJECTORY_NAME_LENGTH = 40;
 
     /**
@@ -153,7 +168,7 @@ public class LinkMeProcessorServiceImpl {
         String[] parts = horizon.split("-");
         if (parts.length != 2) {
             throw BusinessException.builder()
-                    .message("Invalid horizon format. Expected YYYY-YYYY+1")
+                    .message(ERROR_INVALID_HORIZON_FORMAT)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -166,14 +181,14 @@ public class LinkMeProcessorServiceImpl {
     private void validateTrajectoryNameLength(String trajectoryName) {
         if (trajectoryName == null || trajectoryName.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Trajectory name cannot be empty")
+                    .message(ERROR_TRAJECTORY_NAME_EMPTY)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
 
         if (trajectoryName.length() > MAX_TRAJECTORY_NAME_LENGTH) {
             throw BusinessException.builder()
-                    .message("Trajectory name cannot exceed 40 characters")
+                    .message(ERROR_TRAJECTORY_NAME_EXCEEDS_MAX_LENGTH)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -189,7 +204,7 @@ public class LinkMeProcessorServiceImpl {
             Sheet sheet = workbook.getSheet(sheetName);
             if (sheet == null) {
                 throw BusinessException.builder()
-                        .message("Missing horizon {0} in LINKS_ME trajectory {1}")
+                        .message(ERROR_MISSING_HORIZON_IN_LINKS_ME)
                         .errorMessageArguments(List.of(sheetName, trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -197,7 +212,7 @@ public class LinkMeProcessorServiceImpl {
 
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Could not read LINKS_ME trajectory file: {0}")
+                    .message(ERROR_READ_LINKS_ME_FILE_FAILED)
                     .errorMessageArguments(List.of(path.getFileName().toString()))
                     .cause(e)
                     .build();
@@ -218,7 +233,7 @@ public class LinkMeProcessorServiceImpl {
             String existingChecksum = existingTrajectory.get().getChecksum();
             if (existingChecksum != null && existingChecksum.equals(checksum)) {
                 throw BusinessException.builder()
-                        .message("File already processed with same content : {0}")
+                        .message(ERROR_FILE_ALREADY_PROCESSED_WITH_NAME)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -240,7 +255,7 @@ public class LinkMeProcessorServiceImpl {
             Sheet sheet = workbook.getSheet(sheetName);
             if (sheet == null) {
                 throw BusinessException.builder()
-                        .message("Missing horizon {0} in LINKS_ME trajectory {1}")
+                        .message(ERROR_MISSING_HORIZON_IN_LINKS_ME)
                         .errorMessageArguments(List.of(sheetName, trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -299,7 +314,7 @@ public class LinkMeProcessorServiceImpl {
 
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Could not read LINKS_ME trajectory file: {0}")
+                    .message(ERROR_READ_LINKS_ME_FILE_FAILED)
                     .errorMessageArguments(List.of(path.getFileName().toString()))
                     .cause(e)
                     .build();
@@ -318,7 +333,7 @@ public class LinkMeProcessorServiceImpl {
 
         if (value == null || value.isEmpty()) {
             throw BusinessException.builder()
-                    .message("nodeFrom column must be filled in in LINKS_ME trajectory {0}")
+                    .message(ERROR_NODE_FROM_MUST_BE_FILLED_IN_LINKS_ME)
                     .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -326,7 +341,7 @@ public class LinkMeProcessorServiceImpl {
 
         if (value.length() > 60) {
             throw BusinessException.builder()
-                    .message("nodeFrom cannot exceed 60 characters in LINKS_ME trajectory {0}")
+                    .message(ERROR_NODE_FROM_EXCEEDS_MAX_LENGTH_IN_LINKS_ME)
                     .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -343,7 +358,7 @@ public class LinkMeProcessorServiceImpl {
 
         if (value == null || value.isEmpty()) {
             throw BusinessException.builder()
-                    .message("nodeTo column must be filled in in LINKS_ME trajectory {0}")
+                    .message(ERROR_NODE_TO_MUST_BE_FILLED_IN_LINKS_ME)
                     .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -351,7 +366,7 @@ public class LinkMeProcessorServiceImpl {
 
         if (value.length() > 60) {
             throw BusinessException.builder()
-                    .message("nodeTo cannot exceed 60 characters in LINKS_ME trajectory {0}")
+                    .message(ERROR_NODE_TO_EXCEEDS_MAX_LENGTH_IN_LINKS_ME)
                     .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -371,7 +386,7 @@ public class LinkMeProcessorServiceImpl {
         if (value != null && !value.isEmpty()) {
             if (!isNumericOrInfinite(value)) {
                 throw BusinessException.builder()
-                        .message("Column Direct_MW must be numeric or 'infinite' in LINKS_ME trajectory {0}")
+                        .message(ERROR_DIRECT_MW_MUST_BE_NUMERIC_OR_INFINITE_IN_LINKS_ME)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -392,7 +407,7 @@ public class LinkMeProcessorServiceImpl {
         if (value != null && !value.isEmpty()) {
             if (!isNumericOrInfinite(value)) {
                 throw BusinessException.builder()
-                        .message("Column Indirect_MW must be numeric or 'infinite' in LINKS_ME trajectory {0}")
+                        .message(ERROR_INDIRECT_MW_MUST_BE_NUMERIC_OR_INFINITE_IN_LINKS_ME)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -413,7 +428,7 @@ public class LinkMeProcessorServiceImpl {
             String value = getCellStringValue(cell);
             if (value != null && !value.isEmpty() && !isDouble(value)) {
                 throw BusinessException.builder()
-                        .message("Column Hurdle Costs Direct must be numeric in LINKS_ME trajectory {0}")
+                        .message(ERROR_HURDLE_COSTS_DIRECT_MUST_BE_NUMERIC_IN_LINKS_ME)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -434,7 +449,7 @@ public class LinkMeProcessorServiceImpl {
             String value = getCellStringValue(cell);
             if (value != null && !value.isEmpty() && !isDouble(value)) {
                 throw BusinessException.builder()
-                        .message("Column Hurdle Costs Indirect must be numeric in LINKS_ME trajectory {0}")
+                        .message(ERROR_HURDLE_COSTS_INDIRECT_MUST_BE_NUMERIC_IN_LINKS_ME)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
