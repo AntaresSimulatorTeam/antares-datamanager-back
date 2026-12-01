@@ -62,7 +62,12 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 public class ResCoherenceCheckService {
+    private static final String ERROR_IP_TD_CONSISTENCY_FAILED_MISSING_KEYS = "Cohérence IP/TD échouée. Clés manquantes dans Technology Distribution: {0}";
+    private static final String ERROR_IP_LOAD_FACTOR_CONSISTENCY_FAILED_MISSING_FILES = "Cohérence IP/Load Factor échouée. Fichiers Load Factor manquants pour les clés: {0}";
+    private static final String ERROR_LF_DISTRIBUTION_TECHNOLOGY_CONSISTENCY_FAILED_MISSING_FILES = "Cohérence LF/Distribution Technology échouée. Fichiers Load Factor manquants pour les clés: {0}";
+    private static final String ERROR_DT_DZ_CONSISTENCY_FAILED_MISSING_KEYS = "Cohérence DT/DZ échouée. Clés manquantes dans Distribution Zonal: {0}";
     private static final String KEY_FORMAT = "%s/%s/%s";
+
     private final TrajectoryRepository trajectoryRepository;
     private final DefaultConfigService defaultConfigService;
     private final AntaresDataManagerProperties antaresDataManagerProperties;
@@ -283,7 +288,11 @@ public class ResCoherenceCheckService {
          if (!missingKeys.isEmpty()) {
              String missingKeysStr = String.join(", ", missingKeys);
              log.error("Clés manquantes dans Technology Distribution: {}", missingKeysStr);
-             throw BusinessException.builder().message("Cohérence IP/TD échouée. Clés manquantes dans Technology Distribution: {0}").errorMessageArguments(List.of(missingKeysStr)).httpStatus(HttpStatus.BAD_REQUEST).build();
+             throw BusinessException.builder()
+                     .message(ERROR_IP_TD_CONSISTENCY_FAILED_MISSING_KEYS)
+                     .errorMessageArguments(List.of(missingKeysStr))
+                     .httpStatus(HttpStatus.BAD_REQUEST)
+                     .build();
          }
 
          log.info("✅ Validation des clés IP/TD réussie");
@@ -561,7 +570,11 @@ public class ResCoherenceCheckService {
         if (!missingFiles.isEmpty()) {
             String missingFilesStr = String.join(", ", missingFiles);
             log.error("Fichiers Load Factor manquants pour les clés IP: {}", missingFilesStr);
-            throw BusinessException.builder().message("Cohérence IP/Load Factor échouée. Fichiers Load Factor manquants pour les clés: {0}").errorMessageArguments(List.of(missingFilesStr)).httpStatus(HttpStatus.BAD_REQUEST).build();
+            throw BusinessException.builder()
+                    .message(ERROR_IP_LOAD_FACTOR_CONSISTENCY_FAILED_MISSING_FILES)
+                    .errorMessageArguments(List.of(missingFilesStr))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
         }
 
         log.info("Validation des fichiers Load Factor réussie");
@@ -765,7 +778,11 @@ public class ResCoherenceCheckService {
         if (!missingFiles.isEmpty()) {
             String missingFilesStr = String.join(", ", missingFiles);
             log.error("Fichiers Load Factor manquants pour les clés Distribution Technology: {}", missingFilesStr);
-            throw BusinessException.builder().message("Cohérence LF/Distribution Technology échouée. Fichiers Load Factor manquants pour les clés: {0}").errorMessageArguments(List.of(missingFilesStr)).httpStatus(HttpStatus.BAD_REQUEST).build();
+            throw BusinessException.builder()
+                    .message(ERROR_LF_DISTRIBUTION_TECHNOLOGY_CONSISTENCY_FAILED_MISSING_FILES)
+                    .errorMessageArguments(List.of(missingFilesStr))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
         }
 
         log.info("Validation des fichiers Load Factor pour Distribution Technology réussie");
@@ -1082,7 +1099,11 @@ public class ResCoherenceCheckService {
         if (!missingKeys.isEmpty()) {
             String missingKeysStr = String.join(", ", missingKeys);
             log.error("Clés manquantes dans Distribution Zonal (DZ): {}", missingKeysStr);
-            throw BusinessException.builder().message("Cohérence DT/DZ échouée. Clés manquantes dans Distribution Zonal: {0}").errorMessageArguments(List.of(missingKeysStr)).httpStatus(HttpStatus.BAD_REQUEST).build();
+            throw BusinessException.builder()
+                    .message(ERROR_DT_DZ_CONSISTENCY_FAILED_MISSING_KEYS)
+                    .errorMessageArguments(List.of(missingKeysStr))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
         }
 
         log.info("✅ Validation des clés DT/DZ réussie");
