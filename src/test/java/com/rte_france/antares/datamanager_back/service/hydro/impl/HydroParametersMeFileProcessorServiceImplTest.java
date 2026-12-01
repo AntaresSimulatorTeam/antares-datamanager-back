@@ -44,6 +44,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -490,6 +491,7 @@ class HydroParametersMeFileProcessorServiceImplTest {
         createBothFiles();
         stubNewTrajectorySave();
         stubAreaMe("area_1");
+        stubArea("node_1", "node_2");
 
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 service.processHydroParametersMeDirectory(trajectoryName, horizon, 1)
@@ -520,20 +522,16 @@ class HydroParametersMeFileProcessorServiceImplTest {
     }
 
     @Test
-    @DisplayName("Should throw when a load area is present neither in AREAS_ME nor in AREA")
+    @DisplayName("Should not throw when a load area is present neither in AREAS_ME nor in AREA")
     void testLoadAreaMissingFromAreaMeAndArea() throws IOException {
         createBothFiles();
         stubNewTrajectorySave();
         stubAreaMe("node_1", "node_2");
         stubArea();
 
-        BusinessException exception = assertThrows(BusinessException.class, () ->
+        assertDoesNotThrow(() ->
                 service.processHydroParametersMeDirectory(trajectoryName, horizon, 1)
         );
-
-        assertEquals(
-                "No area from the HYDRO_ME Hydro Allocation trajectory is present in the AREA_ME trajectory",
-                exception.getMessage());
     }
 
     @Test
@@ -571,7 +569,7 @@ class HydroParametersMeFileProcessorServiceImplTest {
     }
 
     @Test
-    @DisplayName("Should fail when no allocation load area exists in AREA or AREAS_ME")
+    @DisplayName("Should not throw when no allocation load area exists in AREA or AREAS_ME")
     void testAllocationHasNoMatchingLoadArea() throws IOException {
         createParamHydroMeFile();
         createHydroAllocationMeFileWithUnknownLoad();
@@ -579,17 +577,13 @@ class HydroParametersMeFileProcessorServiceImplTest {
         stubAreaMe("node_1", "node_2");
         stubArea();
 
-        BusinessException exception = assertThrows(BusinessException.class, () ->
+        assertDoesNotThrow(() ->
                 service.processHydroParametersMeDirectory(trajectoryName, horizon, 1)
         );
-
-        assertEquals(
-                "No area from the HYDRO_ME Hydro Allocation trajectory is present in the AREA_ME trajectory",
-                exception.getMessage());
     }
 
     @Test
-    @DisplayName("Should fail when no allocation node exists in AREA or AREAS_ME")
+    @DisplayName("Should fail when no allocation column matches an ME node")
     void testAllocationHasNoMatchingNode() throws IOException {
         createParamHydroMeFile();
         createHydroAllocationMeFileWithUnknownNodes();
@@ -602,8 +596,29 @@ class HydroParametersMeFileProcessorServiceImplTest {
         );
 
         assertEquals(
-                "No area from the HYDRO_ME Hydro Allocation trajectory is present in the AREA_ME trajectory",
+                "No column relating to ME nodes present in the hydroAllocation file in {0} trajectory",
                 exception.getMessage());
+        assertEquals(List.of(trajectoryName), exception.getErrorMessageArguments());
+    }
+
+    @Test
+    @DisplayName("Should fail with the trajectory name when hydroAllocation has no node column")
+    void testAllocationHasNoNodeColumnAtAll() throws IOException {
+        createParamHydroMeFile();
+        createHydroAllocationMeFileWithoutNodeColumns();
+        stubNewTrajectorySave();
+        stubAreaMe("node_1", "node_2");
+        stubArea("area_1");
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                service.processHydroParametersMeDirectory(trajectoryName, horizon, 1)
+        );
+
+        assertEquals(
+                "No column relating to ME nodes present in the hydroAllocation file in {0} trajectory",
+                exception.getMessage());
+        assertEquals(List.of(trajectoryName), exception.getErrorMessageArguments());
+        verify(hydroAllocationMeRepository, never()).saveAll(any());
     }
 
     @Test
@@ -1202,6 +1217,21 @@ class HydroParametersMeFileProcessorServiceImplTest {
         var dataRow = sheet.createRow(1);
         dataRow.createCell(0).setCellValue("area_1");
         dataRow.createCell(1).setCellValue(0.5);
+
+        try (var fos = new FileOutputStream(tempDir.resolve("hydroAllocation_ME.xlsx").toFile())) {
+            workbook.write(fos);
+        }
+        workbook.close();
+    }
+
+    private void createHydroAllocationMeFileWithoutNodeColumns() throws IOException {
+        var workbook = new XSSFWorkbook();
+        var sheet = workbook.createSheet(horizonYear);
+        var headerRow = sheet.createRow(0);
+        headerRow.createCell(0).setCellValue("load");
+
+        var dataRow = sheet.createRow(1);
+        dataRow.createCell(0).setCellValue("area_1");
 
         try (var fos = new FileOutputStream(tempDir.resolve("hydroAllocation_ME.xlsx").toFile())) {
             workbook.write(fos);

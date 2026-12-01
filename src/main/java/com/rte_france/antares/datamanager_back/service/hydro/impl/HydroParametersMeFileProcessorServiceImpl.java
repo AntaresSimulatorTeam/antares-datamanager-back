@@ -126,7 +126,15 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         parseAndInsertHydroAllocationMe(
                 hydroAllocationPath, trajectoryToUse, horizon, trajectoryId, validAreaNames, loadAreas, allocationNodes);
 
-        validateHydroMeCoherence(studyId, paramNodes, loadAreas, allocationNodes, true);
+        if (allocationNodes.isEmpty()) {
+            throw BusinessException.builder()
+                    .message("No column relating to ME nodes present in the hydroAllocation file in {0} trajectory")
+                    .errorMessageArguments(List.of(trajectoryToUse))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
+        }
+
+        validateHydroMeCoherence(studyId, paramNodes, loadAreas, allocationNodes);
     }
 
     @Override
@@ -143,15 +151,14 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
                 .map(HydroAllocationMeEntity::getNode)
                 .collect(Collectors.toSet());
 
-        validateHydroMeCoherence(studyId, paramNodes, loadAreas, allocationNodes, !allocations.isEmpty());
+        validateHydroMeCoherence(studyId, paramNodes, loadAreas, allocationNodes);
     }
 
     private void validateHydroMeCoherence(
             Integer studyId,
             Set<String> paramNodes,
             Set<String> loadAreas,
-            Set<String> allocationNodes,
-            boolean requireAllocationMatches) {
+            Set<String> allocationNodes) {
         Set<String> areaMeNames = getStudyAreaNames(studyId, TrajectoryType.AREA_ME);
         Set<String> validAreaNames = new HashSet<>(areaMeNames);
         validAreaNames.addAll(getStudyAreaNames(studyId, TrajectoryType.AREA));
@@ -172,7 +179,7 @@ public class HydroParametersMeFileProcessorServiceImpl implements HydroParameter
         boolean hasMatchingAllocationNode = allocationNodes.stream()
                 .map(HydroParametersMeFileProcessorServiceImpl::normalizeName)
                 .anyMatch(validAreaNames::contains);
-        if ((requireAllocationMatches || !loadAreas.isEmpty() || !allocationNodes.isEmpty())
+        if ((!loadAreas.isEmpty())
                 && (!hasMatchingLoadArea || !hasMatchingAllocationNode)) {
             throw BusinessException.builder()
                     .message("No area from the HYDRO_ME Hydro Allocation trajectory is present in the AREA_ME trajectory")
