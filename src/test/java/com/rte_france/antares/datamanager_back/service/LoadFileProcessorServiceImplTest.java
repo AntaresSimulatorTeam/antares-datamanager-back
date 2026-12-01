@@ -257,4 +257,15 @@ class LoadFileProcessorServiceImplTest {
         verify(loadRepository).findByFileNameAndTrajectoryFileName("load_DE_" + horizon + ".txt", "OTHERS");
     }
 
+    @Test
+    void getAreasLoadWithoutTrajectorySelected_keepsNamesAsWrittenAndIgnoresCase() {
+        when(areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString())).thenReturn(List.of(
+                AreaEntity.builder().name("DEkf").build(),
+                AreaEntity.builder().name("ITcn").build()));
+        when(trajectoryRepository.findByTypeAndStudyId("LOAD", studyId)).thenReturn(List.of(
+                TrajectoryEntity.builder().area("dekf").build(),
+                TrajectoryEntity.builder().area("OTHERS").build()));
+
+        assertEquals(List.of("ITcn"), loadFileProcessorService.getAreasLoadWithoutTrajectorySelected(studyId));
+    }
 }

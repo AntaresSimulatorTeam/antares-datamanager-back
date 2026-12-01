@@ -7,8 +7,11 @@ import com.rte_france.antares.datamanager_back.repository.AreaRepository;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.AreaEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
+import com.rte_france.antares.datamanager_back.repository.model.p2g.P2GCapacityEntity;
 import com.rte_france.antares.datamanager_back.service.common.impl.TrajectoryServiceImpl;
 import com.rte_france.antares.datamanager_back.service.p2g.impl.P2gFileProcessorServiceImpl;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.StudyAreas;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import com.rte_france.antares.datamanager_back.util.Utils.FormulaAndValue;
 import org.apache.poi.ss.usermodel.Cell;
@@ -192,8 +195,9 @@ public class P2gFileProcessorServiceImplTest {
 
         when(areaRepository.findAllByStudyId(1, TrajectoryType.AREA.toString())).thenReturn(List.of(area1, area2));
 
-        List<String> areas = service.loadStudyAreas(1);
-        assertThat(areas).containsExactly("AREA_FR", "AREA_DE");
+        StudyAreas areas = service.loadStudyAreas(1);
+        assertThat(areas.displayName(AreaKey.of("AREA_FR"))).isEqualTo("area_fr");
+        assertThat(areas.displayName(AreaKey.of("area_de"))).isEqualTo("AREA_DE");
     }
 
     // -------------------------------------------------------------------------
@@ -290,8 +294,22 @@ public class P2gFileProcessorServiceImplTest {
         areaEntity.setName("FR");
         when(areaRepository.findAllByStudyId(1, TrajectoryType.AREA.toString())).thenReturn(List.of(areaEntity));
 
+        writeP2gCapacityFiles(trajectoryDir, "trajCapSuccess", List.of("FR"));
+
+        TrajectoryEntity result = service.processCapacityP2gFile("trajCapSuccess", "2025-2026", 1, false);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getP2gParametersEntities()).hasSize(1);
+        assertThat(result.getP2gCapacityEntities()).hasSize(1);
+        assertThat(result.getP2gCapacityEntities().get(0).getBaseFatalBand()).isEqualTo(0.8);
+        assertThat(result.getP2gCostEntities()).hasSize(4);
+        verify(trajectoryRepository).save(mockTrajectory);
+    }
+
+    // Writes the capacity and costs files of a P2G trajectory, one horizon row per area
+    private static void writeP2gCapacityFiles(Path trajectoryDir, String name, List<String> areas) throws IOException {
         // 1. Créer P2G_capacity.xlsx
-        Path capacityFile = trajectoryDir.resolve("trajCapSuccess_P2G_capacity.xlsx");
+        Path capacityFile = trajectoryDir.resolve(name + "_P2G_capacity.xlsx");
         try (Workbook wbCap = new XSSFWorkbook()) {
             // Onglet parameters
             Sheet paramsSheet = wbCap.createSheet("parameters");
@@ -317,16 +335,18 @@ public class P2gFileProcessorServiceImplTest {
             headerHorizon.createCell(9).setCellValue("To_Links_p2G_marg");
             headerHorizon.createCell(10).setCellValue("To_Links_p2G_base (P2G base + fatal)");
 
-            Row dataRow = horizonSheet.createRow(1);
-            dataRow.createCell(2).setCellValue("FR");
-            // Formule cross-sheet : lit parameters!B2
-            Cell fatalCell = dataRow.createCell(3);
-            fatalCell.setCellFormula("parameters!B2");
-            dataRow.createCell(4).setCellValue(20.0);
-            dataRow.createCell(6).setCellValue(30.0);
-            dataRow.createCell(7).setCellValue(40.0);
-            dataRow.createCell(9).setCellValue(50.0);
-            dataRow.createCell(10).setCellValue(60.0);
+            for (int i = 0; i < areas.size(); i++) {
+                Row dataRow = horizonSheet.createRow(i + 1);
+                dataRow.createCell(2).setCellValue(areas.get(i));
+                // Formule cross-sheet : lit parameters!B2
+                Cell fatalCell = dataRow.createCell(3);
+                fatalCell.setCellFormula("parameters!B2");
+                dataRow.createCell(4).setCellValue(20.0);
+                dataRow.createCell(6).setCellValue(30.0);
+                dataRow.createCell(7).setCellValue(40.0);
+                dataRow.createCell(9).setCellValue(50.0);
+                dataRow.createCell(10).setCellValue(60.0);
+            }
 
             try (FileOutputStream fos = new FileOutputStream(capacityFile.toFile())) {
                 wbCap.write(fos);
@@ -334,7 +354,7 @@ public class P2gFileProcessorServiceImplTest {
         }
 
         // 2. Créer P2G_costs.xlsx
-        Path costsFile = trajectoryDir.resolve("trajCapSuccess_P2G_costs.xlsx");
+        Path costsFile = trajectoryDir.resolve(name + "_P2G_costs.xlsx");
         try (Workbook wbCost = new XSSFWorkbook()) {
             Sheet costsSheet = wbCost.createSheet("costs");
             Row headerCosts = costsSheet.createRow(0);
@@ -355,15 +375,6 @@ public class P2gFileProcessorServiceImplTest {
                 wbCost.write(fos);
             }
         }
-
-        TrajectoryEntity result = service.processCapacityP2gFile("trajCapSuccess", "2025-2026", 1, false);
-
-        assertThat(result).isNotNull();
-        assertThat(result.getP2gParametersEntities()).hasSize(1);
-        assertThat(result.getP2gCapacityEntities()).hasSize(1);
-        assertThat(result.getP2gCapacityEntities().get(0).getBaseFatalBand()).isEqualTo(0.8);
-        assertThat(result.getP2gCostEntities()).hasSize(4);
-        verify(trajectoryRepository).save(mockTrajectory);
     }
 
     @Test
@@ -374,14 +385,40 @@ public class P2gFileProcessorServiceImplTest {
         when(areaRepository.findAllByStudyId(1, TrajectoryType.AREA.toString()))
                 .thenReturn(List.of(areaEntity));
 
-        List<String> studyAreas = service.loadStudyAreas(1);
+        StudyAreas studyAreas = service.loadStudyAreas(1);
 
-        assertThat(studyAreas).containsExactly("FR");
+        assertThat(studyAreas.displayName(AreaKey.of("FR"))).isEqualTo("FR");
 
         String[] excelAreas = {"Fr", "FR", "fr"};
         for(var excelArea : excelAreas){
-            assertThat(studyAreas).contains(excelArea.toUpperCase());
+            assertThat(studyAreas.contains(AreaKey.of(excelArea))).isTrue();
         }
+    }
+
+    @Test
+    void testProcessCapacityP2gFile_ImportsAreasWhateverTheCaseAndStoresTheAreaFileName() throws IOException {
+        Path trajectoryDir = tempDir.resolve("trajCapCase");
+        Files.createDirectories(trajectoryDir);
+        when(trajectoryService.normalizeAndValidateDirectory(eq(TrajectoryType.P2G_CAPACITY_COST), any(), any()))
+                .thenReturn(tempDir);
+        TrajectoryEntity trajectory = TrajectoryEntity.builder()
+                .fileName("trajCapCase")
+                .type(TrajectoryType.P2G_CAPACITY_COST.name())
+                .build();
+        when(trajectoryService.buildDirectoryTrajectory(eq(TrajectoryType.P2G_CAPACITY_COST.name()), eq("trajCapCase"),
+                eq(trajectoryDir), eq("2025-2026"), isNull(), isNull())).thenReturn(trajectory);
+        AreaEntity itca = new AreaEntity();
+        itca.setName("ITca");
+        AreaEntity nos = new AreaEntity();
+        nos.setName("NOs");
+        when(areaRepository.findAllByStudyId(1, TrajectoryType.AREA.toString())).thenReturn(List.of(itca, nos));
+        writeP2gCapacityFiles(trajectoryDir, "trajCapCase", List.of("ITca", " nos "));
+
+        TrajectoryEntity result = service.processCapacityP2gFile("trajCapCase", "2025-2026", 1, false);
+
+        assertThat(result.getP2gCapacityEntities())
+                .extracting(P2GCapacityEntity::getArea)
+                .containsExactly("ITca", "NOs");
     }
 
     @Test

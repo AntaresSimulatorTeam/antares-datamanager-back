@@ -3,6 +3,8 @@ package com.rte_france.antares.datamanager_back.util.excel_file_validators;
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.exception.TechnicalException;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.ExcelFileType;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.LinksColumns;
 import lombok.experimental.UtilityClass;
@@ -330,8 +332,7 @@ private static void processColumn(Sheet sheet, int nameColumnIndex, int columnIn
      */
     public static List<String> checkLinksAlphabeticalOrder(Path path, String horizon, String columnName, List<String> areasSavedForScenario) {
         List<String> parametersForWarnings = new ArrayList<>();
-        Set<String> studyAreas = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        studyAreas.addAll(areasSavedForScenario);
+        Set<AreaKey> studyAreas = AreaNaming.toAreaKeys(areasSavedForScenario);
 
         try (InputStream inputStream = Files.newInputStream(path);
              Workbook workbook = WorkbookFactory.create(inputStream)) {
@@ -349,7 +350,7 @@ private static void processColumn(Sheet sheet, int nameColumnIndex, int columnIn
                         String area1 = parts[0].trim();
                         String area2 = parts[1].trim();
 
-                        if (area1.compareToIgnoreCase(area2) > 0 && studyAreas.contains(area1) && studyAreas.contains(area2)) {
+                        if (area1.compareToIgnoreCase(area2) > 0 && AreaNaming.hasArea(studyAreas, area1) && AreaNaming.hasArea(studyAreas, area2)) {
                             parametersForWarnings.add(value);
                         }
                     }

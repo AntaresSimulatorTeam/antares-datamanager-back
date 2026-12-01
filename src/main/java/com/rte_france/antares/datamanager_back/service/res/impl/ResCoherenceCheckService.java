@@ -163,16 +163,16 @@ public class ResCoherenceCheckService {
       */
      private boolean hasCompletedTDCombinations(List<TrajectoryEntity> tdTrajectories, String area, String importedTechnology) {
          // Vérifier qu'il existe une trajectoire avec area sans technology
-         boolean hasWithoutTech = tdTrajectories.stream().anyMatch(trajectory -> (trajectory.getArea().equals(area) || (isOthers(area))) && isBlankOrEmpty(trajectory.getTechnology()));
+         boolean hasWithoutTech = tdTrajectories.stream().anyMatch(trajectory -> (AreaNaming.sameArea(trajectory.getArea(), area) || (isOthers(area))) && isBlankOrEmpty(trajectory.getTechnology()));
 
          // Si importedTechnology est null : vérifier qu'il existe au moins une avec n'importe quelle technology
          if (isBlankOrEmpty(importedTechnology)) {
-             boolean hasWithSomeTech = tdTrajectories.stream().anyMatch(trajectory -> (trajectory.getArea().equals(area) || (isOthers(area))) && !isBlankOrEmpty(trajectory.getTechnology()));
+             boolean hasWithSomeTech = tdTrajectories.stream().anyMatch(trajectory -> (AreaNaming.sameArea(trajectory.getArea(), area) || (isOthers(area))) && !isBlankOrEmpty(trajectory.getTechnology()));
              return hasWithoutTech && hasWithSomeTech;
          }
 
          // Si importedTechnology n'est pas null : vérifier qu'il existe une avec cette technology
-         boolean hasWithImportedTech = tdTrajectories.stream().anyMatch(trajectory -> (trajectory.getArea().equals(area) || (isOthers(area))) && !isBlankOrEmpty(trajectory.getTechnology()) && trajectory.getTechnology().equals(importedTechnology));
+         boolean hasWithImportedTech = tdTrajectories.stream().anyMatch(trajectory -> (AreaNaming.sameArea(trajectory.getArea(), area) || (isOthers(area))) && !isBlankOrEmpty(trajectory.getTechnology()) && trajectory.getTechnology().equals(importedTechnology));
 
          return hasWithoutTech && hasWithImportedTech;
      }
@@ -297,7 +297,7 @@ public class ResCoherenceCheckService {
      */
     private Set<String> extractIPKeysForDT(List<TrajectoryEntity> ipTrajectories, String area, Set<String> availableTechnologies, String importedTechnology) {
         return getResClusterCapacityEntityStream(ipTrajectories, area, availableTechnologies, importedTechnology)
-                .map(entity -> formatKey(entity.getArea(), entity.getGroupe(), entity.getCluster()))
+                .map(entity -> formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster()))
                 .collect(Collectors.toSet());
     }
 
@@ -311,7 +311,7 @@ public class ResCoherenceCheckService {
         return ipTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResClusterCapacityEntities() != null ? trajectory.getResClusterCapacityEntities().stream() : Stream.empty())
                 .filter(entity -> {
-                    boolean areaMatches = entity.getArea().equals(area) || isOthers(area);
+                    boolean areaMatches = AreaNaming.sameArea(entity.getArea(), area) || isOthers(area);
                     if (!areaMatches) return false;
                     
                     // If importedTechnology is null, extract entities with groups in availableTechnologies
@@ -334,7 +334,7 @@ public class ResCoherenceCheckService {
         return tdTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResTechnologyDistributionCapacityEntities() != null ? trajectory.getResTechnologyDistributionCapacityEntities().stream() : Stream.empty())
                 .filter(entity -> {
-                    boolean areaMatches = entity.getArea().equals(area) || isOthers(area);
+                    boolean areaMatches = AreaNaming.sameArea(entity.getArea(), area) || isOthers(area);
                     if (!areaMatches) return false;
                     
                     // If importedTechnology is null, extract entities with groups in availableTechnologies
@@ -345,7 +345,7 @@ public class ResCoherenceCheckService {
                     // If importedTechnology is not null, match it and check if it's available
                     return importedTechnology.equals(entity.getGroupe()) && availableTechnologies.contains(entity.getGroupe());
                 })
-                .map(entity -> formatKey(entity.getArea(), entity.getGroupe(), entity.getCluster()))
+                .map(entity -> formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster()))
                 .collect(Collectors.toSet());
     }
 
@@ -653,16 +653,16 @@ public class ResCoherenceCheckService {
      */
     public boolean hasCompletedDTCombinations(List<TrajectoryEntity> dtTrajectories, String area, String importedTechnology) {
         // Vérifier qu'il existe une trajectoire avec area sans technology
-        boolean hasDTWithoutTech = dtTrajectories.stream().anyMatch(trajectory -> trajectory.getArea().equals(area) && isBlankOrEmpty(trajectory.getTechnology()));
+        boolean hasDTWithoutTech = dtTrajectories.stream().anyMatch(trajectory -> AreaNaming.sameArea(trajectory.getArea(), area) && isBlankOrEmpty(trajectory.getTechnology()));
 
         // Si importedTechnology est null : vérifier qu'il existe au moins une avec n'importe quelle technology
         if (isBlankOrEmpty(importedTechnology)) {
-            boolean hasDTWithSomeTech = dtTrajectories.stream().anyMatch(trajectory -> trajectory.getArea().equals(area) && !isBlankOrEmpty(trajectory.getTechnology()));
+            boolean hasDTWithSomeTech = dtTrajectories.stream().anyMatch(trajectory -> AreaNaming.sameArea(trajectory.getArea(), area) && !isBlankOrEmpty(trajectory.getTechnology()));
             return hasDTWithoutTech && hasDTWithSomeTech;
         }
 
         // Si importedTechnology n'est pas null : vérifier qu'il existe une avec cette technology
-        boolean hasDTWithImportedTech = dtTrajectories.stream().anyMatch(trajectory -> trajectory.getArea().equals(area) && !isBlankOrEmpty(trajectory.getTechnology()) && trajectory.getTechnology().equals(importedTechnology));
+        boolean hasDTWithImportedTech = dtTrajectories.stream().anyMatch(trajectory -> AreaNaming.sameArea(trajectory.getArea(), area) && !isBlankOrEmpty(trajectory.getTechnology()) && trajectory.getTechnology().equals(importedTechnology));
 
         return hasDTWithoutTech && hasDTWithImportedTech;
     }
@@ -807,7 +807,7 @@ public class ResCoherenceCheckService {
         return dtTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResTechnologyDistributionCapacityEntities() != null ? trajectory.getResTechnologyDistributionCapacityEntities().stream() : Stream.empty())
                 .filter(entity -> {
-                    boolean areaMatches = entity.getArea().equals(area) || isOthers(area);
+                    boolean areaMatches = AreaNaming.sameArea(entity.getArea(), area) || isOthers(area);
                     if (!areaMatches) return false;
 
                     // If importedTechnology is null, extract entities with groups in availableTechnologies
@@ -850,7 +850,7 @@ public class ResCoherenceCheckService {
             // -------------------------
             // CASE FR + WIND OFFSHORE
             // -------------------------
-            if ("FR".equals(area) && "wind_offshore".equals(groupe)) {
+            if (AreaNaming.sameArea(ResDomainRules.FR_AREA, area) && "wind_offshore".equals(groupe)) {
 
                 String prefix = cluster + "_" + (!pecdZone.isEmpty() ? pecdZone + "_" : "");
                 String suffix = "_" + horizon + ".csv";
@@ -861,7 +861,7 @@ public class ResCoherenceCheckService {
             // -------------------------
             // CASE FR (autre groupe)
             // -------------------------
-            if ("FR".equals(area)) {
+            if (AreaNaming.sameArea(ResDomainRules.FR_AREA, area)) {
 
                 String prefix = cluster + "_" + area;
                 String suffix = "_" + horizon + ".csv";
@@ -996,14 +996,14 @@ public class ResCoherenceCheckService {
      */
     private boolean validateDTCombinationsForDZValidation(List<TrajectoryEntity> dtTrajectories, String area) {
         // Vérifier qu'il existe une trajectoire DT avec area sans technology
-        boolean hasDTWithoutTech = dtTrajectories.stream().anyMatch(trajectory -> trajectory.getArea().equals(area) && isBlankOrEmpty(trajectory.getTechnology()));
+        boolean hasDTWithoutTech = dtTrajectories.stream().anyMatch(trajectory -> AreaNaming.sameArea(trajectory.getArea(), area) && isBlankOrEmpty(trajectory.getTechnology()));
 
         if (!hasDTWithoutTech) {
             return false;
         }
 
         // Vérifier qu'il existe une trajectoire DT avec area et une technology
-        return dtTrajectories.stream().anyMatch(trajectory -> trajectory.getArea().equals(area) && !isBlankOrEmpty(trajectory.getTechnology()));
+        return dtTrajectories.stream().anyMatch(trajectory -> AreaNaming.sameArea(trajectory.getArea(), area) && !isBlankOrEmpty(trajectory.getTechnology()));
     }
 
     /**
@@ -1013,8 +1013,8 @@ public class ResCoherenceCheckService {
     private Set<String> extractDTKeysForDZComparison(List<TrajectoryEntity> dtTrajectories, String area, Set<String> availableTDTechnologies, String importedTechnology) {
         return dtTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResTechnologyDistributionCapacityEntities() != null ? trajectory.getResTechnologyDistributionCapacityEntities().stream() : Stream.empty())
-                .filter(entity -> (entity.getArea().equals(area) || isOthers(area)) && (importedTechnology == null || (importedTechnology != null && importedTechnology.equals(entity.getGroupe()) && availableTDTechnologies.contains(entity.getGroupe()))))
-                .map(entity -> String.format(KEY_FORMAT, entity.getArea(), entity.getGroupe(), entity.getPecdZone() != null ? entity.getPecdZone() : ""))
+                .filter(entity -> (AreaNaming.sameArea(entity.getArea(), area) || isOthers(area)) && (importedTechnology == null || (importedTechnology != null && importedTechnology.equals(entity.getGroupe()) && availableTDTechnologies.contains(entity.getGroupe()))))
+                .map(entity -> String.format(KEY_FORMAT, AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getPecdZone() != null ? entity.getPecdZone() : ""))
                 .collect(Collectors.toSet());
     }
 
@@ -1025,8 +1025,8 @@ public class ResCoherenceCheckService {
     private Set<String> extractDZKeys(List<TrajectoryEntity> dzTrajectories, String area) {
         return dzTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResZonalDistributionCapacityEntities() != null ? trajectory.getResZonalDistributionCapacityEntities().stream() : Stream.empty())
-                .filter(entity -> entity.getArea().equals(area) || isOthers(area))
-                .map(entity -> String.format(KEY_FORMAT, entity.getArea(), entity.getGroupe() != null ? entity.getGroupe() : "", entity.getPecdZone() != null ? entity.getPecdZone() : ""))
+                .filter(entity -> AreaNaming.sameArea(entity.getArea(), area) || isOthers(area))
+                .map(entity -> String.format(KEY_FORMAT, AreaNaming.keyPart(entity.getArea()), entity.getGroupe() != null ? entity.getGroupe() : "", entity.getPecdZone() != null ? entity.getPecdZone() : ""))
                 .collect(Collectors.toSet());
     }
 
@@ -1062,7 +1062,7 @@ public class ResCoherenceCheckService {
          // Extraire les technologies disponibles dans les trajectoires DT avec technologie
          // Les technologies doivent exister à la fois avec l'area spécifique ET avec area = OTHERS
          Set<String> technologiesWithSpecificArea = allDtTrajectories.stream()
-                 .filter(t -> t.getArea().equals(finalArea))
+                 .filter(t -> AreaNaming.sameArea(t.getArea(), finalArea))
                  .map(TrajectoryEntity::getTechnology)
                  .filter(trajectoryTechnology -> !isBlankOrEmpty(trajectoryTechnology))
                  .collect(Collectors.toSet());

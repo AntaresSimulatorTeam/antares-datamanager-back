@@ -56,7 +56,10 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             Map<AreaKey, List<ResZonalDistributionEntity>> zonals
     ) {}
 
-    private record SeriesLookup(Map<String, ResSeriesRef> index, Map<Path, String> arrowCache) {}
+    private record SeriesLookup<K>(Map<K, ResSeriesRef> index, Map<Path, String> arrowCache) {}
+
+    // Key of a load factor series (not FR) area, group and cluster
+    private record AreaSeriesKey(AreaKey area, String group, String cluster) {}
 
     private record FrAggregationAccumulator(
             Map<String, Double> zoneWeights,
@@ -68,8 +71,8 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             String area,
             List<ResTechnologyDistributionEntity> techDistributions,
             List<ResZonalDistributionEntity> zonalDistributions,
-            SeriesLookup frLookup,
-            SeriesLookup nonFrLookup
+            SeriesLookup<String> frLookup,
+            SeriesLookup<AreaSeriesKey> nonFrLookup
     ) {}
 
     private record ResSeriesRef(String trajectoryFileName, String sourceKey, Path filePath, String area, String group, String cluster, String zone, String technology, boolean fromTechnoTrajectory, boolean fromOthersArea, String horizon) { }
@@ -97,15 +100,14 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
 
         var series = collectResLoadSeriesRefs(studyEntity);
         var arrowCache = new HashMap<Path, String>();
-        var frLookup = new SeriesLookup(indexFrSeries(series), arrowCache);
-        var nonFrLookup = new SeriesLookup(indexNonFrSeries(series), arrowCache);
+        var frLookup = new SeriesLookup<>(indexFrSeries(series), arrowCache);
+        var nonFrLookup = new SeriesLookup<>(indexNonFrSeries(series), arrowCache);
 
         return processAreaClusters(capacities, collections, frLookup, nonFrLookup);
     }
 
-    private String resolveIndexedSingleSeries(String area, String group, String cluster, SeriesLookup nonFrLookup) {
-        String normGroup = toKey(group);
-        var lookupKey = area.toUpperCase(Locale.ROOT) + "_" + normGroup.toUpperCase(Locale.ROOT) + "_" + cluster.toUpperCase(Locale.ROOT);
+    private String resolveIndexedSingleSeries(String area, String group, String cluster, SeriesLookup<AreaSeriesKey> nonFrLookup) {
+        var lookupKey = new AreaSeriesKey(AreaKey.of(area), toKey(group).toUpperCase(Locale.ROOT), cluster.toUpperCase(Locale.ROOT));
         var match = nonFrLookup.index().get(lookupKey);
 
         if (match != null) {
@@ -135,8 +137,8 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
     private Map<AreaKey, Map<String, ResClusterGenerationDto>> processAreaClusters(
             Map<AreaKey, List<ResClusterCapacityEntity>> capacities,
             TrajectoryCollections collections,
-            SeriesLookup frLookup,
-            SeriesLookup nonFrLookup
+            SeriesLookup<String> frLookup,
+            SeriesLookup<AreaSeriesKey> nonFrLookup
     ) {
         return capacities.entrySet().stream().collect(Collectors.toMap(
                 Map.Entry::getKey,
@@ -203,7 +205,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             double installedPower,
             List<ResTechnologyDistributionEntity> technologyDistributions,
             List<ResZonalDistributionEntity> zonalDistributions,
-            SeriesLookup frLookup
+            SeriesLookup<String> frLookup
     ) {
         var zoneWeights = calculateZoneWeights(normalizedGroup, zonalDistributions);
         if (installedPower > 0d) {
@@ -274,7 +276,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             String normalizedGroup,
             String cluster,
             FrAggregationAccumulator accumulator,
-            SeriesLookup frLookup
+            SeriesLookup<String> frLookup
     ) {
         var zone = canonicalFrZone(entity.getPecdZone());
         var zoneWeight = accumulator.zoneWeights().getOrDefault(zone, 0d);
@@ -297,7 +299,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             String group,
             String cluster,
             String technology,
-            SeriesLookup frLookup
+            SeriesLookup<String> frLookup
     ) {
         if (zone == null) {
             throw BusinessException.builder()
@@ -644,11 +646,11 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
                 .replaceAll("\\s+", "_");
     }
 
-    private Map<String, ResSeriesRef> indexNonFrSeries(List<ResSeriesRef> series) {
+    private Map<AreaSeriesKey, ResSeriesRef> indexNonFrSeries(List<ResSeriesRef> series) {
         return series.stream()
                 .filter(ref -> !AreaNaming.sameArea(ResDomainRules.FR_AREA, ref.area()))
                 .collect(Collectors.toMap(
-                        ref -> toKey(ref.area()).toUpperCase(Locale.ROOT) + "_" + toKey(ref.group()).toUpperCase(Locale.ROOT) + "_" + toKey(ref.cluster()).toUpperCase(Locale.ROOT),
+                        ref -> new AreaSeriesKey(AreaKey.of(ref.area()), toKey(ref.group()).toUpperCase(Locale.ROOT), toKey(ref.cluster()).toUpperCase(Locale.ROOT)),
                         ref -> ref,
                         this::mergeSeriesRefs
                 ));

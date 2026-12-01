@@ -14,6 +14,8 @@ import com.rte_france.antares.datamanager_back.repository.model.flowbased.Flowba
 import com.rte_france.antares.datamanager_back.repository.model.flowbased.FlowbasedTypeDayEntity;
 import com.rte_france.antares.datamanager_back.service.flowbased.FlowbasedFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import com.rte_france.antares.datamanager_back.util.Utils;
 import lombok.RequiredArgsConstructor;
@@ -221,17 +223,13 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
 
     @Override
     public void validateAreasExistInStudy(List<FlowbasedAreaEntity> areas, Integer studyId) {
-        Set<String> studyAreas = areaRepository.findAllByStudyId(studyId, AREA.name()).stream()
+        Set<AreaKey> studyAreas = AreaNaming.toAreaKeys(areaRepository.findAllByStudyId(studyId, AREA.name()).stream()
                 .map(AreaEntity::getName)
-                .filter(Objects::nonNull)
-                .map(area -> area.toUpperCase(Locale.ROOT))
-                .collect(Collectors.toSet());
+                .toList());
 
-        List<String> missingAreas = areas.stream()
+        List<String> missingAreas = AreaNaming.missingAreas(areas.stream()
                 .map(FlowbasedAreaEntity::getArea)
-                .filter(area -> !studyAreas.contains(area.toUpperCase(Locale.ROOT)))
-                .distinct()
-                .toList();
+                .toList(), studyAreas);
         if (!missingAreas.isEmpty()) {
             throw BusinessException.builder()
                     .message("Mandatory Areas {0} in Flowbased trajectory are missing in AREA trajectory")
@@ -291,24 +289,25 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
     }
 
     private void validateVirtualNodesHvdcLinks(List<FlowbasedVirtualNodesEntity> virtualNodes, Supplier<List<LinkEntity>> links) {
-        Map<String, List<String>> nodePairs = new LinkedHashMap<>();
+        Map<String, List<AreaKey>> nodePairs = new LinkedHashMap<>();
         for (FlowbasedVirtualNodesEntity node : virtualNodes) {
             var matcher = HVDC_NODE_PATTERN.matcher(node.getName());
             if (matcher.matches()) {
-                nodePairs.put(node.getName(), countryPair(matcher.group(1), matcher.group(2)));
+                countryPair(matcher.group(1), matcher.group(2)).ifPresent(pair -> nodePairs.put(node.getName(), pair));
             }
         }
         if (nodePairs.isEmpty()) {
             return;
         }
 
-        Set<List<String>> hvdcPairs = links.get().stream()
+        Set<List<AreaKey>> hvdcPairs = links.get().stream()
                 .filter(link -> isNonZeroCapacity(link.getHvdcMwDirect()) && isNonZeroCapacity(link.getHvdcMwIndirect()))
                 .map(LinkEntity::getName)
                 .filter(Objects::nonNull)
                 .map(name -> name.split("-", -1))
                 .filter(parts -> parts.length == 2)
                 .map(parts -> countryPair(parts[0], parts[1]))
+                .flatMap(Optional::stream)
                 .collect(Collectors.toSet());
 
         List<String> invalidNodes = nodePairs.entrySet().stream()
@@ -328,11 +327,14 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
         return capacity != null && capacity != 0;
     }
 
-    private List<String> countryPair(String country1, String country2) {
-        return java.util.stream.Stream.of(country1, country2)
-                .map(country -> country.trim().toUpperCase(Locale.ROOT))
-                .sorted()
-                .toList();
+    // The two areas of a link in any order
+    private Optional<List<AreaKey>> countryPair(String country1, String country2) {
+        if (AreaNaming.trimName(country1) == null || AreaNaming.trimName(country2) == null) {
+            return Optional.empty();
+        }
+        return Optional.of(java.util.stream.Stream.of(AreaKey.of(country1), AreaKey.of(country2))
+                .sorted(Comparator.comparing(AreaKey::value))
+                .toList());
     }
 
     @Override

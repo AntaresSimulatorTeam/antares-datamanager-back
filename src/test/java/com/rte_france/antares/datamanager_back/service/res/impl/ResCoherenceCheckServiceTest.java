@@ -520,6 +520,44 @@ public class ResCoherenceCheckServiceTest {
         assertTrue(result);
     }
 
+    @Test
+    @DisplayName("hasCompletedDTCombinations: should match the area whatever its case")
+    void hasCompletedDTCombinations_shouldIgnoreAreaCase() {
+        List<TrajectoryEntity> dtTrajectories = new ArrayList<>();
+        dtTrajectories.add(createTDTrajectory("fr", null));
+        dtTrajectories.add(createTDTrajectory("FR", "wind"));
+
+        boolean result = resCoherenceCheckService.hasCompletedDTCombinations(dtTrajectories, "Fr", null);
+        assertTrue(result);
+    }
+
+    @Test
+    void testValidationSucceedsWhenIPAndTDWriteTheAreaWithAnotherCase() {
+        List<TrajectoryEntity> ipTrajectories = new ArrayList<>();
+        ipTrajectories.add(createIPTrajectoryWithData("FR", null, "wind_offshore", "C1"));
+        ipTrajectories.add(createIPTrajectoryWithData("OTHERS", null, "wind_offshore", "C1"));
+        ipTrajectories.add(createIPTrajectoryWithData("OTHERS", "wind_offshore", "wind_offshore", "C1"));
+
+        // The TD file writes the area fr, the IP file FR
+        List<TrajectoryEntity> tdTrajectories = new ArrayList<>();
+        tdTrajectories.add(createTDTrajectoryWithData("FR", null, "wind_offshore", "C1"));
+        tdTrajectories.add(createTDTrajectoryWithData("FR", "wind_offshore", "wind_offshore", "C1"));
+        tdTrajectories.add(createTDTrajectoryWithData("OTHERS", null, "wind_offshore", "C1"));
+        tdTrajectories.add(createTDTrajectoryWithData("OTHERS", "wind_offshore", "wind_offshore", "C1"));
+        tdTrajectories.forEach(td -> td.getResTechnologyDistributionCapacityEntities().stream()
+                .filter(entity -> "FR".equals(entity.getArea()))
+                .forEach(entity -> entity.setArea("fr")));
+
+        when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_CAPACITY.name(), studyId))
+                .thenReturn(ipTrajectories);
+        when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(), studyId))
+                .thenReturn(tdTrajectories);
+
+        TrajectoryEntity ipBeingImported = createIPTrajectoryWithData("FR", "wind_offshore", "wind_offshore", "C1");
+
+        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, ipBeingImported));
+    }
+
     // Helper methods
 
     private TrajectoryEntity createIPTrajectory(String area, String technology) {

@@ -9,6 +9,8 @@ import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.hydro.HydroTimeSeriesMeFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -110,11 +112,11 @@ public class HydroTimeSeriesMeFileProcessorServiceImpl implements HydroTimeSerie
         }
 
         // Get valid nodes from HYDRO_CAPACITY_ME associated to the study
-        List<String> validNodes = hydroCapacityMeRepository.findDistinctNodesByStudyId(studyId);
+        Set<AreaKey> validNodes = AreaNaming.toAreaKeys(hydroCapacityMeRepository.findDistinctNodesByStudyId(studyId));
         if (!validNodes.isEmpty()) {
             // Check if at least one node directory exists in validNodes
             boolean hasAtLeastOneValidNode = nodeDirectories.stream()
-                    .anyMatch(nodeDir -> validNodes.contains(nodeDir.getFileName().toString()));
+                    .anyMatch(nodeDir -> AreaNaming.hasArea(validNodes, nodeDir.getFileName().toString()));
 
             if (!hasAtLeastOneValidNode) {
                 throw BusinessException.builder()
@@ -129,7 +131,7 @@ public class HydroTimeSeriesMeFileProcessorServiceImpl implements HydroTimeSerie
                 String nodeName = nodeDir.getFileName().toString();
 
                 // Only validate files if node exists in HYDRO_CAPACITY_ME
-                if (validNodes.contains(nodeName)) {
+                if (AreaNaming.hasArea(validNodes, nodeName)) {
                     validateNodeDirectory(nodeDir, nodeName, trajectoryName, horizon);
                 }
             }

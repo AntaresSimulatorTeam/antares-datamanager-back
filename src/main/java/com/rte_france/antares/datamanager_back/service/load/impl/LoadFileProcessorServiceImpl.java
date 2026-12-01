@@ -9,7 +9,7 @@ import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.load.LoadFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.common.WarningService;
 import com.rte_france.antares.datamanager_back.util.AreaNaming;
-import com.rte_france.antares.datamanager_back.util.Utils;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -59,21 +59,19 @@ public class LoadFileProcessorServiceImpl implements LoadFileProcessorService {
      * Main logic for both checkForMissingLoadFiles and checkForMissingLoadByAreaFromDb
      */
     public List<String> getAreasLoadWithoutTrajectorySelected(Integer studyId) {
-        List<String> studyAreas = areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString()).stream()
+        Map<AreaKey, String> studyAreas = areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString()).stream()
                 .map(AreaEntity::getName)
-                .map(Utils::normalize)
-                .distinct()
-                .toList();
+                .collect(Collectors.toMap(AreaKey::of, name -> name, (first, second) -> first, LinkedHashMap::new));
 
-        Set<String> customAreas = trajectoryRepository.findByTypeAndStudyId(TrajectoryType.LOAD.name(), studyId).stream()
+        Set<AreaKey> customAreas = trajectoryRepository.findByTypeAndStudyId(TrajectoryType.LOAD.name(), studyId).stream()
                 .map(TrajectoryEntity::getArea)
-                .filter(Objects::nonNull)
-                .map(Utils::normalize)
-                .filter(a -> !AreaNaming.isOthers(a))
+                .filter(area -> AreaNaming.trimName(area) != null && !AreaNaming.isOthers(area))
+                .map(AreaKey::of)
                 .collect(Collectors.toSet());
 
-        return studyAreas.stream()
-                .filter(a -> !customAreas.contains(a))
+        return studyAreas.entrySet().stream()
+                .filter(entry -> !customAreas.contains(entry.getKey()))
+                .map(Map.Entry::getValue)
                 .toList();
     }
 
@@ -82,14 +80,10 @@ public class LoadFileProcessorServiceImpl implements LoadFileProcessorService {
                                                        String userNni,
                                                        TrajectoryEntity trajectory,
                                                        LoadChecker loadChecker) {
-        List<String> impactedAreas = getAreasLoadWithoutTrajectorySelected(studyId).stream()
-                .map(Utils::normalize)
-                .toList();
-
-        LoadChecker normalizedChecker = area -> loadChecker.exists(Utils.normalize(area));
+        List<String> impactedAreas = getAreasLoadWithoutTrajectorySelected(studyId);
 
         List<String> missingLoadFiles = impactedAreas.stream()
-                .filter(area -> !normalizedChecker.exists(area))
+                .filter(area -> !loadChecker.exists(area))
                 .toList();
 
         if (!impactedAreas.isEmpty() && missingLoadFiles.size() == impactedAreas.size()) {
@@ -123,7 +117,7 @@ public class LoadFileProcessorServiceImpl implements LoadFileProcessorService {
      * Returns a LoadChecker that checks for file existence on disk.
      */
     private LoadChecker getFileCheckerByPath(Path trajectoryPath, String horizon) {
-        return area -> Files.exists(trajectoryPath.resolve("load_" + area.toLowerCase() + "_" + horizon + ".txt"));
+        return area -> Files.exists(trajectoryPath.resolve("load_" + AreaNaming.fileToken(area) + "_" + horizon + ".txt"));
     }
 
     /**
@@ -132,18 +126,17 @@ public class LoadFileProcessorServiceImpl implements LoadFileProcessorService {
      */
     private LoadChecker getFileCheckerByDatabase(String horizon, TrajectoryEntity trajectory) {
         if (trajectory.getLoadEntities() != null && !trajectory.getLoadEntities().isEmpty()) {
-            Set<String> areasInThisOthers = trajectory.getLoadEntities().stream()
+            Set<AreaKey> areasInThisOthers = AreaNaming.toAreaKeys(trajectory.getLoadEntities().stream()
                     .map(LoadEntity::getArea)
-                    .filter(Objects::nonNull)
-                    .map(Utils::normalize)
-                    .collect(Collectors.toSet());
+                    .toList());
 
-            return area -> areasInThisOthers.contains(Utils.normalize(area));
+            return area -> areasInThisOthers.contains(AreaKey.of(area));
         }
 
         String trajFileName = trajectory.getFileName();
         return area -> {
-            String fn = "load_" + Utils.normalize(area) + "_" + horizon + ".txt";
+            // Stored load file names use the uppercase area
+            String fn = "load_" + AreaKey.of(area).value() + "_" + horizon + ".txt";
             return loadRepository.findByFileNameAndTrajectoryFileName(fn, trajFileName).isPresent();
         };
     }
