@@ -47,6 +47,9 @@ class SettingsImportServiceImportSettingsTest {
     private SettingsSeedsParametersRepository seedsParametersRepository;
 
     @Mock
+    private SettingsMcPlaylistRepository mcPlaylistRepository;
+
+    @Mock
     private TrajectoryRepository trajectoryRepository;
 
     @Mock
@@ -64,6 +67,7 @@ class SettingsImportServiceImportSettingsTest {
                 optimizationParametersRepository,
                 advancedParametersRepository,
                 seedsParametersRepository,
+                mcPlaylistRepository,
                 trajectoryRepository,
                 antaresDataManagerProperties,
                 new PathSecurityUtil(antaresDataManagerProperties)

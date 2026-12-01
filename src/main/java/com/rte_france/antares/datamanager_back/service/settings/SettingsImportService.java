@@ -19,15 +19,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.rte_france.antares.datamanager_back.dto.TrajectoryType.SETTINGS;
 import static com.rte_france.antares.datamanager_back.util.Utils.getFileNameWithoutExtensionAndWithoutPrefix;
@@ -43,6 +47,7 @@ public class SettingsImportService {
     public static final String GENERAL = "General";
     public static final String OPTIMIZATION = "Optimization";
     public static final String ADVANCED_PARAMETERS = "Advanced parameters";
+    public static final String MC_SCENARIO_PLAYLIST = "MC scenario playlist";
 
     // General Parameters Keys
     private static final String KEY_MODE = "Mode";
@@ -103,6 +108,7 @@ public class SettingsImportService {
     private final SettingsOptimizationParametersRepository optimizationParametersRepository;
     private final SettingsAdvancedParametersRepository advancedParametersRepository;
     private final SettingsSeedsParametersRepository seedsParametersRepository;
+    private final SettingsMcPlaylistRepository mcPlaylistRepository;
     private final TrajectoryRepository trajectoryRepository;
     private final AntaresDataManagerProperties antaresDataManagerProperties;
     private final PathSecurityUtil pathSecurityUtil;
@@ -142,6 +148,12 @@ public class SettingsImportService {
 
         try (InputStream fileInputStream = Files.newInputStream(filePath);
              Workbook workbook = new XSSFWorkbook(fileInputStream)) {
+
+            Sheet generalSheet = workbook.getSheet(GENERAL);
+            Map<String, Object> generalData = generalSheet == null ? Map.of() : readParametersSheet(generalSheet);
+            List<PlaylistEntry> playlist = isCustomPlaylist(generalData)
+                    ? readMcPlaylist(workbook, generalData, trajectoryToUse)
+                    : List.of();
 
             // Calculate checksums per sheet
             Map<String, String> sheetChecksums = calculateSheetChecksums(workbook);
@@ -186,6 +198,15 @@ public class SettingsImportService {
             importOptimizationParameters(workbook, savedTrajectory, sheetChecksums);
             importAdvancedParameters(workbook, savedTrajectory, sheetChecksums);
             importSeedsParameters(workbook, savedTrajectory, sheetChecksums);
+            if (!playlist.isEmpty()) {
+                mcPlaylistRepository.saveAll(playlist.stream()
+                        .map(entry -> SettingsMcPlaylistEntity.builder()
+                                .playlistYear(entry.year())
+                                .weight(entry.weight())
+                                .trajectory(savedTrajectory)
+                                .build())
+                        .toList());
+            }
 
             log.info("Successfully imported trajectory settings from: {} (version: {}, checksum: {})", 
                     filePath, trajectory.getVersion(), combinedChecksum);
@@ -206,8 +227,149 @@ public class SettingsImportService {
                 log.debug("Sheet '{}' checksum: {}", sheetName, checksum);
             }
         }
+        Sheet generalSheet = workbook.getSheet(GENERAL);
+        Sheet playlistSheet = workbook.getSheet(MC_SCENARIO_PLAYLIST);
+        if (generalSheet != null && playlistSheet != null && isCustomPlaylist(readParametersSheet(generalSheet))) {
+            sheetChecksums.put(MC_SCENARIO_PLAYLIST, calculateSheetChecksum(playlistSheet));
+        }
         
         return sheetChecksums;
+    }
+
+    private boolean isCustomPlaylist(Map<String, Object> generalData) {
+        return CUSTOM_VALUE.equalsIgnoreCase(ParameterValueConverter.getStringValue(generalData, KEY_SELECTION_MODE));
+    }
+
+    private List<PlaylistEntry> readMcPlaylist(Workbook workbook, Map<String, Object> generalData, String trajectoryName) {
+        Sheet sheet = workbook.getSheet(MC_SCENARIO_PLAYLIST);
+        if (sheet == null) {
+            throw playlistError("Missing MC scenario playlist tab in {0} trajectory", trajectoryName);
+        }
+
+        List<Row> dataRows = new ArrayList<>();
+        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+            Row row = sheet.getRow(i);
+            if (!isEmptyRow(row)) {
+                dataRows.add(row);
+            }
+        }
+        if (dataRows.isEmpty()) {
+            throw playlistError("Missing data in MC scenario playlist tab in {0} trajectory", trajectoryName);
+        }
+
+        int yearColumn = findPlaylistColumn(sheet.getRow(0), "Playlist year", trajectoryName);
+        int weightColumn = findPlaylistColumn(sheet.getRow(0), "Weight", trajectoryName);
+        Integer number = parseInteger(generalData.get("number"));
+        if (number == null) {
+            throw playlistError("Invalid or missing Number in General tab in {0} trajectory", trajectoryName);
+        }
+
+        List<PlaylistEntry> entries = new ArrayList<>();
+        Set<Integer> years = new HashSet<>();
+        for (Row row : dataRows) {
+            Integer year = parseInteger(readPlaylistValue(row, yearColumn, "Playlist year", trajectoryName));
+            if (year == null || year <= 0) {
+                throw playlistError("Invalid Playlist year at row {0} in MC scenario playlist tab in {1} trajectory",
+                        String.valueOf(row.getRowNum() + 1), trajectoryName);
+            }
+            if (year > number) {
+                throw playlistError("Playlist year Data in MC scenario playlist tab must be less than {0} (Number in General Tab) in {1} trajectory",
+                        number.toString(), trajectoryName);
+            }
+            if (!years.add(year)) {
+                throw playlistError("Playlist year Data in MC scenario playlist tab must be unique (no duplicates allowed) in {0} trajectory",
+                        trajectoryName);
+            }
+            Object weightValue = readPlaylistValue(row, weightColumn, "Weight", trajectoryName);
+            BigDecimal weight = null;
+            if (!isEmptyValue(weightValue)) {
+                weight = parseDecimal(weightValue);
+                if (weight == null) {
+                    throw playlistError("Invalid Weight at row {0} in MC scenario playlist tab in {1} trajectory",
+                            String.valueOf(row.getRowNum() + 1), trajectoryName);
+                }
+            }
+            entries.add(new PlaylistEntry(year, weight));
+        }
+        return entries;
+    }
+
+    private boolean isEmptyRow(Row row) {
+        if (row == null) {
+            return true;
+        }
+        for (int i = 0; i < row.getLastCellNum(); i++) {
+            Cell cell = row.getCell(i, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+            if (cell != null && (cell.getCellType() == CellType.ERROR
+                    || cell.getCellType() == CellType.FORMULA && Utils.getCellValue(cell) == null)) {
+                return false;
+            }
+            if (!isEmptyValue(Utils.getCellValue(row, i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isEmptyValue(Object value) {
+        return value == null || value instanceof String text && text.isBlank();
+    }
+
+    private Object readPlaylistValue(Row row, int column, String name, String trajectoryName) {
+        Cell cell = row.getCell(column, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+        Object value = Utils.getCellValue(cell);
+        if (cell != null && (cell.getCellType() == CellType.ERROR
+                || cell.getCellType() == CellType.FORMULA && value == null)) {
+            throw playlistError("Invalid {0} at row {1} in MC scenario playlist tab in {2} trajectory",
+                    name, String.valueOf(row.getRowNum() + 1), trajectoryName);
+        }
+        return value;
+    }
+
+    private int findPlaylistColumn(Row header, String columnName, String trajectoryName) {
+        if (header != null) {
+            for (int i = 0; i < header.getLastCellNum(); i++) {
+                Object value = Utils.getCellValue(header, i);
+                if (value instanceof String text && columnName.equalsIgnoreCase(text.trim())) {
+                    return i;
+                }
+            }
+        }
+        throw playlistError("Missing {0} column in MC scenario playlist tab in {1} trajectory", columnName, trajectoryName);
+    }
+
+    private BigDecimal parseDecimal(Object value) {
+        if (!(value instanceof Number) && !(value instanceof String)) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.toString().trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Integer parseInteger(Object value) {
+        BigDecimal decimal = parseDecimal(value);
+        if (decimal == null) {
+            return null;
+        }
+        try {
+            return decimal.intValueExact();
+        } catch (ArithmeticException e) {
+            return null;
+        }
+    }
+
+    private BusinessException playlistError(String message, String... arguments) {
+        return BusinessException.builder()
+                .message(message)
+                .errorMessageArguments(List.of(arguments))
+                .httpStatus(HttpStatus.BAD_REQUEST)
+                .build();
+    }
+
+    private record PlaylistEntry(int year, BigDecimal weight) {
     }
 
     public String calculateSheetChecksum(Sheet sheet) {
@@ -282,7 +444,9 @@ public class SettingsImportService {
         SettingsGeneralParametersEntity entity = SettingsGeneralParametersEntity.builder()
                 .mode(mapValue(dataMap, KEY_MODE, SettingsValueMapper.MODE))
                 .horizon(ParameterValueConverter.getStringValue(dataMap, KEY_HORIZON))
-                .nbYears(ParameterValueConverter.getIntValue(dataMap, KEY_NUMBER_OF_MC_YEAR))
+                .nbYears(isCustomPlaylist(dataMap)
+                        ? parseInteger(dataMap.get("number"))
+                        : ParameterValueConverter.getIntValue(dataMap, KEY_NUMBER_OF_MC_YEAR))
                 .simulationStart(ParameterValueConverter.getIntValue(dataMap, KEY_FIRST_DAY))
                 .simulationEnd(ParameterValueConverter.getIntValue(dataMap, KEY_LAST_DAY))
                 .januaryFirst(ParameterValueConverter.getStringValue(dataMap, KEY_1ST_JANUARY))

@@ -69,3 +69,12 @@ The tests are in the src/test/java folder. You can run them with JUnit.
 
 Swagger documentation :
 * env local : [http://localhost:8093/swagger-ui/index.html](http://localhost:8093/swagger-ui/index.html)
+
+For `POST /v1/trajectory/settings`, a `Custom` selection mode in the `General` sheet requires a
+`MC scenario playlist` sheet with `Playlist year` and `Weight` headers and data starting on row 2.
+Years must be unique positive integers no greater than `Number` in `General`. Empty weights are
+stored as `NULL`; non-empty weights must be decimal numbers. The playlist is stored per trajectory
+version and is not included in the study-generation JSON.
+
+Playlist changes affect the checksum in Custom mode. The first reimport of a previously imported
+Custom trajectory may therefore create a new version even if its file has not changed.
