@@ -1210,7 +1210,8 @@ class ThermalFileProcessorServiceImplTest {
         BusinessException ex = assertThrows(BusinessException.class, () ->
                 thermalFileProcessorService.buildThermalClusterCapacityValuesList(file, "2025-2026", true, "FR", "CCGT", 1));
 
-        assertTrue(ex.getMessage().contains("Null value not allowed for column 6"));
+        assertTrue(ex.getMessage().contains("Null value not allowed for column {0}"));
+        assertEquals(6, Integer.parseInt(ex.getErrorMessageArguments().getFirst()));
     }
 
     @Test
