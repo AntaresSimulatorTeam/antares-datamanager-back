@@ -172,20 +172,9 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
         String horizon = extractHorizonYear(trajectoryEntity.getHorizon());
         try {
             for (Map.Entry<Path, List<String>> entry : modulationFilesToClusters.entrySet()) {
-                Path fullPath = entry.getKey();
-                List<String> clusterNames = entry.getValue();
-                Map<String, List<String>> clusterArrowFiles = thermalParamModulationService.createThermalMeModulationArrowFile(horizon, clusterNames, fullPath, trajectoryFileName);
-
-                for (Map.Entry<String, List<String>> arrowEntry : clusterArrowFiles.entrySet()) {
-                    List<String> arrowFiles = arrowEntry.getValue();
-                    ThermalMEClusterGenerationDto dto = dtosByCluster.get(clusterByModulationColumn.get(arrowEntry.getKey()));
-                    if (dto != null && arrowFiles != null && !arrowFiles.isEmpty()) {
-                        if (dto.getTsList() == null) {
-                            dto.setTsList(new ArrayList<>());
-                        }
-                        dto.getTsList().addAll(arrowFiles);
-                    }
-                }
+                Map<String, List<String>> clusterArrowFiles = thermalParamModulationService.createThermalMeModulationArrowFile(horizon, entry.getValue(), entry.getKey(), trajectoryFileName);
+                clusterArrowFiles.forEach((column, arrowFiles) ->
+                        addTsFiles(dtosByCluster.get(clusterByModulationColumn.get(column)), arrowFiles));
             }
         } catch (IOException e) {
             throw TechnicalException.builder()
@@ -195,6 +184,16 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
         }
 
         return dtosByCluster;
+    }
+
+    private static void addTsFiles(ThermalMEClusterGenerationDto dto, List<String> arrowFiles) {
+        if (dto == null || arrowFiles == null || arrowFiles.isEmpty()) {
+            return;
+        }
+        if (dto.getTsList() == null) {
+            dto.setTsList(new ArrayList<>());
+        }
+        dto.getTsList().addAll(arrowFiles);
     }
 
     private Map<Path, List<String>> buildThermalMeClusterDto(

@@ -111,31 +111,11 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                 .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
                 .filter(StsPropertiesAssemblerServiceImpl::hasClusterIdentity)
-                .filter(sts -> {
-                    double injection = sts.getInjection() != null
-                            ? sts.getInjection().doubleValue()
-                            : 0.0;
-                    double withdrawal = sts.getWithdrawal() != null
-                            ? sts.getWithdrawal().doubleValue()
-                            : 0.0;
-                    double storage = sts.getStorage() != null
-                            ? sts.getStorage().doubleValue()
-                            : 0.0;
-
-                    return (injection + withdrawal + storage) > 0;
-                })
+                .filter(StsPropertiesAssemblerServiceImpl::hasCapacity)
                 .toList();
 
         if (!isMe) {
-            for (StStorageEntity sts : eligibleEntities) {
-                if (sts.getAllowOverflow() == null) {
-                    throw BusinessException.builder()
-                            .message("Allow_overflow is missing for STS area {0}, cluster {1}")
-                            .errorMessageArguments(Arrays.asList(sts.getArea(), sts.getName()))
-                            .httpStatus(HttpStatus.BAD_REQUEST)
-                            .build();
-                }
-            }
+            requireAllowOverflow(eligibleEntities);
         }
 
         List<StorageConstraintsContext> contexts = isMe ? List.of() : buildStorageConstraintsContext(studyEntity);
@@ -165,8 +145,20 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                                 }
                         ));
 
-        Map<AreaClusterKey, StsGenerationDTO> result = new LinkedHashMap<>();
         Map<Path, SeriesFileJob> seriesJobs = new LinkedHashMap<>();
+        Map<AreaClusterKey, StsGenerationDTO> result =
+                buildStsDtos(eligibleEntities, isMe, constraintsByCluster, constraintParamsById, seriesJobs);
+        generateSeriesFiles(seriesJobs, horizon);
+        return result;
+    }
+
+    private Map<AreaClusterKey, StsGenerationDTO> buildStsDtos(
+            List<StStorageEntity> eligibleEntities,
+            boolean isMe,
+            Map<AreaClusterKey, List<String>> constraintsByCluster,
+            Map<Integer, Map<String, StsConstraintParameterDTO>> constraintParamsById,
+            Map<Path, SeriesFileJob> seriesJobs) {
+        Map<AreaClusterKey, StsGenerationDTO> result = new LinkedHashMap<>();
         for (StStorageEntity sts : eligibleEntities) {
             StsGenerationDTO dto = isMe
                     ? StStorageMapper.mapToStsGenerationDTOForMe(sts)
@@ -181,8 +173,27 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                 log.warn("STS cluster {} of area {} skipped, an earlier one with the same name already exists", sts.getName(), sts.getArea());
             }
         }
-        generateSeriesFiles(seriesJobs, horizon);
         return result;
+    }
+
+    private static boolean hasCapacity(StStorageEntity sts) {
+        return toDouble(sts.getInjection()) + toDouble(sts.getWithdrawal()) + toDouble(sts.getStorage()) > 0;
+    }
+
+    private static double toDouble(Number value) {
+        return value != null ? value.doubleValue() : 0.0;
+    }
+
+    private static void requireAllowOverflow(List<StStorageEntity> entities) {
+        for (StStorageEntity sts : entities) {
+            if (sts.getAllowOverflow() == null) {
+                throw BusinessException.builder()
+                        .message("Allow_overflow is missing for STS area {0}, cluster {1}")
+                        .errorMessageArguments(Arrays.asList(sts.getArea(), sts.getName()))
+                        .httpStatus(HttpStatus.BAD_REQUEST)
+                        .build();
+            }
+        }
     }
 
     // A cluster needs an area and a name (v_me_h2_short_fr.battery)

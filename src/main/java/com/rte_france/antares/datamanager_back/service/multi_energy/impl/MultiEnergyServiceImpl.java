@@ -110,18 +110,13 @@ public class MultiEnergyServiceImpl implements MultiEnergyService {
             AreaClusterRefKey key = entry.getKey();
             ThermalClusterGenerationDto dto = entry.getValue();
 
-            if (key == null
-                    || key.area() == null
-                    || key.thermalClusterRef() == null
-                    || key.thermalClusterRef().getName() == null
-                    || dto == null) {
-                continue;
+            boolean hasClusterIdentity = key != null
+                    && key.area() != null
+                    && key.thermalClusterRef() != null
+                    && AreaNaming.trimName(key.thermalClusterRef().getName()) != null;
+            if (hasClusterIdentity && dto != null) {
+                efficiencyByClusterKey.put(new AreaClusterKey(key.area(), key.thermalClusterRef().getName()), dto.getEfficiency());
             }
-
-            if (AreaNaming.trimName(key.thermalClusterRef().getName()) == null) {
-                continue;
-            }
-            efficiencyByClusterKey.put(new AreaClusterKey(key.area(), key.thermalClusterRef().getName()), dto.getEfficiency());
         }
 
         return efficiencyByClusterKey;
