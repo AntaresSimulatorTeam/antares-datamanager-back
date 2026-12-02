@@ -921,16 +921,23 @@ public class Utils {
     }
 
     public static Path findChildDirectoryIgnoreCase(Path parent, String childName) throws IOException {
-        try (Stream<Path> s = Files.list(parent)) {
-            Optional<Path> dir = s.filter(Files::isDirectory)
-                    .filter(p -> p.getFileName().toString().equalsIgnoreCase(childName))
-                    .findFirst();
+        return findChildDirectory(parent, name -> name.equalsIgnoreCase(childName))
+                .orElseThrow(() -> BusinessException.builder().message("Directory not found under " + extractStsPathFromErrorMessage(parent.toString()) + " for '" + childName + "'").build());
+    }
 
-            if (dir.isPresent()) {
-                return dir.get();
-            } else {
-                throw BusinessException.builder().message("Directory not found under " + extractStsPathFromErrorMessage(parent.toString()) + " for '" + childName + "'").build();
-            }
+    /**
+     * Finds a child directory whose name matches.
+     *
+     * @param parent      the directory to look in
+     * @param nameMatches the test on the child directory name
+     * @return the first matching child directory, or empty if there is none
+     * @throws IOException if the parent directory can't be listed
+     */
+    public static Optional<Path> findChildDirectory(Path parent, Predicate<String> nameMatches) throws IOException {
+        try (Stream<Path> s = Files.list(parent)) {
+            return s.filter(Files::isDirectory)
+                    .filter(p -> nameMatches.test(p.getFileName().toString()))
+                    .findFirst();
         }
     }
 
