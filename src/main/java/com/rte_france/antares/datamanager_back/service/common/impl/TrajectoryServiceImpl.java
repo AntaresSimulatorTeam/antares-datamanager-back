@@ -28,6 +28,7 @@ import com.rte_france.antares.datamanager_back.service.misc.impl.MiscFileProcess
 import com.rte_france.antares.datamanager_back.service.multi_energy.MultiEnergyCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.res.impl.ResCoherenceCheckService;
 import com.rte_france.antares.datamanager_back.service.thermal.*;
+import com.rte_france.antares.datamanager_back.service.thermal.impl.ThermalControlsServiceImpl;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -1658,8 +1659,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
 
     private void verifyThermalSpecificParameter(Integer studyId, TrajectoryEntity trajectory) {
         Set<String> specificClusters = trajectory.getThermalSpecificParameters().stream()
-                .map(param -> param.getCluster() + "/" +
-                        Optional.ofNullable(param.getArea()).orElse(""))
+                .map(param -> ThermalControlsServiceImpl.clusterAreaKey(param.getCluster(), param.getArea()))
                 .collect(Collectors.toSet());
         thermalControlService.checkMissingClusters(
                 studyId, trajectory.getHorizon(), specificClusters, TrajectoryType.THERMAL_TECHNICAL_SPECIFIC_PARAMETER, trajectory.getArea());

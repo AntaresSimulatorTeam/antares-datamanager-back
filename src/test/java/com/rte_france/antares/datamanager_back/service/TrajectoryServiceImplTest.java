@@ -1063,6 +1063,23 @@ class TrajectoryServiceImplTest {
     }
 
     @Test
+    void checkMissingClustersForSpecificParam_shouldKeyTheAreaWhateverItsCase() throws IOException {
+        Integer studyId = 1;
+        String horizon = "2023-2024";
+        TrajectoryEntity trajectory = TrajectoryEntity.builder()
+                .area(OTHERS)
+                .type(TrajectoryType.THERMAL_TECHNICAL_SPECIFIC_PARAMETER.name())
+                .horizon(horizon)
+                .thermalSpecificParameters(List.of(ThermalSpecificParametersEntity.builder().cluster("ClusterA").area("DEkf").build()))
+                .build();
+
+        trajectoryService.checkTrajectoryCoherence(studyId, new HashSet<>(), trajectory, "user");
+
+        // Same key as the installed power side: cluster + "/" + area key
+        verify(thermalControlService, times(1)).checkMissingClusters(studyId, horizon, Set.of("ClusterA/DEKF"), TrajectoryType.THERMAL_TECHNICAL_SPECIFIC_PARAMETER, OTHERS);
+    }
+
+    @Test
     void checkTrajectory() throws IOException {
         Integer studyId = 1;
         String userNni = "me0000";
