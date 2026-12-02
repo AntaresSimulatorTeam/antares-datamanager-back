@@ -244,13 +244,14 @@ class LinkFileProcessorServiceImplTest {
         when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.AREA.name(), 1)).thenReturn(List.of(areaTrajectory));
         when(trajectoryRepository.findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc(any(String.class), any(String.class), any(String.class))).thenReturn(Optional.empty());
 
-        assertDoesNotThrow(() -> linkFileProcessorService.processLinkFile(tempFile, "2030-2031", 1));
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> linkFileProcessorService.processLinkFile(tempFile, "2030-2031", 1));
 
-        verify(trajectoryRepository, times(1)).save(any());
-        verify(linkRepository, times(1)).saveAll(argThat(links -> {
-            LinkEntity atCh = ((List<LinkEntity>)links).stream().filter(l -> "AT-CH".equals(l.getName())).findFirst().orElseThrow();
-            return atCh.getHvdcMwDirect() == null && atCh.getHvdcMwIndirect() == null;
-        }));
+        assertEquals("Missing values in HVDC values for links {0} in {1} trajectory", exception.getMessage());
+        assertEquals(List.of("AT-CH", "EmptyHvdc.xlsx"), exception.getErrorMessageArguments());
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+        verify(trajectoryRepository, never()).save(any());
+        verify(linkRepository, never()).saveAll(any());
     }
 
     @ParameterizedTest
