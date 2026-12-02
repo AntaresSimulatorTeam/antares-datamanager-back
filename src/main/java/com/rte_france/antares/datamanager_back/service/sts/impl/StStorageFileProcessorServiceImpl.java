@@ -455,7 +455,8 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             // \\\'STS\\<tech>\\series\\<trajectoire>\\<nom du cluster>\\<area>\\*
             Path trajectoryDir = findChildDirectoryIgnoreCase(techDir, getFileNameWithoutExtensionAndWithoutPrefix(trajectoryFilePath.getFileName().toString(), TrajectoryType.STS.name()));
             Path clusterSeriesDir = findChildDirectoryIgnoreCase(trajectoryDir, clusterName);
-            return clusterSeriesDir.resolve(areaParam).normalize();
+            return findChildDirectory(clusterSeriesDir, name -> AreaNaming.sameArea(name, areaParam))
+                    .orElse(clusterSeriesDir.resolve(areaParam)).normalize();
         }
 
         else if(CONSTRAINTS_FILES.equals(optionalFilesType)) {

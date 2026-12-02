@@ -836,6 +836,16 @@ class StStorageFileProcessorServiceImplTest {
     }
 
     @Test
+    void shouldFindTheAreaSeriesFolderWhateverTheCase() throws IOException {
+        Path clusterDir = tempDir.resolve("trajectories").resolve("STS").resolve("battery").resolve("series").resolve("test").resolve("cluster1");
+        Files.createDirectories(clusterDir.resolve("DEkf"));
+
+        Path result = service.buildStsOptionalFilesPath(Path.of("cluster_battery_test.xlsx"), "DEKF", "battery", "cluster1", "series");
+
+        assertThat(result).isEqualTo(clusterDir.resolve("DEkf").normalize());
+    }
+
+    @Test
     void shouldBuildStsOptionalFilesPathForSeriesSuccessfully() throws IOException {
         // GIVEN
         String technology = "battery";
