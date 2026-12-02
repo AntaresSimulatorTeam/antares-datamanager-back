@@ -562,18 +562,17 @@ class DsrPropertiesAssemblerServiceImplTest {
                         .build()))
                 .build();
 
-        // When
-        Map<AreaClusterKey, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
-
-        // Then
-        // Empty area -> "", null name -> "" -> Key is "_"
+        // Empty area or null name -> AreaClusterKey can't be built -> the cluster is skipped
         // But assembleDsrProperties filters by capacity != null and capacity != 0
         // So we can't test it directly through assembleDsrProperties if it's filtered.
         // Let's test it by making it pass the filter.
         cluster.setToUse(true);
         cluster.setCapacity(BigDecimal.ONE);
-        result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
-        // A cluster without area or name can't be created
+
+        // When
+        Map<AreaClusterKey, DsrGenerationDTO> result = dsrPropertiesAssemblerService.assembleDsrProperties(study);
+
+        // Then: a cluster without area or name can't be created
         assertTrue(result.isEmpty());
     }
 
