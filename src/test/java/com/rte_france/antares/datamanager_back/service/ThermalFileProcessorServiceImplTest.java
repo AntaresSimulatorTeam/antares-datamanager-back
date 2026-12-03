@@ -1227,7 +1227,7 @@ class ThermalFileProcessorServiceImplTest {
         BusinessException ex = assertThrows(BusinessException.class, () ->
                 thermalFileProcessorService.buildThermalClusterCapacityValuesList(file, "2025-2026", true, "FR", "CCGT", 1));
 
-        assertTrue(ex.getMessage().contains("must be numeric"));
+        assertTrue(ex.getMessage().contains("must be formula"));
     }
 
     @Test
