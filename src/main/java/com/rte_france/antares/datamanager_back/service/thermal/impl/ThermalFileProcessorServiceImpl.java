@@ -546,7 +546,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
             Double numericValue = formulaAndValue.getNumericValue();
             if (numericValue == null || Double.isNaN(numericValue)) {
                 throw BusinessException.builder()
-                        .message("The value of power or number of horizon {0} in THERMAL Installed Power trajectory  {1} must be numeric")
+                        .message("The value of power or number of horizon {0} in THERMAL Installed Power trajectory  {1} must be formula")
                         .errorMessageArguments(List.of(horizon, trajectoryFileName))
                         .build();
             }
