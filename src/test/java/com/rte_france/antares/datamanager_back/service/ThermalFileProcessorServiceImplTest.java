@@ -65,9 +65,6 @@ class ThermalFileProcessorServiceImplTest {
     @Mock
     ThermalClusterRefRepository thermalClusterRefRepository;
 
-    @Mock
-    ThermalTechnologyRepository thermalTechnologyRepository;
-
     @InjectMocks
     private ThermalFileProcessorServiceImpl thermalFileProcessorService;
 
@@ -1238,6 +1235,16 @@ class ThermalFileProcessorServiceImplTest {
     @Test
     void capacityValue_shouldThrowWhenStringIsNotNumeric(@TempDir Path tempDir) throws Exception {
         Path file = capacityFileWithCell(tempDir, "power", cell -> cell.setCellValue("abc"));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                thermalFileProcessorService.buildThermalClusterCapacityValuesList(file, "2025-2026", true, "FR", "CCGT", 1));
+
+        assertTrue(ex.getMessage().contains("must be numeric"));
+    }
+
+    @Test
+    void capacityValue_shouldThrowWhenFormulaResultIsNotNumeric(@TempDir Path tempDir) throws Exception {
+        Path file = capacityFileWithCell(tempDir, "power", cell -> cell.setCellFormula("\"abc\""));
 
         BusinessException ex = assertThrows(BusinessException.class, () ->
                 thermalFileProcessorService.buildThermalClusterCapacityValuesList(file, "2025-2026", true, "FR", "CCGT", 1));

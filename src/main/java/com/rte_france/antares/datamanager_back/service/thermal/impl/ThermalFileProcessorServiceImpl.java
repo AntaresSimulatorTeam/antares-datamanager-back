@@ -212,6 +212,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
              Workbook workbook = WorkbookFactory.create(inputStream)) {
 
             Sheet sheet = workbook.getSheetAt(0);
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
             Row header = sheet.getRow(0);
             validateHeaderColumns(header, path);
             validateHorizonColumnsPresent(header, horizon, isCivilYear, path);
@@ -227,11 +228,11 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                 if (!isOthers(area)) {
                     if (AreaNaming.sameArea(rowArea, area)) {
                         isSpecificAreaFound = true;
-                        processThermalRow(row, header, horizon, isCivilYear, technology, rowArea, capacities, checksumBuilder, trajectoryName);
+                        processThermalRow(row, header, horizon, isCivilYear, technology, rowArea, capacities, checksumBuilder, trajectoryName, evaluator);
                     }
                 } else {
                     otherAreas.add(rowArea);
-                    processThermalRow(row, header, horizon, isCivilYear, technology, rowArea, capacities, checksumBuilder, trajectoryName);
+                    processThermalRow(row, header, horizon, isCivilYear, technology, rowArea, capacities, checksumBuilder, trajectoryName, evaluator);
                 }
             }
         } catch (IOException e) {
@@ -445,7 +446,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                 .toList();
     }
 
-    private void processThermalRow(Row row, Row header, String horizon, boolean isCivilYear, String technology, String rowArea, List<ThermalClusterCapacityEntity> result, StringBuilder checksum, String trajectoryName) {
+    private void processThermalRow(Row row, Row header, String horizon, boolean isCivilYear, String technology, String rowArea, List<ThermalClusterCapacityEntity> result, StringBuilder checksum, String trajectoryName, FormulaEvaluator evaluator) {
         String fuel = row.getCell(2).getStringCellValue();
         String techName = getStringCell(row, 3);
         String clusterName = row.getCell(4).getStringCellValue();
@@ -470,7 +471,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                         ? CategoryEnum.POWER
                         : CategoryEnum.NUMBER;
 
-                double value = capacityValue(row, i, horizon, trajectoryName, category);
+                double value = capacityValue(row, i, horizon, trajectoryName, category, evaluator);
 
                 // Ajout des valeurs au checksum
                 checksum.append(rowArea).append("|")
@@ -531,7 +532,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
         return missingAreas;
     }
 
-    private static double capacityValue(Row row, int i, String horizon, String trajectoryFileName, CategoryEnum category) {
+    private static double capacityValue(Row row, int i, String horizon, String trajectoryFileName, CategoryEnum category, FormulaEvaluator evaluator) {
         Cell cell = row.getCell(i);
         if (cell == null || cell.getCellType() == CellType.BLANK) {
             throw BusinessException.builder()
@@ -540,7 +541,17 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
         }
 
         double value;
-        if (cell.getCellType() == CellType.NUMERIC) {
+        if (cell.getCellType() == CellType.FORMULA) {
+            FormulaAndValue formulaAndValue = getFormulaAndValue(cell, evaluator);
+            Double numericValue = formulaAndValue.getNumericValue();
+            if (numericValue == null || Double.isNaN(numericValue)) {
+                throw BusinessException.builder()
+                        .message("The value of power or number of horizon {0} in THERMAL Installed Power trajectory  {1} must be numeric")
+                        .errorMessageArguments(List.of(horizon, trajectoryFileName))
+                        .build();
+            }
+            value = numericValue;
+        } else if (cell.getCellType() == CellType.NUMERIC) {
             value = cell.getNumericCellValue();
         } else {
             try {
