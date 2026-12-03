@@ -1231,6 +1231,50 @@ class ThermalFileProcessorServiceImplTest {
     }
 
     @Test
+    void capacityValue_shouldUseNumericFormulaResultsForPowerAndNumber(@TempDir Path tempDir) throws Exception {
+        Path file = tempDir.resolve("thermal_capacity_numeric_formulas.xlsx");
+        try (var wb = new XSSFWorkbook(); var fos = new FileOutputStream(file.toFile())) {
+            var sheet = wb.createSheet("ThermalClusterCapacity");
+            String[] headers = {"ToUse", "Area", "Fuel", "Technology", "Cluster", "Category",
+                    "2025_01", "2025_02", "2025_03", "2025_04", "2025_05", "2025_06",
+                    "2025_07", "2025_08", "2025_09", "2025_10", "2025_11", "2025_12"};
+            var header = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
+
+            for (int rowNum = 1; rowNum <= 2; rowNum++) {
+                var row = sheet.createRow(rowNum);
+                row.createCell(0).setCellValue(true);
+                row.createCell(1).setCellValue("FR");
+                row.createCell(2).setCellValue("fuel");
+                row.createCell(3).setCellValue("CCGT");
+                row.createCell(4).setCellValue("Cluster1");
+                row.createCell(5).setCellValue(rowNum == 1 ? "power" : "number");
+                for (int col = 6; col < headers.length; col++) row.createCell(col).setCellValue(1.0);
+            }
+            sheet.getRow(1).getCell(6).setCellFormula("100+50");
+            sheet.getRow(2).getCell(6).setCellFormula("G2/10");
+            wb.write(fos);
+        }
+
+        when(areaRepository.findAllByStudyId(any(), any(String.class)))
+                .thenReturn(List.of(AreaEntity.builder().id(1).name("FR").build()));
+        when(thermalClusterRefService.findOrCreateThermalClusterRef(any(), any(), any()))
+                .thenReturn(ThermalClusterRef.builder().name("Cluster1")
+                        .thermalTechnology(ThermalTechnology.builder().name("CCGT").build()).build());
+
+        var capacities = thermalFileProcessorService
+                .buildThermalClusterCapacityValuesList(file, "2025-2026", true, "FR", "CCGT", 1)
+                .getThermalClusterCapacities();
+
+        assertEquals(150.0, capacities.stream()
+                .filter(capacity -> capacity.getCategory() == CategoryEnum.POWER && capacity.getMonthYear().equals("2025_01"))
+                .findFirst().orElseThrow().getValue());
+        assertEquals(15.0, capacities.stream()
+                .filter(capacity -> capacity.getCategory() == CategoryEnum.NUMBER && capacity.getMonthYear().equals("2025_01"))
+                .findFirst().orElseThrow().getValue());
+    }
+
+    @Test
     void capacityValue_shouldThrowWhenNumberCategoryIsNegative(@TempDir Path tempDir) throws Exception {
         Path file = capacityFileWithCell(tempDir, "number", cell -> cell.setCellValue(-1.0));
 
