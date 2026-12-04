@@ -2,6 +2,7 @@ package com.rte_france.antares.datamanager_back.controller;
 
 import com.rte_france.antares.datamanager_back.annotation.CheckStudyGenerationInProgress;
 import com.rte_france.antares.datamanager_back.dto.StudyDTO;
+import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.service.study.StudyService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -73,7 +74,7 @@ public class StudyController {
 
     @PostMapping("/generate")
     @CheckStudyGenerationInProgress
-    public ResponseEntity<Void> generateStudy(@RequestParam Integer id) throws TechnicalException {
+    public ResponseEntity<Void> generateStudy(@RequestParam Integer id) throws TechnicalException, BusinessException {
         studyService.generateStudy(id);
         return new ResponseEntity<>(HttpStatus.CREATED);
     }
