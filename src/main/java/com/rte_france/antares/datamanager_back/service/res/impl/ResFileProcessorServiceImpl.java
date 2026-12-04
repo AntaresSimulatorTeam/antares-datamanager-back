@@ -24,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -1067,12 +1066,8 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
 
         BigDecimal value = parseDecimal(cleaned);
 
-        if (raw.contains("%")) {
-            value = value.divide(BigDecimal.valueOf(100), 10, RoundingMode.HALF_UP);
-        }
-
-        // Arrondi final à 2 décimales
-        return value.setScale(2, RoundingMode.HALF_UP);
+        // 12.5% -> 0.125
+        return raw.contains("%") ? value.movePointLeft(2) : value;
     }
 
     private Optional<TrajectoryEntity> findExistingTrajectory(Path path, String horizon, String area, TrajectoryType trajectoryType, String technology) {

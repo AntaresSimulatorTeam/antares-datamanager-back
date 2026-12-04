@@ -26,7 +26,6 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -43,7 +42,8 @@ import static com.rte_france.antares.datamanager_back.service.res.impl.ResDomain
 public class ResGenerationAssemblerServiceImpl implements ResGenerationAssemblerService {
 
     private static final String IN_RES_GROUP_SUFFIX = " in RES group ";
-    private static final double MAX_COEFF_SUM = 1d;
+    private static final double EXPECTED_COEFF_SUM = 1d;
+    private static final double COEFF_SUM_TOLERANCE = 1e-4; // absobrs 0.01 decimal noise
     private static final String STRING_CLUSTER = "', cluster '";
 
     private final NasFileService nasFileService;
@@ -209,7 +209,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
     ) {
         var zoneWeights = calculateZoneWeights(normalizedGroup, zonalDistributions);
         if (installedPower > 0d) {
-            validateZonalCoefficientSum(normalizedGroup, cluster, zoneWeights);
+            validateZonalCoefficientSum(normalizedGroup, zoneWeights);
         }
 
         var accumulator = new FrAggregationAccumulator(zoneWeights, new LinkedHashMap<>(), new LinkedHashMap<>());
@@ -241,13 +241,13 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
                 ));
     }
 
-    private void validateZonalCoefficientSum(String normalizedGroup, String cluster, Map<String, Double> zoneWeights) {
-        double sum = zoneWeights.values().stream().mapToDouble(Double::doubleValue).sum();
-        if (Math.abs(sum - MAX_COEFF_SUM) > 1e-6) {
+    private void validateZonalCoefficientSum(String normalizedGroup, Map<String, Double> zoneWeights) {
+        double sum = sumCoefficients(zoneWeights);
+        if (!isHundredPercent(sum)) {
             throw BusinessException.builder()
-                    .message("Invalid zonal distribution for RES group {0}, cluster {1}: PECD zone coeffs sum to {2},"
-                            + " but must be equal to exactly 100%. Check the zonal distribution file for this group/cluster and correct the zone percentages so they total exactly 100%.")
-                    .errorMessageArguments(List.of(normalizedGroup, cluster, formatAsPercentage(sum)))
+                    .message("Invalid zonal distribution for RES group {0}: PECD zone coeffs sum to {1},"
+                            + " but must be equal to 100%. Check the zonal distribution file for this group and correct the zone percentages so they total 100%.")
+                    .errorMessageArguments(List.of(normalizedGroup, formatAsPercentage(sum)))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -255,11 +255,11 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
 
     private void validateTechnologyCoefficientSums(String normalizedGroup, String cluster, Map<String, Map<String, Double>> techWeightsByZone) {
         techWeightsByZone.forEach((zone, techWeights) -> {
-            double sum = techWeights.values().stream().mapToDouble(Double::doubleValue).sum();
-            if (Math.abs(sum - MAX_COEFF_SUM) > 1e-6) {
+            double sum = sumCoefficients(techWeights);
+            if (!isHundredPercent(sum)) {
                 throw BusinessException.builder()
                         .message("Invalid technology distribution for RES group {0}, cluster {1}, zone {2}: technology coeffs sum to {3},"
-                                + " but must be equal to exactly 100%. Check the technology distribution file for this zone and correct the technology percentages so they total exactly 100%.")
+                                + " but must be equal to 100%. Check the technology distribution file for this zone and correct the technology percentages so they total 100%.")
                         .errorMessageArguments(List.of(normalizedGroup, cluster, zone, formatAsPercentage(sum)))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -267,8 +267,16 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
         });
     }
 
+    private double sumCoefficients(Map<String, Double> weights) {
+        return weights.values().stream().mapToDouble(Double::doubleValue).sum();
+    }
+
+    private boolean isHundredPercent(double sum) {
+        return Math.abs(sum - EXPECTED_COEFF_SUM) <= COEFF_SUM_TOLERANCE;
+    }
+
     private String formatAsPercentage(double fraction) {
-        return String.format(Locale.ROOT, "%.1f%%", fraction * 100d);
+        return String.format(Locale.ROOT, "%.4f%%", fraction * 100d);
     }
 
     private void processTechnologyEntity(
@@ -633,10 +641,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
-        if (weight > 1d) {
-            weight = weight / 100d;
-        }
-        return BigDecimal.valueOf(weight).setScale(6, RoundingMode.HALF_UP).doubleValue();
+        return weight > 1d ? weight / 100d : weight;
     }
 
     private String toKey(String value) {

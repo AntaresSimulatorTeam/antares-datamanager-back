@@ -332,6 +332,54 @@ class ResGenerationAssemblerServiceImplTest {
         }
 
         @Test
+        void shouldAcceptTechnologyWeightsSummingToOneWithoutRoundingThem() throws IOException {
+            when(nasFileService.readAndSaveMatrixToNas(any(), eq(OUTPUT_DIR), any(), anyBoolean())).thenReturn("fr_solar.arrow");
+            double techWeight = 1d / 3;
+            List<TrajectoryEntity> trajectories = new ArrayList<>(List.of(
+                    createTrajectory(TrajectoryType.RES_LOAD, DEFAULT_TRAJECTORY),
+                    createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 1000)),
+                    createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", 1.0))));
+            for (String tech : List.of("utility", "rooftop", "tracking")) {
+                preparePhysicalFile(DEFAULT_TRAJECTORY, "solar_pv/solar_pv/solar_pv_FR01_" + tech + "_2030_2031.csv");
+                trajectories.add(createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION,
+                        createTech("FR", "solar pv", "FR01", tech, techWeight)));
+            }
+
+            var dto = getGroupPayload(service.assembleResProperties(createStudy(trajectories.toArray(TrajectoryEntity[]::new))), "FR", "solar_pv");
+
+            assertEquals(techWeight, dto.frAggregation().techWeightsByZone().get("FR01").get("utility"));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"99.995", "100.005"})
+        void shouldAcceptZonalSumWithinTolerance(double zonalPercent) throws IOException {
+            preparePhysicalFile(DEFAULT_TRAJECTORY, "solar_pv/solar_pv/solar_pv_FR01_utility_2030_2031.csv");
+            when(nasFileService.readAndSaveMatrixToNas(any(), eq(OUTPUT_DIR), any(), anyBoolean())).thenReturn("fr_solar.arrow");
+            StudyEntity study = createStudy(
+                    createTrajectory(TrajectoryType.RES_LOAD, DEFAULT_TRAJECTORY),
+                    createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 1000)),
+                    createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", zonalPercent)),
+                    createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION,
+                            createTech("FR", "solar pv", "FR01", "solar_pv_utility", 100.0))
+            );
+
+            assertDoesNotThrow(() -> service.assembleResProperties(study));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"99.98, 99.9800%", "100.02, 100.0200%"})
+        void shouldRejectZonalSumOutsideToleranceAndShowItsValue(double zonalPercent, String displayedSum) {
+            StudyEntity study = createStudy(
+                    createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 100)),
+                    createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", zonalPercent))
+            );
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+            assertTrue(ex.getMessage().contains("zonal distribution"));
+            assertEquals(List.of("solar_pv", displayedSum), ex.getErrorMessageArguments());
+        }
+
+        @Test
         void shouldCoverFrTechLoopAndCandidateKeys() throws IOException {
             String fileName = "solar_pv/solar_pv/solar_pv_FR01_utility_2030_2031.csv";
             preparePhysicalFile(DEFAULT_TRAJECTORY, fileName);
