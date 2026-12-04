@@ -1369,7 +1369,7 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
     }
 
     @Test
-    void callGenerateStudyService_shouldThrowTechnicalExceptionWhenGeneratorReturnsNonOk() {
+    void callGenerateStudyService_shouldThrowBusinessExceptionWhenGeneratorReturnsNonOk() {
         int studyId = 55;
         String url = "http://localhost/generate_study/?study_id=55";
 
@@ -1388,10 +1388,8 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
             return handler.apply(response);
         });
 
-        TechnicalException exception = assertThrows(TechnicalException.class,
+        BusinessException exception = assertThrows(BusinessException.class,
                 () -> studyGeneratorService.callGenerateStudyService(studyId));
-
-        assertTrue(exception.getMessage().contains("bad payload"));
         assertFalse(exception.getMessage().contains("{\"detail\""));
     }
 

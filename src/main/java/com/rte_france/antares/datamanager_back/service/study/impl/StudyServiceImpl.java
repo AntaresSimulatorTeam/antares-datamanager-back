@@ -129,7 +129,7 @@ public class StudyServiceImpl implements StudyService {
 
     @Override
     @ExecutionTime("GENERATION_STUDY")
-    public void generateStudy(Integer studyId) throws TechnicalException {
+    public void generateStudy(Integer studyId) throws TechnicalException, BusinessException {
         log.info("Generating study with ID: {}", studyId);
         // Transaction 1 (courte): Marquer comme en génération
         markStudyAsGenerating(studyId);

@@ -542,7 +542,7 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
 
 
     @ExecutionTime("PEGASE_GENERATOR_GENERATION")
-    public void callGenerateStudyService(Integer studyId) {
+    public void callGenerateStudyService(Integer studyId) throws BusinessException {
         log.info("Calling generation service for study id={}", studyId);
         String url = antaresDataManagerProperties.getGeneratorHostUrl() + "/generate_study/?study_id=" + studyId;
 
@@ -569,7 +569,7 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
                         }
                     })
                     .block();
-        } catch (TechnicalException te) {
+        } catch (TechnicalException | BusinessException te) {
             throw te;
         } catch (RuntimeException ex) {
             log.error("Erreur lors de l'appel au générateur pour l'étude {} : {}", studyId, ex.getMessage());

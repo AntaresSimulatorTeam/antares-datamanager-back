@@ -1,6 +1,8 @@
 package com.rte_france.antares.datamanager_back.service.study;
 
 import com.rte_france.antares.datamanager_back.dto.StudyDTO;
+import com.rte_france.antares.datamanager_back.exception.BusinessException;
+import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.repository.model.StudyEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
