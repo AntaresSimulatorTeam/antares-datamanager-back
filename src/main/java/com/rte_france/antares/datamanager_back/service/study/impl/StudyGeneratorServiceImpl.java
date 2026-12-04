@@ -564,7 +564,7 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
                                                 .replace("\"}", "")
                                                 .trim();
                                         log.error(msg);
-                                        return Mono.error(TechnicalException.builder().message(msg).build());
+                                        return Mono.error(BusinessException.builder().message(msg).build());
                                     });
                         }
                     })
