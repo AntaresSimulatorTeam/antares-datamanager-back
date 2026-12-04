@@ -51,7 +51,7 @@ public class ExcelCommonValidator {
 
             List<String> actualColumns = extractActualColumns(headerRow);
             validateColumns(fileType, actualColumns, horizon, trajectoryType);
-            checkAllRowsHaveValues(sheet, fileType.getColumnCount(), horizon, trajectoryType);
+            checkAllRowsHaveValues(sheet, fileType.getColumnCount(), horizon, trajectoryType, path.getFileName().toString());
 
         } catch (IOException e) {
             throw TechnicalException.builder()
@@ -142,8 +142,9 @@ public class ExcelCommonValidator {
      *                       must not be {@code null}.
      * @throws BusinessException if any cell in the sheet is empty and throws detailed information about affected rows.
      */
-    private static void checkAllRowsHaveValues(Sheet sheet, int columnCount, String horizon, String trajectoryType) {
+    private static void checkAllRowsHaveValues(Sheet sheet, int columnCount, String horizon, String trajectoryType, String trajectoryName) {
         Set<String> emptyRowIdentifiers = new TreeSet<>();
+        List<String> emptyHvdcCells = new ArrayList<>();
 
         List<String> emptyCells = IntStream.rangeClosed(1, sheet.getLastRowNum())
                 .mapToObj(sheet::getRow)
@@ -176,6 +177,9 @@ public class ExcelCommonValidator {
                                         if (headerCell != null && headerCell.getCellType() == CellType.STRING) {
                                             String columnName = headerCell.getStringCellValue();
                                             if (columnName.toLowerCase(Locale.ROOT).startsWith("hvdc")) {
+                                                if (!emptyHvdcCells.contains(finalIdentifier)) {
+                                                    emptyHvdcCells.add(finalIdentifier);
+                                                }
                                                 return null;
                                             }
                                         }
@@ -188,7 +192,7 @@ public class ExcelCommonValidator {
                             .filter(Objects::nonNull);
                 })
                 .toList();
-
+        
         if (!emptyCells.isEmpty()) {
             String identifiersMessage = String.join(", ", emptyRowIdentifiers);
 
@@ -199,6 +203,16 @@ public class ExcelCommonValidator {
                             identifiersMessage,
                             horizon,
                             trajectoryType))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
+        }
+        if (!emptyHvdcCells.isEmpty()) {
+            String identifiersHvdcMessage = String.join(", ", emptyHvdcCells);
+            throw BusinessException.builder()
+                    .message("Missing values in HVDC values for links {0} in {1} trajectory")
+                    .errorMessageArguments(List.of(
+                            identifiersHvdcMessage,
+                            trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
