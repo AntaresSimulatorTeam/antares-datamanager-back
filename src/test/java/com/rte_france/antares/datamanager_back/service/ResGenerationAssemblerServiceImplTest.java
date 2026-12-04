@@ -332,6 +332,55 @@ class ResGenerationAssemblerServiceImplTest {
         }
 
         @Test
+        void shouldAcceptTechnologyWeightsSummingToOneWithoutRoundingThem() throws IOException {
+            when(nasFileService.readAndSaveMatrixToNas(any(), eq(OUTPUT_DIR), any(), anyBoolean())).thenReturn("fr_solar.arrow");
+            double techWeight = 1d / 3;
+            List<TrajectoryEntity> trajectories = new ArrayList<>(List.of(
+                    createTrajectory(TrajectoryType.RES_LOAD, DEFAULT_TRAJECTORY),
+                    createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 1000)),
+                    createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", 1.0))));
+            for (String tech : List.of("utility", "rooftop", "tracking")) {
+                preparePhysicalFile(DEFAULT_TRAJECTORY, "solar_pv/solar_pv/solar_pv_FR01_" + tech + "_2030_2031.csv");
+                trajectories.add(createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION,
+                        createTech("FR", "solar pv", "FR01", tech, techWeight)));
+            }
+
+            var dto = getGroupPayload(service.assembleResProperties(createStudy(trajectories.toArray(TrajectoryEntity[]::new))), "FR", "solar_pv");
+
+            assertEquals(techWeight, dto.frAggregation().techWeightsByZone().get("FR01").get("utility"));
+        }
+
+        @Test
+        void shouldAcceptSumOffByDoubleNoiseOnly() throws IOException {
+            when(nasFileService.readAndSaveMatrixToNas(any(), eq(OUTPUT_DIR), any(), anyBoolean())).thenReturn("fr_solar.arrow");
+            List<TrajectoryEntity> trajectories = new ArrayList<>(List.of(
+                    createTrajectory(TrajectoryType.RES_LOAD, DEFAULT_TRAJECTORY),
+                    createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 1000)),
+                    createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", 100))));
+            // In this order, 0.3 + 0.6 + 0.1 is 0.9999999999999999 in double
+            for (var tech : List.of(Map.entry("utility", 30d), Map.entry("rooftop", 60d), Map.entry("tracking", 10d))) {
+                preparePhysicalFile(DEFAULT_TRAJECTORY, "solar_pv/solar_pv/solar_pv_FR01_" + tech.getKey() + "_2030_2031.csv");
+                trajectories.add(createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION,
+                        createTech("FR", "solar pv", "FR01", tech.getKey(), tech.getValue())));
+            }
+
+            assertDoesNotThrow(() -> service.assembleResProperties(createStudy(trajectories.toArray(TrajectoryEntity[]::new))));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"99.99, 99.99%", "100.5, 100.5%"})
+        void shouldRejectZonalSumNotExactlyHundredAndShowItsValue(double zonalPercent, String displayedSum) {
+            StudyEntity study = createStudy(
+                    createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 100)),
+                    createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", zonalPercent))
+            );
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+            assertTrue(ex.getMessage().contains("zonal distribution"));
+            assertEquals(List.of("solar_pv", displayedSum), ex.getErrorMessageArguments());
+        }
+
+        @Test
         void shouldCoverFrTechLoopAndCandidateKeys() throws IOException {
             String fileName = "solar_pv/solar_pv/solar_pv_FR01_utility_2030_2031.csv";
             preparePhysicalFile(DEFAULT_TRAJECTORY, fileName);
