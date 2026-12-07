@@ -277,7 +277,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
     }
 
     private String formatAsPercentage(double fraction) {
-        return new BigDecimal(fraction * 100d, new MathContext(12)).stripTrailingZeros().toPlainString() + "%";
+        return BigDecimal.valueOf(fraction * 100d).round(new MathContext(12)).stripTrailingZeros().toPlainString() + "%";
     }
 
     private void processTechnologyEntity(
