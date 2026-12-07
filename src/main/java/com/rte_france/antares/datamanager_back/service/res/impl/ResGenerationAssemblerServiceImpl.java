@@ -41,6 +41,21 @@ import static com.rte_france.antares.datamanager_back.service.res.impl.ResDomain
 @Service
 @RequiredArgsConstructor
 public class ResGenerationAssemblerServiceImpl implements ResGenerationAssemblerService {
+    private static final String ERROR_RES_NO_LOAD_FACTOR_SERIES_FOR_AREA_AND_GROUP = "No load-factor series found for area '{0}', group '{1}{2}{3}'. Link a load-factor trajectory that contains a series file for this area and group.";
+    private static final String ERROR_RES_GENERATE_ARROW_FILE_FAILED = "Could not generate RES arrow file from ";
+    private static final String ERROR_RES_ZONAL_DISTRIBUTION_INVALID_SUM = "Invalid zonal distribution for RES group {0}: PECD zone coeffs sum to {1}, but must be equal to 100%. Check the zonal distribution file for this group and correct the zone percentages so they total 100%.";
+    private static final String ERROR_RES_TECHNOLOGY_DISTRIBUTION_INVALID_SUM = "Invalid technology distribution for RES group {0}, cluster {1}, zone {2}: technology coeffs sum to {3}, but must be equal to 100%. Check the technology distribution file for this zone and correct the technology percentages so they total 100%.";
+    private static final String ERROR_RES_FR_AGGREGATION_INVALID_OR_MISSING_ZONE = "Invalid or missing zone for FR aggregation (group: {0}, cluster: {1}, tech: {2})";
+    private static final String ERROR_RES_FR_AGGREGATION_INVALID_OR_MISSING_GROUP = "Invalid or missing group for FR aggregation (zone: {0}, cluster: {1}, tech: {2})";
+    private static final String ERROR_RES_NO_LOAD_FACTOR_SERIES_FOR_FR_ZONE_AND_TECH = "No load-factor series found for FR zone '{0}{1}{2}', technology '{3}'. The load-factor trajectory must include a series file for this zone and technology.";
+    private static final String ERROR_RES_MISSING_FR_AGGREGATION_DATA = "Missing FR aggregation data for RES group {0}, cluster {1}";
+    private static final String ERROR_RES_MISSING_FR_TECHNOLOGY_MAPPING = "Missing FR technology mapping for zone {0}{1}{2}, cluster {3}";
+    private static final String ERROR_RES_LIST_LOAD_TRAJECTORY_FILES_FAILED = "Could not list RES load trajectory files for ";
+    private static final String ERROR_RES_INVALID_LOAD_TRAJECTORY_PATH = "Invalid RES load trajectory path: ";
+    private static final String ERROR_RES_INVALID_FR_ZONE_KEY = "Invalid FR zone key: ";
+    private static final String ERROR_RES_MISSING_WEIGHT = "Missing RES {0} weight for {1}/{2}";
+    private static final String ERROR_RES_NEGATIVE_WEIGHT_FORBIDDEN = "Negative RES {0} weight is forbidden for {1}/{2}";
+    private static final String ERROR_RES_MULTIPLE_LOAD_FACTOR_SERIES = "Multiple load-factor series found for area '{0}', group '{1}{2}{3}'. Two trajectories linked to this area, group and cluster both contain a series for it: trajectory '{4}' and trajectory '{5}'. Only one trajectory should provide a load-factor series per area, RES group and cluster. (conflicting file: '{6}')";
 
     private static final String IN_RES_GROUP_SUFFIX = " in RES group ";
     // The sum must be exactly 100%, this is just for absorbing float noise
@@ -116,8 +131,8 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
         }
 
         throw BusinessException.builder()
-                .message("No load-factor series found for area '" + area + "', group '" + group
-                        + STRING_CLUSTER + cluster + "'. Link a load-factor trajectory that contains a series file for this area and group.")
+                .errorMessageArguments(List.of(area, group, STRING_CLUSTER, cluster))
+                .message(ERROR_RES_NO_LOAD_FACTOR_SERIES_FOR_AREA_AND_GROUP)
                 .httpStatus(HttpStatus.BAD_REQUEST)
                 .build();
     }
@@ -128,7 +143,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
                 return nasFileService.readAndSaveMatrixToNas(filePath, antaresDataManagerProperties.getResTsOutputDirectory(), null, true);
             } catch (IOException e) {
                 throw TechnicalException.builder()
-                        .message("Could not generate RES arrow file from " + filePath)
+                        .message(ERROR_RES_GENERATE_ARROW_FILE_FAILED + filePath)
                         .cause(e)
                         .build();
             }
@@ -246,8 +261,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
         double sum = sumCoefficients(zoneWeights);
         if (!isHundredPercent(sum)) {
             throw BusinessException.builder()
-                    .message("Invalid zonal distribution for RES group {0}: PECD zone coeffs sum to {1},"
-                            + " but must be equal to 100%. Check the zonal distribution file for this group and correct the zone percentages so they total 100%.")
+                    .message(ERROR_RES_ZONAL_DISTRIBUTION_INVALID_SUM)
                     .errorMessageArguments(List.of(normalizedGroup, formatAsPercentage(sum)))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -259,8 +273,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             double sum = sumCoefficients(techWeights);
             if (!isHundredPercent(sum)) {
                 throw BusinessException.builder()
-                        .message("Invalid technology distribution for RES group {0}, cluster {1}, zone {2}: technology coeffs sum to {3},"
-                                + " but must be equal to 100%. Check the technology distribution file for this zone and correct the technology percentages so they total 100%.")
+                        .message(ERROR_RES_TECHNOLOGY_DISTRIBUTION_INVALID_SUM)
                         .errorMessageArguments(List.of(normalizedGroup, cluster, zone, formatAsPercentage(sum)))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -312,14 +325,16 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
     ) {
         if (zone == null) {
             throw BusinessException.builder()
-                    .message("Invalid or missing zone for FR aggregation (group: " + group + ", cluster: " + cluster + ", tech: " + technology + ")")
+                    .errorMessageArguments(List.of(group, cluster, technology))
+                    .message(ERROR_RES_FR_AGGREGATION_INVALID_OR_MISSING_ZONE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
         String normGroup = toKey(group);
         if (normGroup == null) {
             throw BusinessException.builder()
-                    .message("Invalid or missing group for FR aggregation (zone: " + zone + ", cluster: " + cluster + ", tech: " + technology + ")")
+                    .errorMessageArguments(List.of(zone, cluster, technology))
+                    .message(ERROR_RES_FR_AGGREGATION_INVALID_OR_MISSING_GROUP)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -336,9 +351,8 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
         }
 
         throw BusinessException.builder()
-                .message("No load-factor series found for FR zone '" + zone + STRING_CLUSTER + cluster
-                        + "', technology '" + technology
-                        + "'. The load-factor trajectory must include a series file for this zone and technology.")
+                .errorMessageArguments(List.of(zone, STRING_CLUSTER, cluster, technology))
+                .message(ERROR_RES_NO_LOAD_FACTOR_SERIES_FOR_FR_ZONE_AND_TECH)
                 .httpStatus(HttpStatus.BAD_REQUEST)
                 .build();
     }
@@ -355,7 +369,8 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
 
         if (accumulator.zoneWeights().isEmpty()) {
             throw BusinessException.builder()
-                    .message("Missing FR aggregation data for RES group " + normalizedGroup + ", cluster " + cluster)
+                    .errorMessageArguments(List.of(normalizedGroup, cluster))
+                    .message(ERROR_RES_MISSING_FR_AGGREGATION_DATA)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -380,7 +395,8 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
                     log.debug("Missing FR technology rows for active zone {} in RES group {}, cluster {}", zone, normalizedGroup, cluster);
                 }
                 throw BusinessException.builder()
-                        .message("Missing FR technology mapping for zone " + zone + IN_RES_GROUP_SUFFIX + normalizedGroup + ", cluster " + cluster)
+                        .errorMessageArguments(List.of(zone, IN_RES_GROUP_SUFFIX, normalizedGroup, cluster))
+                        .message(ERROR_RES_MISSING_FR_TECHNOLOGY_MAPPING)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -475,7 +491,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             }
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Could not list RES load trajectory files for " + scanContext.trajectoryFileName())
+                    .message(ERROR_RES_LIST_LOAD_TRAJECTORY_FILES_FAILED + scanContext.trajectoryFileName())
                     .cause(e)
                     .build();
         }
@@ -487,14 +503,14 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             trajectoryRoot = pathSecurityUtil.resolveSafePath(base, scanContext.trajectoryFileName());
         } catch (BusinessException e) {
             throw TechnicalException.builder()
-                    .message("Invalid RES load trajectory path: " + scanContext.trajectoryFileName())
+                    .message(ERROR_RES_INVALID_LOAD_TRAJECTORY_PATH + scanContext.trajectoryFileName())
                     .cause(e)
                     .build();
         }
 
         if (!Files.exists(trajectoryRoot)) {
             throw BusinessException.builder()
-                    .message("Invalid RES load trajectory path: " + scanContext.trajectoryFileName())
+                    .message(ERROR_RES_INVALID_LOAD_TRAJECTORY_PATH + scanContext.trajectoryFileName())
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -620,7 +636,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
         String normalized = zone == null ? "" : zone.trim().toUpperCase(Locale.ROOT);
         if (normalized.isBlank() || !normalized.matches("FR\\d+")) {
             throw BusinessException.builder()
-                    .message("Invalid FR zone key: " + zone)
+                    .message(ERROR_RES_INVALID_FR_ZONE_KEY + zone)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -631,14 +647,16 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
     private double normalizeWeight(Number rawWeight, String weightType, String zone, String key) {
         if (rawWeight == null) {
             throw BusinessException.builder()
-                    .message("Missing RES " + weightType + " weight for " + zone + "/" + key)
+                    .errorMessageArguments(List.of(weightType, zone, key))
+                    .message(ERROR_RES_MISSING_WEIGHT)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
         double weight = rawWeight.doubleValue();
         if (weight < 0) {
             throw BusinessException.builder()
-                    .message("Negative RES " + weightType + " weight is forbidden for " + zone + "/" + key)
+                    .errorMessageArguments(List.of(weightType, zone, key))
+                    .message(ERROR_RES_NEGATIVE_WEIGHT_FORBIDDEN)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -673,12 +691,9 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
         if (rp > ep) return replacement;
         if (ep > rp) return existing;
         throw BusinessException.builder()
-                .message("Multiple load-factor series found for area '" + existing.area() + "', group '" + existing.group()
-                        + STRING_CLUSTER + existing.cluster()
-                        + "'. Two trajectories linked to this area, group and cluster both contain a series for it:"
-                        + " trajectory '" + existing.trajectoryFileName() + "' and trajectory '" + replacement.trajectoryFileName() + "'."
-                        + " Only one trajectory should provide a load-factor series per area, RES group and cluster."
-                        + " (conflicting file: '" + existing.sourceKey() + "')")
+                .errorMessageArguments(List.of(existing.area(), existing.group(), STRING_CLUSTER, existing.cluster(), existing.trajectoryFileName(),
+                        replacement.trajectoryFileName(), existing.sourceKey()))
+                .message(ERROR_RES_MULTIPLE_LOAD_FACTOR_SERIES)
                 .httpStatus(HttpStatus.BAD_REQUEST)
                 .build();
     }

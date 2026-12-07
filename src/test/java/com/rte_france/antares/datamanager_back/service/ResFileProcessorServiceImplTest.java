@@ -1373,15 +1373,15 @@ class ResFileProcessorServiceImplTest {
             when(trajectoryService.getDirectoryByTrajectoryType(TrajectoryType.RES_LOAD, AREA_FR, null))
                     .thenReturn(DIRECTORY_RES_LOAD);
 
-            // WHEN & THEN
-            assertThatThrownBy(() ->
-                    resFileProcessorServiceImpl.processLoadFactorResFile(
+            BusinessException exception = assertThrows(BusinessException.class, () ->  resFileProcessorServiceImpl.processLoadFactorResFile(
                             TRAJECTORY_NAME, HORIZON_2029_2030, STUDY_ID, AREA_FR, null
-                    ))
-                    .isInstanceOf(BusinessException.class)
-                    .hasMessageContaining("Missing required technologies")
-                    .hasMessageContaining("wind offshore")
-                    .hasMessageContaining("solar thermo");
+                    ));
+
+            assertAll(
+                    () -> assertTrue(exception.getMessage().contains("Missing required technologies")),
+                    () -> assertTrue(exception.getErrorMessageArguments().contains("wind offshore, solar thermo")),
+                    () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+            );
         }
 
         @Test
@@ -1424,14 +1424,15 @@ class ResFileProcessorServiceImplTest {
             when(trajectoryService.getDirectoryByTrajectoryType(TrajectoryType.RES_LOAD, AREA_FR, null))
                     .thenReturn(DIRECTORY_RES_LOAD);
 
-            // WHEN & THEN
-            assertThatThrownBy(() ->
-                    resFileProcessorServiceImpl.processLoadFactorResFile(
-                            TRAJECTORY_NAME, HORIZON_2029_2030, STUDY_ID, AREA_FR, null
-                    ))
-                    .isInstanceOf(BusinessException.class)
-                    .hasMessageContaining("Missing required technologies")
-                    .hasMessageContaining("solar thermo");
+            BusinessException exception = assertThrows(BusinessException.class, () -> resFileProcessorServiceImpl.processLoadFactorResFile(
+                    TRAJECTORY_NAME, HORIZON_2029_2030, STUDY_ID, AREA_FR, null
+            ));
+
+            assertAll(
+                    () -> assertTrue(exception.getMessage().contains("Missing required technologies")),
+                    () -> assertTrue(exception.getErrorMessageArguments().contains("solar thermo")),
+                    () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+            );
         }
 
         @Test
