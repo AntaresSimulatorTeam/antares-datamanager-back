@@ -371,14 +371,14 @@ class UtilsTest {
             }
         }
 
-        TechnicalException ex = assertThrows(
+        TechnicalException exception = assertThrows(
                 TechnicalException.class,
                 () -> Utils.computeSheetChecksum(file.toString(), "2030-2031")
         );
 
-        assertTrue(
-                ex.getMessage().startsWith("Feuille '2030-2031' non trouvée"),
-                "Unexpected exception message: " + ex.getMessage()
+        assertAll(
+                () -> assertTrue(exception.getMessage().startsWith("Feuille '{0}' non trouvée"), "Unexpected exception message: " + exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("2030-2031"))
         );
     }
 
@@ -394,14 +394,14 @@ class UtilsTest {
             try (var fos = new FileOutputStream(file.toFile())) { wb.write(fos); }
         }
 
-        TechnicalException ex = assertThrows(
+        TechnicalException exception = assertThrows(
                 TechnicalException.class,
                 () -> Utils.computeChecksumByType(file, TrajectoryType.LINK, horizon, null)
         );
 
-        assertTrue(
-                ex.getMessage().startsWith("Header row missing in sheet 'parameters'"),
-                "Unexpected exception message: " + ex.getMessage()
+        assertAll(
+                () -> assertTrue(exception.getMessage().startsWith("Header row missing in sheet '{0}'"), "Unexpected exception message: " + exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("parameters"))
         );
     }
     @Test
