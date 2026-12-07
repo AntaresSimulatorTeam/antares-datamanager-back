@@ -27,34 +27,25 @@ public class HydroCoherenceCheckServiceImpl implements HydroCoherenceCheckServic
     private final HydroSeriesRepository hydroSeriesRepository;
 
     protected static final String HYDRO_SERIES_INFLOWS_MOD = "mod";
-    private static final String MISSING_AREAS_MESSAGE = "Missing areas in {0} file in {1} trajectory {2}";
+    private static final String MISSING_AREAS_MESSAGE = "Missing areas {0} in {1} file in {2} trajectory {3}";
 
     @Override
     public void checkHydroSeriesTrajectoriesConsistency(Integer studyId, List<String> areasInHydroSeriesFiles, String areaParam, String trajectoryToUse, String seriesTrajectoryType) {
         String targetTpType = getAssociatedTechnicalType(seriesTrajectoryType);
         boolean isPsp = HydroTypeHelper.isPsp(TrajectoryType.valueOf(seriesTrajectoryType));
         TrajectoryEntity tpTrajectory = trajectoryRepository.findLatestByStudyIdAndAreaAndType(studyId, areaParam, targetTpType);
-            if (tpTrajectory != null) {
-                List<String> areasInHydroAllocationEntities = getAreasInHydroAllocationAreas(tpTrajectory.getId());
-                boolean isHydroAllocationTrajectoryHasAreas = containsAllAreas(areasInHydroAllocationEntities, areasInHydroSeriesFiles);
-                if (isHydroAllocationTrajectoryHasAreas) {
-                    List<String> areasInHydroParametersEntities = getAreasInHydroParametersAreas(tpTrajectory.getId());
-                    boolean isHydroParametersTrajectoryHasAreas = containsAllAreas(areasInHydroParametersEntities, areasInHydroSeriesFiles);
-                    if (!isHydroParametersTrajectoryHasAreas) {
-                        throw BusinessException.builder()
-                                .errorMessageArguments(List.of("hydroParameters", HydroTypeHelper.getTechnicalParametersLabel(isPsp), trajectoryToUse))
-                                .message(MISSING_AREAS_MESSAGE)
-                                .httpStatus(HttpStatus.BAD_REQUEST)
-                                .build();
-                    }
-                } else {
-                    throw BusinessException.builder()
-                            .errorMessageArguments(List.of("hydroAllocation", HydroTypeHelper.getTechnicalParametersLabel(isPsp), trajectoryToUse))
-                            .message(MISSING_AREAS_MESSAGE)
-                            .httpStatus(HttpStatus.BAD_REQUEST)
-                            .build();
-                }
+        if (tpTrajectory != null) {
+            List<String> areasInHydroAllocationEntities = getAreasInHydroAllocationAreas(tpTrajectory.getId());
+            List<String> missingAreas = missingAreas(areasInHydroAllocationEntities, areasInHydroSeriesFiles);
+            if (!missingAreas.isEmpty()) {
+                throw missingAreasException(missingAreas, "hydroAllocation", isPsp, trajectoryToUse);
             }
+            List<String> areasInHydroParametersEntities = getAreasInHydroParametersAreas(tpTrajectory.getId());
+            missingAreas = missingAreas(areasInHydroParametersEntities, areasInHydroSeriesFiles);
+            if (!missingAreas.isEmpty()) {
+                throw missingAreasException(missingAreas, "hydroParameters", isPsp, trajectoryToUse);
+            }
+        }
     }
 
     @Override
@@ -64,15 +55,11 @@ public class HydroCoherenceCheckServiceImpl implements HydroCoherenceCheckServic
         TrajectoryEntity seriesTrajectory = trajectoryRepository.findLatestByStudyIdAndAreaAndType(studyId, areaParam, targetSeriesType);
         if (seriesTrajectory != null) {
             List<String> areasModInHydroSeriesTrajectory = getAreasInHydroSeriesModFiles(seriesTrajectory.getId());
-            boolean isHydroSeriesTrajectoryHasTPAreas = containsAllAreas(areasTPFiles, areasModInHydroSeriesTrajectory);
+            List<String> missingAreas = missingAreas(areasTPFiles, areasModInHydroSeriesTrajectory);
 
-            if (!isHydroSeriesTrajectoryHasTPAreas) {
+            if (!missingAreas.isEmpty()) {
                 String childLabel = Objects.equals(childTrajectoryType, TrajectoryType.HYDRO_ALLOCATION.name()) ? "hydroAllocation" : "hydroParameters";
-                throw BusinessException.builder()
-                        .errorMessageArguments(List.of(childLabel, HydroTypeHelper.getTechnicalParametersLabel(isPsp), trajectoryToUse))
-                        .message(MISSING_AREAS_MESSAGE)
-                        .httpStatus(HttpStatus.BAD_REQUEST)
-                        .build();
+                throw missingAreasException(missingAreas, childLabel, isPsp, trajectoryToUse);
             }
         }
     }
@@ -86,9 +73,17 @@ public class HydroCoherenceCheckServiceImpl implements HydroCoherenceCheckServic
                 .toList();
     }
 
-    private boolean containsAllAreas(List<String> container, List<String> elements) {
-        return elements.stream()
-                .allMatch(e -> AreaNaming.containsArea(container, e));
+    private List<String> missingAreas(List<String> container, List<String> elements) {
+        return AreaNaming.missingAreas(elements, AreaNaming.toAreaKeys(container));
+    }
+
+    private BusinessException missingAreasException(List<String> missingAreas, String fileLabel, boolean isPsp, String trajectoryToUse) {
+        return BusinessException.builder()
+                .errorMessageArguments(List.of(String.join(", ", missingAreas), fileLabel,
+                        HydroTypeHelper.getTechnicalParametersLabel(isPsp), trajectoryToUse))
+                .message(MISSING_AREAS_MESSAGE)
+                .httpStatus(HttpStatus.BAD_REQUEST)
+                .build();
     }
 
     public List<String> getAreasInHydroAllocationAreas(Integer trajectoryId) {
