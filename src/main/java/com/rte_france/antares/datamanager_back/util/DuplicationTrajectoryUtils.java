@@ -25,7 +25,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @UtilityClass
 public class DuplicationTrajectoryUtils {
-
+    private static final String ERROR_AREA_TRAJECTORY_NOT_FOUND_FOR_HORIZON = "AREA trajectory {0} does not exist for horizon {1}";
+    private static final String ERROR_AREA_ME_TRAJECTORY_NOT_FOUND_FOR_HORIZON = "AREA_ME trajectory {0} does not exist for horizon {1}";
 
     public static final List<TrajectoryType> SUPPORTED_TRAJECTORY_TYPES = List.of(
             TrajectoryType.LINK,
@@ -63,7 +64,7 @@ public class DuplicationTrajectoryUtils {
 
         if (availableAreaTrajectory == null) {
             throw BusinessException.builder()
-                    .message("AREA trajectory {0} does not exist for horizon {1}")
+                    .message(ERROR_AREA_TRAJECTORY_NOT_FOUND_FOR_HORIZON)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .errorMessageArguments(List.of(existingAreaTrajectory !=null ? existingAreaTrajectory.getFileName() : "", horizon))
                     .build();
@@ -79,7 +80,7 @@ public class DuplicationTrajectoryUtils {
 
         if (areaMeTrajectory != null && availableAreaMeTrajectory == null) {
             throw BusinessException.builder()
-                    .message("AREA_ME trajectory {0} does not exist for horizon {1}")
+                    .message(ERROR_AREA_ME_TRAJECTORY_NOT_FOUND_FOR_HORIZON)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .errorMessageArguments(List.of(areaMeTrajectory.getFileName(), horizon))
                     .build();
