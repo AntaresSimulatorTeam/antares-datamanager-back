@@ -34,7 +34,7 @@ public class ThermalSpecificParametersEntity extends ThermalBaseEntity {
     private Double spinning;
 
     @Column(name = "efficiency")
-    private Double efficiency;
+    private BigDecimal efficiency;
 
     @Column(name = "fo_rate")
     private Double foRate;

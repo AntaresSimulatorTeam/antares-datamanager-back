@@ -24,6 +24,7 @@ import org.mockito.MockitoAnnotations;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -274,7 +275,7 @@ class ThermalSpecificFileProcessorServiceImplTest {
         assertEquals(10, e.getMinStableGeneration());
         assertEquals(1.5, e.getSpinning());
         assertEquals(0.11, e.getF1());
-        assertEquals(0.42, e.getEfficiency());
+        assertEquals(BigDecimal.valueOf(0.42), e.getEfficiency());
         assertEquals(210.00, e.getP12());
     }
 
