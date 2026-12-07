@@ -41,6 +41,27 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class ResFileProcessorServiceImpl implements ResFileProcessorService {
+    private static final String ERROR_RES_INSTALLED_POWER_PROCESS_FAILED = "Could not process RES installed power trajectory";
+    private static final String ERROR_RES_INVALID_FILE_PECD_ZONE_REQUIRED = "Invalid file detected in trajectory {0}. " +
+            "Zonal areas ({1}) must include a PECD zone (e.g. {2}). File found: {3}";
+    private static final String ERROR_RES_NO_SUBDIRECTORY_WITH_CSV_FOR_TECHNOLOGY = "No subdirectory with CSV files found for technology: ";
+    private static final String ERROR_RES_TECHNOLOGY_DISTRIBUTION_IMPORT_FAILED = "Could not import RES technology distribution trajectory";
+    private static final String ERROR_RES_ZONAL_DISTRIBUTION_IMPORT_FAILED = "Could not import RES zonal distribution trajectory";
+    private static final String ERROR_RES_LOAD_FACTOR_FOLDER_NOT_FOUND = "Trajectory folder not found for load factor res trajectory: ";
+    private static final String ERROR_LOAD_FACTOR_MISC_MISSING_REQUIRED_TECHNOLOGIES = "Missing required technologies for load factor misc trajectory '{0}'. " +
+            "The following technologies are required with at least one subdirectory containing CSV files: {1}";
+    private static final String ERROR_RES_NO_TECHNOLOGY_FOLDER_FOUND = "No technology folder found for: ";
+    private static final String ERROR_RES_INVALID_TRAJECTORY_PATH = "Invalid trajectory path: ";
+    private static final String ERROR_RES_NO_FR_CAPACITY_FILE_IN_DIRECTORY = "No FR res capacity file found in directory: ";
+    private static final String ERROR_RES_CAPACITY_DUPLICATE_ROW = "Duplicate row detected in RES capacity trajectory {0} for {1} {2}, group {3}, cluster {4}. " +
+            "Only one row is allowed per {1}/group/cluster combination for the selected horizon.";
+    private static final String ERROR_RES_ZONAL_DISTRIBUTION_DUPLICATE_ROW = "Duplicate row detected in RES zonal distribution trajectory {0} for area {1}, PECD zone {2}, group {3}. " +
+            "Only one row is allowed per area/PECD zone/group for the selected horizon.";
+    private static final String ERROR_RES_TECHNOLOGY_DISTRIBUTION_DUPLICATE_ROW = "Duplicate row detected in RES technology distribution trajectory {0} for area {1}, PECD zone {2}, group {3}, cluster {4}, technology {5}. " +
+            "Only one row is allowed per area/PECD zone/group/cluster/technology for the selected horizon.";
+    private static final String ERROR_RES_INVALID_PECD_ZONE = "Invalid PECD zone {0} in RES trajectory {1}. Expected a zone numbered 01 to 26 for: {2}.";
+    private static final String ERROR_RES_WRONG_GROUP_IN_NODE_COLUMN = "Wrong group {0} in the 'node' column of {1} trajectory {2}";
+    private static final String ERROR_RES_TECHNOLOGY_DISTRIBUTION_AREA_REQUIRED = "Area column must be specified for all rows in RES technology distribution trajectory {0}";
     private final TrajectoryRepository trajectoryRepository;
     private final UserService userService;
     private final AreaRepository areaRepository;
@@ -87,7 +108,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
                                 TrajectoryType.RES_CAPACITY);
                     } catch (IOException e) {
                         throw BusinessException.builder()
-                                .message("Could not process RES installed power trajectory")
+                                .message(ERROR_RES_INSTALLED_POWER_PROCESS_FAILED)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build();
                     }
@@ -157,7 +178,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
                 String exampleZone = ResDomainRules.ZONAL_AREAS.iterator().next() + "01";
 
                 throw BusinessException.builder()
-                        .message("Invalid file detected in trajectory {0}. Zonal areas ({1}) must include a PECD zone (e.g. {2}). File found: {3}")
+                        .message(ERROR_RES_INVALID_FILE_PECD_ZONE_REQUIRED)
                         .errorMessageArguments(List.of(
                                 trajectoryToUse,
                                 zonalAreasStr,
@@ -207,7 +228,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
 
         if (!hasValidSubFolder) {
             throw BusinessException.builder()
-                    .message("No subdirectory with CSV files found for technology: " + technology)
+                    .message(ERROR_RES_NO_SUBDIRECTORY_WITH_CSV_FOR_TECHNOLOGY + technology)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -259,7 +280,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
             );
          } catch (IOException e) {
               throw BusinessException.builder()
-                      .message("Could not import RES technology distribution trajectory")
+                      .message(ERROR_RES_TECHNOLOGY_DISTRIBUTION_IMPORT_FAILED)
                       .httpStatus(HttpStatus.BAD_REQUEST)
                       .build();
           }
@@ -324,7 +345,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
              );
          } catch (IOException e) {
              throw BusinessException.builder()
-                     .message("Could not import RES zonal distribution trajectory")
+                     .message(ERROR_RES_ZONAL_DISTRIBUTION_IMPORT_FAILED)
                      .httpStatus(HttpStatus.BAD_REQUEST)
                      .build();
          }
@@ -358,7 +379,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
 
         if (!Files.exists(trajectoryFolder)) {
             throw BusinessException.builder()
-                    .message("Trajectory folder not found for load factor res trajectory: " + trajectoryToUse)
+                    .message(ERROR_RES_LOAD_FACTOR_FOLDER_NOT_FOUND + trajectoryToUse)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -393,9 +414,8 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
 
         if (!missingTechnologies.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Missing required technologies for load factor misc trajectory '" + trajectoryToUse
-                            + "'. The following technologies are required with at least one subdirectory containing CSV files: "
-                            + String.join(", ", missingTechnologies))
+                    .errorMessageArguments(List.of(trajectoryToUse, String.join(", ", missingTechnologies)))
+                    .message(ERROR_LOAD_FACTOR_MISC_MISSING_REQUIRED_TECHNOLOGIES)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -465,7 +485,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
 
         if (!Files.exists(techFolder)) {
             throw BusinessException.builder()
-                    .message("No technology folder found for: " + technology)
+                    .message(ERROR_RES_NO_TECHNOLOGY_FOLDER_FOUND + technology)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -494,7 +514,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
 
             if (!folderPath.startsWith(directoryPath)) {
                 throw BusinessException.builder()
-                        .message("Invalid trajectory path: " + trajectoryToUse)
+                        .message(ERROR_RES_INVALID_TRAJECTORY_PATH + trajectoryToUse)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -505,7 +525,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
             } catch (IOException e) {
                 // Catch et lève la BusinessException comme avant
                 throw BusinessException.builder()
-                        .message("No FR res capacity file found in directory: " + folderPath)
+                        .message(ERROR_RES_NO_FR_CAPACITY_FILE_IN_DIRECTORY + folderPath)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -750,8 +770,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
         String key = buildComboKey(fieldValue, entity.getGroupe(), entity.getCluster());
         if (!seenCombos.add(key)) {
             throw BusinessException.builder()
-                    .message("Duplicate row detected in RES capacity trajectory {0} for {1} {2}, group {3}, cluster {4}."
-                            + " Only one row is allowed per {1}/group/cluster combination for the selected horizon.")
+                    .message(ERROR_RES_CAPACITY_DUPLICATE_ROW)
                     .errorMessageArguments(List.of(trajectoryToUse, fieldName, fieldValue, entity.getGroupe(), entity.getCluster()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -764,8 +783,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
             String key = buildComboKey(entity.getArea(), entity.getPecdZone(), entity.getGroupe());
             if (!seenCombos.add(key)) {
                 throw BusinessException.builder()
-                        .message("Duplicate row detected in RES zonal distribution trajectory {0} for area {1}, PECD zone {2}, group {3}."
-                                + " Only one row is allowed per area/PECD zone/group for the selected horizon.")
+                        .message(ERROR_RES_ZONAL_DISTRIBUTION_DUPLICATE_ROW)
                         .errorMessageArguments(List.of(trajectoryToUse, entity.getArea(), entity.getPecdZone(), entity.getGroupe()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -780,9 +798,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
                     entity.getCluster(), entity.getPecdTechnology());
             if (!seenCombos.add(key)) {
                 throw BusinessException.builder()
-                        .message("Duplicate row detected in RES technology distribution trajectory {0} for area {1}, PECD zone {2},"
-                                + " group {3}, cluster {4}, technology {5}. Only one row is allowed per"
-                                + " area/PECD zone/group/cluster/technology for the selected horizon.")
+                        .message(ERROR_RES_TECHNOLOGY_DISTRIBUTION_DUPLICATE_ROW)
                         .errorMessageArguments(List.of(trajectoryToUse, entity.getArea(), entity.getPecdZone(),
                                 entity.getGroupe(), entity.getCluster(), entity.getPecdTechnology()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
@@ -806,7 +822,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
         if (!isValidFrPecdZone(pecdZone)) {
             String allowedAreas = String.join(", ", ResDomainRules.ZONAL_AREAS);
             throw BusinessException.builder()
-                    .message("Invalid PECD zone {0} in RES trajectory {1}. Expected a zone numbered 01 to 26 for: {2}.")
+                    .message(ERROR_RES_INVALID_PECD_ZONE)
                     .errorMessageArguments(List.of(Objects.toString(pecdZone, ""), trajectoryToUse, allowedAreas))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -855,7 +871,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
             if (!technologies.contains(group)) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(group, context.getAreaParam(), context.getTrajectoryToUse()))
-                        .message("Wrong group {0} in the 'node' column of {1} trajectory {2}")
+                        .message(ERROR_RES_WRONG_GROUP_IN_NODE_COLUMN)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -868,7 +884,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
         if (area == null || area.isBlank()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(context.getTrajectoryToUse()))
-                    .message("Area column must be specified for all rows in RES technology distribution trajectory {0}")
+                    .message(ERROR_RES_TECHNOLOGY_DISTRIBUTION_AREA_REQUIRED)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
