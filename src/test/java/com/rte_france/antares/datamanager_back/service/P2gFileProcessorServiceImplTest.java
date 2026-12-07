@@ -35,6 +35,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -714,10 +715,13 @@ public class P2gFileProcessorServiceImplTest {
             }
         }
 
-        assertThatThrownBy(() -> service.processCapacityP2gFile("trajCapMissingHorizonInParams", "2025-2026", 1, false))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Missing horizon '2025-2026' in parameters tab")
-                .hasFieldOrPropertyWithValue("httpStatus", HttpStatus.BAD_REQUEST);
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.processCapacityP2gFile("trajCapMissingHorizonInParams", "2025-2026", 1, false));
+
+        assertAll(
+                () -> assertTrue(exception.getMessage().contains("Missing horizon '{0}' in parameters tab")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("2025-2026")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
     }
 
     @Test
@@ -1066,9 +1070,13 @@ public class P2gFileProcessorServiceImplTest {
             }
         }
 
-        assertThatThrownBy(() -> service.processCapacityP2gFile("trajCapMissingHorizonYearInCosts", "2025-2026", 1, false))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Missing horizon '2026' in P2G Costs trajectory");
+        BusinessException exception = assertThrows(BusinessException.class, () ->  service.processCapacityP2gFile("trajCapMissingHorizonYearInCosts", "2025-2026", 1, false));
+
+        assertAll(
+                () -> assertTrue(exception.getMessage().contains("Missing horizon '{0}' in P2G Costs trajectory")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("2026")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
     }
 
     @Test
