@@ -78,7 +78,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
                 .map(AreaEntity::getName)
                 .toList();
         Set<AreaKey> existingStsAreas = isOthers(areaParam)
-                ? AreaNaming.toAreaKeys(trajectoryRepository.findStStorageAreasByStudyIdAndType(studyId, TrajectoryType.STS.name()))
+                ? AreaNaming.toAreaKeys(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(studyId, TrajectoryType.STS.name(), technology))
                 : Set.of();
 
         String checksum = getFileChecksum(trajectoryFilePath.toString());
