@@ -47,6 +47,20 @@ import static com.rte_france.antares.datamanager_back.util.Utils.getCellValue;
 @Service
 @RequiredArgsConstructor
 public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorService {
+    private static final String ERROR_NUCLEAR_MODULATION_FOLDER_NOT_FOUND = "Nuclear modulation trajectory folder not found: {0}";
+    private static final String ERROR_NUCLEAR_PARAMETERS_FILE_NOT_FOUND = "Parameters file not found: {0}";
+    private static final String ERROR_NUCLEAR_TS_MODULATION_DIR_NOT_FOUND = "TS_modulation directory not found at: {0}";
+    private static final String ERROR_NUCLEAR_TIME_SERIES_FILE_NOT_FOUND = "Time series file not found: {0}";
+    private static final String ERROR_NUCLEAR_MODULATION_SHEET_NOT_FOUND = "Sheet {0} not found in parameters modulation Nuclear file";
+    private static final String ERROR_NUCLEAR_PARAMETERS_HEADER_ROW_NOT_FOUND = "Header row not found in parameters sheet";
+    private static final String ERROR_NUCLEAR_MODULATION_HORIZON_NOT_FOUND = "Horizon {0} not found in parameters modulation Nuclear file";
+    private static final String ERROR_NUCLEAR_MODULATION_ALL_FOUR_ROWS_REQUIRED = "All four modulation rows {0} are required for modulation trajectory";
+    private static final String ERROR_NUCLEAR_PARAMETERS_FILE_EMPTY_OR_INVALID = "Parameters file is empty or invalid: {0}";
+    private static final String ERROR_NUCLEAR_MODULATION_PARAMETERS_READ_FAILED = "Error reading nuclear modulation parameters file: {0}";
+    private static final String ERROR_NUCLEAR_COEFFICIENT_OUT_OF_RANGE = "Coefficient value must be between 0 and 1 for type {0}, got {1}";
+    private static final String ERROR_NUCLEAR_LONG_TERM_FOLDER_NOT_FOUND = "Nuclear long-term trajectory folder not found: {0}";
+    private static final String ERROR_NUCLEAR_SIMULATION_FILE_NOT_FOUND = "Simulation file not found: {0}";
+    private static final String ERROR_NUCLEAR_TRAJECTORY_FILE_NOT_FOUND = "Nuclear trajectory file not found: {0}";
 
     private static final String UNKNOWN_USER = "UNKNOWN";
     private static final String PARAMETERS_FILE_PREFIX = "Parameters_modNuc_";
@@ -75,7 +89,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
         // Check trajectory folder exists
         if (!Files.isDirectory(trajectoryFolder)) {
             throw BusinessException.builder()
-                    .message("Nuclear modulation trajectory folder not found: {0}")
+                    .message(ERROR_NUCLEAR_MODULATION_FOLDER_NOT_FOUND)
                     .errorMessageArguments(List.of(trajectoryToUse))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -88,7 +102,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
         // Check parameters file exists
         if (!Files.isRegularFile(parametersFilePath)) {
             throw BusinessException.builder()
-                    .message("Parameters file not found: {0}")
+                    .message(ERROR_NUCLEAR_PARAMETERS_FILE_NOT_FOUND)
                     .errorMessageArguments(List.of(parametersFileName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -154,7 +168,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
         // Check if TS_modulation directory exists
         if (!Files.isDirectory(tsModulationDir)) {
             throw BusinessException.builder()
-                    .message("TS_modulation directory not found at: {0}")
+                    .message(ERROR_NUCLEAR_TS_MODULATION_DIR_NOT_FOUND)
                     .errorMessageArguments(List.of(tsModulationDir.toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -170,7 +184,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
             // Check if file exists
             if (!Files.isRegularFile(filePath)) {
                 throw BusinessException.builder()
-                        .message("Time series file not found: {0}")
+                        .message(ERROR_NUCLEAR_TIME_SERIES_FILE_NOT_FOUND)
                         .errorMessageArguments(List.of(fileName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -195,7 +209,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
             Sheet sheet = workbook.getSheet(trajectoryName);
             if (sheet == null) {
                 throw BusinessException.builder()
-                        .message("Sheet {0} not found in parameters modulation Nuclear file")
+                        .message(ERROR_NUCLEAR_MODULATION_SHEET_NOT_FOUND)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -205,7 +219,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
             Row headerRow = sheet.getRow(0);
             if (headerRow == null) {
                 throw BusinessException.builder()
-                        .message("Header row not found in parameters sheet")
+                        .message(ERROR_NUCLEAR_PARAMETERS_HEADER_ROW_NOT_FOUND)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -214,7 +228,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
 
             if (horizonColumnIndex == -1) {
                 throw BusinessException.builder()
-                        .message("Horizon {0} not found in parameters modulation Nuclear file")
+                        .message(ERROR_NUCLEAR_MODULATION_HORIZON_NOT_FOUND)
                         .errorMessageArguments(List.of(horizonYear))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -233,7 +247,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
                     .collect(Collectors.toSet());
             if (!foundTypes.equals(REQUIRED_MODULATION_TYPES)) {
                 throw BusinessException.builder()
-                        .message("All four modulation rows {0} are required for modulation trajectory")
+                        .message(ERROR_NUCLEAR_MODULATION_ALL_FOUR_ROWS_REQUIRED)
                         .errorMessageArguments(List.of(REQUIRED_MODULATION_TYPES.toString()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -241,13 +255,13 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
 
         } catch (EmptyFileException e) {
             throw BusinessException.builder()
-                    .message("Parameters file is empty or invalid: {0}")
+                    .message(ERROR_NUCLEAR_PARAMETERS_FILE_EMPTY_OR_INVALID)
                     .errorMessageArguments(List.of(parametersFilePath.getFileName().toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Error reading nuclear modulation parameters file: {0}")
+                    .message(ERROR_NUCLEAR_MODULATION_PARAMETERS_READ_FAILED)
                     .errorMessageArguments(List.of(e.getMessage()))
                     .cause(e)
                     .build();
@@ -280,7 +294,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
         // Validate coefficient value is between 0 and 1
         if (value < 0 || value > 1) {
             throw BusinessException.builder()
-                    .message("Coefficient value must be between 0 and 1 for type {0}, got {1}")
+                    .message(ERROR_NUCLEAR_COEFFICIENT_OUT_OF_RANGE)
                     .errorMessageArguments(List.of(type, String.valueOf(value)))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -380,7 +394,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
         // Check trajectory folder exists
         if (!Files.isDirectory(trajectoryFolder)) {
             throw BusinessException.builder()
-                    .message("Nuclear long-term trajectory folder not found: {0}")
+                    .message(ERROR_NUCLEAR_LONG_TERM_FOLDER_NOT_FOUND)
                     .errorMessageArguments(List.of(trajectoryToUse))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -393,7 +407,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
         // Check simulation file exists
         if (!Files.isRegularFile(simulationFilePath)) {
             throw BusinessException.builder()
-                    .message("Simulation file not found: {0}")
+                    .message(ERROR_NUCLEAR_SIMULATION_FILE_NOT_FOUND)
                     .errorMessageArguments(List.of(simulationFileName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -500,7 +514,7 @@ public class NuclearFileProcessorServiceImpl implements NuclearFileProcessorServ
         // Check file exists
         if (!Files.isRegularFile(filePath)) {
             throw BusinessException.builder()
-                    .message("Nuclear trajectory file not found: {0}")
+                    .message(ERROR_NUCLEAR_TRAJECTORY_FILE_NOT_FOUND)
                     .errorMessageArguments(List.of(trajectoryToUse))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
