@@ -115,8 +115,10 @@ public interface TrajectoryRepository extends JpaRepository<TrajectoryEntity, In
         join t.stStorageEntities storage
         where s.id = :studyId
           and t.type = :type
+          and lower(t.technology) = lower(:technology)
     """)
-    List<String> findStStorageAreasByStudyIdAndType(@Param("studyId") Integer studyId, @Param("type") String type);
+    List<String> findStStorageAreasByStudyIdAndTypeAndTechnology(@Param("studyId") Integer studyId, @Param("type") String type,
+                                                                 @Param("technology") String technology);
     
     @Query("""
                 SELECT t FROM Trajectory t

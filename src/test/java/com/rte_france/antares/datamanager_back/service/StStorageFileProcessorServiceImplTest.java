@@ -1428,7 +1428,7 @@ class StStorageFileProcessorServiceImplTest {
 
         when(areaRepository.findAllByStudyId(anyInt(), eq(TrajectoryType.AREA.toString())))
                 .thenReturn(List.of(area("FR"), area("DE")));
-        when(trajectoryRepository.findStStorageAreasByStudyIdAndType(1, TrajectoryType.STS.name()))
+        when(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(1, TrajectoryType.STS.name(), technology))
                 .thenReturn(List.of("fr"));
         when(userService.getCurrentUserDetails()).thenReturn(new UserInfoDto() {{
             setNni("TEST_NNI");
@@ -1452,7 +1452,7 @@ class StStorageFileProcessorServiceImplTest {
     void shouldRejectOthersImportWhenAllStudyAreasAreAlreadyCovered() throws IOException {
         Path xlsx = createValidWorkbook("2030", false);
         placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
-        when(trajectoryRepository.findStStorageAreasByStudyIdAndType(1, TrajectoryType.STS.name()))
+        when(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(1, TrajectoryType.STS.name(), "battery"))
                 .thenReturn(List.of("FR"));
 
         assertThatThrownBy(() -> service.processStStorageFile(
@@ -1475,7 +1475,7 @@ class StStorageFileProcessorServiceImplTest {
 
         assertThat(trajectory.getStStorageEntities()).singleElement()
                 .satisfies(storage -> assertThat(storage.getArea()).isEqualTo("FR"));
-        verify(trajectoryRepository, never()).findStStorageAreasByStudyIdAndType(anyInt(), anyString());
+        verify(trajectoryRepository, never()).findStStorageAreasByStudyIdAndTypeAndTechnology(anyInt(), anyString(), anyString());
     }
 
     private com.rte_france.antares.datamanager_back.repository.model.AreaEntity area(String name) {
