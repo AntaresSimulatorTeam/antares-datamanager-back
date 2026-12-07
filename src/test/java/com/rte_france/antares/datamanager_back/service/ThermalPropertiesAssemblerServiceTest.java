@@ -193,7 +193,7 @@ class ThermalPropertiesAssemblerServiceTest {
 
                                 0.50, // minStableGeneration (ratio of nominal)
                                 0.23, // spinning
-                                0.37, // efficiency (ratio)
+                                BigDecimal.valueOf(0.37777777777777), // efficiency (ratio)
                                 2.5,  // FO duration
                                 3.75, // PO duration
                                 5,    // NPO max winter
@@ -224,7 +224,7 @@ class ThermalPropertiesAssemblerServiceTest {
 
         // From specific parameters (override common)
         assertThat(dto.getMinStablePower()).isEqualTo(0.50 * 200.0);
-        assertThat(dto.getEfficiency()).isEqualTo(37.0); // 0.37 -> 37%
+        assertThat(dto.getEfficiency()).isEqualTo(37.778); // 0.37 -> 37%
         assertThat(dto.getSpinning()).isEqualTo(23.0); //0.23 ->23%
         assertThat(dto.getFoDuration()).isEqualTo(2.5);
         assertThat(dto.getPoDuration()).isEqualTo(3.75);
@@ -750,7 +750,7 @@ class ThermalPropertiesAssemblerServiceTest {
     private static ThermalSpecificParametersEntity specificParams(
             double minStableGeneration,
             double spinning,
-            double efficiency,
+            BigDecimal efficiency,
             double foDuration,
             double poDuration,
             int npoMaxWinter,
@@ -824,7 +824,7 @@ class ThermalPropertiesAssemblerServiceTest {
                 .marginalCost(BigDecimal.valueOf(30.0)) // marginal_cost
                 .minStableGeneration(0.4)
                 .spinning(0.0)
-                .efficiency(0.4)
+                .efficiency(BigDecimal.valueOf(0.44444444))
                 .foDuration(0.0)
                 .poDuration(0.0)
                 .f1(0.0).f2(0.0).f3(0.0).f4(0.0).f5(0.0).f6(0.0).f7(0.0).f8(0.0).f9(0.0).f10(0.0).f11(0.0).f12(0.0)
@@ -847,9 +847,9 @@ class ThermalPropertiesAssemblerServiceTest {
 
         // then
         var dto = out.get(AreaClusterRefKey.of("FR", gasRef));
-        // (startup_fuel (500) * 1/(3.6) * efficiency (0.4) * marginal_cost (30.0) + startup_fix_cost (1000))*nominalCapacity (100)
-        // (500 * 1/3.6 * 0.4 * 30.0 + 1000)*100 = 100 * 12 + 1000 = 1200 + 1000 = 22600
-        assertThat(dto.getStartupCost()).isEqualTo(266700.0);
+        // Startup cost per unit: (500 * 1/3.6 * 0.44444444 * 30.0) + 1000 = 2851.85185.
+        // Rounded to 2852, then multiplied by nominalCapacity (100): 285200.
+        assertThat(dto.getStartupCost()).isEqualTo(285200.0);
     }
 
     @Test
@@ -955,7 +955,7 @@ class ThermalPropertiesAssemblerServiceTest {
                 .marketBid(BigDecimal.valueOf(105.0)) // market_bid exists
                 .marginalCost(BigDecimal.valueOf(100.0))
                 .spinning(0.0)
-                .efficiency(0.40)
+                .efficiency(BigDecimal.valueOf(0.40245564646464))
                 .foDuration(0.0)
                 .poDuration(0.0)
                 .f1(0.0).f2(0.0).f3(0.0).f4(0.0).f5(0.0).f6(0.0).f7(0.0).f8(0.0).f9(0.0).f10(0.0).f11(0.0).f12(0.0)
@@ -1001,7 +1001,7 @@ class ThermalPropertiesAssemblerServiceTest {
                 .marketBid(null) // market_bid missing
                 .marginalCost(BigDecimal.valueOf(100.0))
                 .spinning(0.0)
-                .efficiency(0.40)
+                .efficiency(BigDecimal.valueOf(0.454644646464646460))
                 .foDuration(0.0)
                 .poDuration(0.0)
                 .f1(0.0).f2(0.0).f3(0.0).f4(0.0).f5(0.0).f6(0.0).f7(0.0).f8(0.0).f9(0.0).f10(0.0).f11(0.0).f12(0.0)
@@ -1170,7 +1170,7 @@ class ThermalPropertiesAssemblerServiceTest {
         var specificParam = ThermalSpecificParametersEntity.builder()
                 .cluster("Gas1")
                 .marginalCost(BigDecimal.valueOf(100.0)) // specifically set marginal cost
-                .efficiency(0.50)
+                .efficiency(BigDecimal.valueOf(0.50454646464646))
                 .area("FR")
                 .build();
 
@@ -1384,13 +1384,13 @@ class ThermalPropertiesAssemblerServiceTest {
         // Specific Trajectory containing same cluster for FR et IT
         var standardParams = ThermalSpecificParametersEntity.builder()
                 .cluster("ClusterX")
-                .efficiency(0.8)
+                .efficiency(BigDecimal.valueOf(0.8212131313131313))
                 .area("FR")
                 .build();
 
         var naParams = ThermalSpecificParametersEntity.builder()
                 .cluster("ClusterX")
-                .efficiency(0.9)
+                .efficiency(BigDecimal.valueOf(0.9111111111154545))
                 .area("IT")
                 .build();
 
@@ -1411,7 +1411,7 @@ class ThermalPropertiesAssemblerServiceTest {
         var dto = out.get(key);
 
         // Efficiency should be 80.0 for FR
-        assertThat(dto.getEfficiency()).isEqualTo(80.0);
+        assertThat(dto.getEfficiency()).isEqualTo(82.121);
     }
     @Test
     void assembleForTrajectories_shouldThrowExceptionWhenUnitCountIsMissing() {

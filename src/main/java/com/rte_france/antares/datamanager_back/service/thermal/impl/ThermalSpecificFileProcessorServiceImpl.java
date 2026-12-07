@@ -171,7 +171,7 @@ public class ThermalSpecificFileProcessorServiceImpl implements ThermalSpecificF
                     .node(areaName)
                     .minStableGeneration(specificParamValueMustBePositive(areaName, clusterName, trajectoryName, castDouble(getCellValue(row, 2), getHeaderText(header, 2), row.getRowNum())))
                     .spinning(specificParamValueMustBePositive(areaName, clusterName, trajectoryName, castDouble(getCellValue(row, 3), getHeaderText(header, 3), row.getRowNum())))
-                    .efficiency(specificParamValueMustBePositive(areaName, clusterName, trajectoryName, castDouble(getCellValue(row, 4), getHeaderText(header, 4), row.getRowNum())))
+                    .efficiency(specificParamValueMustBePositiveBigDecimal(areaName, clusterName, trajectoryName, castBigDecimal(getCellValue(row, 4), getHeaderText(header, 4), row.getRowNum())))
                     .foRate(specificParamValueMustBePositive(areaName, clusterName, trajectoryName, castDouble(getCellValue(row, 5), getHeaderText(header, 5), row.getRowNum())))
                     .foDuration(specificParamValueMustBePositive(areaName, clusterName, trajectoryName, castDouble(getCellValue(row, 6), getHeaderText(header, 6), row.getRowNum())))
                     .poDuration(specificParamValueMustGreaterThanZero(areaName, clusterName, trajectoryName, castDouble(getCellValue(row, 7), getHeaderText(header, 7), row.getRowNum())))

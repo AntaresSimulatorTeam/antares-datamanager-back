@@ -39,7 +39,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
     private final ThermalCostAssembler thermalCostAssembler;
 
     private final AntaresDataManagerProperties antaresDataManagerProperties;
-    
+
     private static final String TIMESTEP_HOURLY = "hourly";
     private static final String FILE_EXTENSION_XLSX = ".xlsx";
 
@@ -336,7 +336,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                 .filter(area -> area != null && !area.isBlank())
                 .map(AreaKey::of);
     }
-    
+
     private static LinkedHashMap<AreaClusterRefKey, List<ThermalClusterCapacityEntity>> filterCapacityTrajectoriesByArea(List<TrajectoryEntity> capacityTrajectories, Map<AreaKey, Set<String>> specificTechnologiesByArea) {
 
         return capacityTrajectories.stream()
@@ -571,7 +571,8 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                 .map(ThermalSpecificParametersEntity::getEfficiency)
                 .filter(Objects::nonNull)
                 .findFirst()
-                .ifPresent(efficiency -> builder.efficiency(round(efficiency * 100)));
+                //round takes 3 digits after the decimal point, efficiency is multiply by 100 to get the percentage and round to 3 digits after the decimal point
+                .ifPresent(efficiency -> builder.efficiency(round(efficiency.movePointRight(2).doubleValue())));
 
         //FO duration
         thermalSpecificParameters.stream()
