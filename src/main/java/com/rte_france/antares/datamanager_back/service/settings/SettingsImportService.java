@@ -40,6 +40,18 @@ import static com.rte_france.antares.datamanager_back.util.Utils.getFileNameWith
 @Service
 @RequiredArgsConstructor
 public class SettingsImportService {
+    private static final String ERROR_TRAJECTORY_SETTINGS_FOLDER_NOT_FOUND = "Trajectory settings folder not found: {0}";
+    private static final String ERROR_SETTINGS_FILE_NOT_FOUND = "Settings file not found: {0}";
+    private static final String ERROR_SETTINGS_FILE_ALREADY_PROCESSED = "Settings file already processed with same checksum: {0}";
+    private static final String ERROR_MISSING_MC_SCENARIO_PLAYLIST_TAB = "Missing MC scenario playlist tab in {0} trajectory";
+    private static final String ERROR_MISSING_DATA_IN_MC_SCENARIO_PLAYLIST_TAB = "Missing data in MC scenario playlist tab in {0} trajectory";
+    private static final String ERROR_INVALID_OR_MISSING_NUMBER_IN_GENERAL_TAB = "Invalid or missing Number in General tab in {0} trajectory";
+    private static final String ERROR_INVALID_PLAYLIST_YEAR_AT_ROW = "Invalid Playlist year at row {0} in MC scenario playlist tab in {1} trajectory";
+    private static final String ERROR_PLAYLIST_YEAR_NOT_LESS_THAN_NUMBER = "Playlist year Data in MC scenario playlist tab must be less than {0} (Number in General Tab) in {1} trajectory";
+    private static final String ERROR_PLAYLIST_YEAR_DUPLICATE = "Playlist year Data in MC scenario playlist tab must be unique (no duplicates allowed) in {0} trajectory";
+    private static final String ERROR_INVALID_WEIGHT_AT_ROW = "Invalid Weight at row {0} in MC scenario playlist tab in {1} trajectory";
+    private static final String ERROR_INVALID_VALUE_AT_ROW_IN_PLAYLIST_TAB = "Invalid {0} at row {1} in MC scenario playlist tab in {2} trajectory";
+    private static final String ERROR_MISSING_COLUMN_IN_MC_SCENARIO_PLAYLIST_TAB = "Missing {0} column in MC scenario playlist tab in {1} trajectory";
 
     private static final String UNKNOWN_USER = "UNKNOWN";
     private static final String SETTINGS_FILE_SUFFIX = ".xlsx";
@@ -127,7 +139,7 @@ public class SettingsImportService {
         // Check trajectory folder exists
         if (!Files.isDirectory(trajectoryFolder)) {
             throw BusinessException.builder()
-                    .message("Trajectory settings folder not found: {0}")
+                    .message(ERROR_TRAJECTORY_SETTINGS_FOLDER_NOT_FOUND)
                     .errorMessageArguments(List.of(trajectoryFolder.toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -140,7 +152,7 @@ public class SettingsImportService {
         // Check settings file exists
         if (!Files.isRegularFile(filePath)) {
             throw BusinessException.builder()
-                    .message("Settings file not found: {0}")
+                    .message(ERROR_SETTINGS_FILE_NOT_FOUND)
                     .errorMessageArguments(List.of(filePath.toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -179,7 +191,7 @@ public class SettingsImportService {
             if (existingTrajectory.isPresent()) {
                 if (existingTrajectory.get().getChecksum().equals(combinedChecksum)) {
                     throw BusinessException.builder()
-                            .message("Settings file already processed with same checksum: {0}")
+                            .message(ERROR_SETTINGS_FILE_ALREADY_PROCESSED)
                             .errorMessageArguments(List.of(filePath.getFileName().toString()))
                             .httpStatus(HttpStatus.CONFLICT)
                             .build();
@@ -243,7 +255,7 @@ public class SettingsImportService {
     private List<PlaylistEntry> readMcPlaylist(Workbook workbook, Map<String, Object> generalData, String trajectoryName) {
         Sheet sheet = workbook.getSheet(MC_SCENARIO_PLAYLIST);
         if (sheet == null) {
-            throw playlistError("Missing MC scenario playlist tab in {0} trajectory", trajectoryName);
+            throw playlistError(ERROR_MISSING_MC_SCENARIO_PLAYLIST_TAB, trajectoryName);
         }
 
         List<Row> dataRows = new ArrayList<>();
@@ -254,14 +266,14 @@ public class SettingsImportService {
             }
         }
         if (dataRows.isEmpty()) {
-            throw playlistError("Missing data in MC scenario playlist tab in {0} trajectory", trajectoryName);
+            throw playlistError(ERROR_MISSING_DATA_IN_MC_SCENARIO_PLAYLIST_TAB, trajectoryName);
         }
 
         int yearColumn = findPlaylistColumn(sheet.getRow(0), "Playlist year", trajectoryName);
         int weightColumn = findPlaylistColumn(sheet.getRow(0), "Weight", trajectoryName);
         Integer number = parseInteger(generalData.get("number"));
         if (number == null) {
-            throw playlistError("Invalid or missing Number in General tab in {0} trajectory", trajectoryName);
+            throw playlistError(ERROR_INVALID_OR_MISSING_NUMBER_IN_GENERAL_TAB, trajectoryName);
         }
 
         List<PlaylistEntry> entries = new ArrayList<>();
@@ -277,15 +289,15 @@ public class SettingsImportService {
     private int readPlaylistYear(Row row, int yearColumn, int number, Set<Integer> years, String trajectoryName) {
         Integer year = parseInteger(readPlaylistValue(row, yearColumn, "Playlist year", trajectoryName));
         if (year == null || year <= 0) {
-            throw playlistError("Invalid Playlist year at row {0} in MC scenario playlist tab in {1} trajectory",
+            throw playlistError(ERROR_INVALID_PLAYLIST_YEAR_AT_ROW,
                     String.valueOf(row.getRowNum() + 1), trajectoryName);
         }
         if (year > number) {
-            throw playlistError("Playlist year Data in MC scenario playlist tab must be less than {0} (Number in General Tab) in {1} trajectory",
+            throw playlistError(ERROR_PLAYLIST_YEAR_NOT_LESS_THAN_NUMBER,
                     Integer.toString(number), trajectoryName);
         }
         if (!years.add(year)) {
-            throw playlistError("Playlist year Data in MC scenario playlist tab must be unique (no duplicates allowed) in {0} trajectory",
+            throw playlistError(ERROR_PLAYLIST_YEAR_DUPLICATE,
                     trajectoryName);
         }
         return year;
@@ -298,7 +310,7 @@ public class SettingsImportService {
         }
         BigDecimal weight = parseDecimal(weightValue);
         if (weight == null) {
-            throw playlistError("Invalid Weight at row {0} in MC scenario playlist tab in {1} trajectory",
+            throw playlistError(ERROR_INVALID_WEIGHT_AT_ROW,
                     String.valueOf(row.getRowNum() + 1), trajectoryName);
         }
         return weight;
@@ -330,7 +342,7 @@ public class SettingsImportService {
         Object value = Utils.getCellValue(cell);
         if (cell != null && (cell.getCellType() == CellType.ERROR
                 || cell.getCellType() == CellType.FORMULA && value == null)) {
-            throw playlistError("Invalid {0} at row {1} in MC scenario playlist tab in {2} trajectory",
+            throw playlistError(ERROR_INVALID_VALUE_AT_ROW_IN_PLAYLIST_TAB,
                     name, String.valueOf(row.getRowNum() + 1), trajectoryName);
         }
         return value;
@@ -345,7 +357,7 @@ public class SettingsImportService {
                 }
             }
         }
-        throw playlistError("Missing {0} column in MC scenario playlist tab in {1} trajectory", columnName, trajectoryName);
+        throw playlistError(ERROR_MISSING_COLUMN_IN_MC_SCENARIO_PLAYLIST_TAB, columnName, trajectoryName);
     }
 
     private BigDecimal parseDecimal(Object value) {
