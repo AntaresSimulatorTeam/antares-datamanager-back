@@ -10,6 +10,8 @@ import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.dsr.impl.DsrFileProcessorServiceImpl;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.excel_file_validators.ExcelCommonValidator;
+import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.ExcelFileType;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -22,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.stubbing.Answer;
+import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -185,10 +188,18 @@ class DsrFileProcessorServiceImplTest {
         Path xlsx = createWorkbookWithNonNumeric("2030");
         placeInCluster(xlsx, FILE_NAME_DSR_CLUSTER);
 
-        assertThatThrownBy(() ->
-                service.processDsrClusterFile("cluster_DSR_test", "2029-2030", 1, false, "FR")
-        ).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Values Capacity, price, FO_rate for node {0} / cluster {1} must be numeric in DSR Cluster trajectory {2}");
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.processDsrClusterFile("cluster_DSR_test", "2029-2030", 1, false, "FR"));
+
+        assertAll(
+                () -> assertEquals(
+                        "Values {0} for node {1} / cluster {2} must be numeric in DSR Cluster trajectory {3}",
+                        exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("Capacity, price, FO_rate")),
+                () -> assertEquals(
+                        HttpStatus.BAD_REQUEST,
+                        exception.getHttpStatus())
+        );
+
     }
 
     @Test
@@ -196,10 +207,13 @@ class DsrFileProcessorServiceImplTest {
         Path xlsx = createWorkbookWithNonInteger("2030");
         placeInCluster(xlsx, FILE_NAME_DSR_CLUSTER);
 
-        assertThatThrownBy(() ->
-                service.processDsrClusterFile("cluster_DSR_test", "2029-2030", 1, false, "FR")
-        ).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Values nb_hour_per_day, max_hour_per_day, nb_units for node {0} / cluster {1} must be integer in DSR Cluster trajectory {2}");
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.processDsrClusterFile("cluster_DSR_test", "2029-2030", 1, false, "FR"));
+
+        assertAll(
+                () -> assertEquals("Values {0} for node {1} / cluster {2} must be integer in DSR Cluster trajectory {3}", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("nb_hour_per_day, max_hour_per_day, nb_units")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
     }
 
     @Test

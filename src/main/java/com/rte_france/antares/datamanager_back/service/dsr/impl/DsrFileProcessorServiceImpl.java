@@ -36,6 +36,12 @@ import static com.rte_france.antares.datamanager_back.util.excel_file_validators
 @Service
 @RequiredArgsConstructor
 public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
+    private static final String ERROR_TRAJECTORY_FILE_NAME_PREFIX = "The trajectory file name must start with {0}";
+    private static final String ERROR_DSR_MISSING_AREA_FOR_ROW = "Area is missing in DSR trajectory {0} for row: {1}";
+    private static final String ERROR_DSR_CLUSTER_VALUE_TOO_LONG = "Value {0} too long in DSR Cluster trajectory {1} for area {2} and horizon {3}";
+    private static final String ERROR_DSR_CLUSTER_VALUES_NOT_NUMERIC = "Values {0} for node {1} / cluster {2} must be numeric in DSR Cluster trajectory {3}";
+    private static final String ERROR_DSR_CLUSTER_VALUES_NOT_INTEGER = "Values {0} for node {1} / cluster {2} must be integer in DSR Cluster trajectory {3}";
+    private static final String ERROR_DSR_MODULATION_NOT_BOOLEAN = "Modulation for node {0} / cluster {1} are not boolean in DSR trajectory {2}";
 
     private final AntaresDataManagerProperties antaresDataManagerProperties;
     private final TrajectoryRepository trajectoryRepository;
@@ -53,7 +59,7 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
         if (!prefixMatch) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(DSR_PREFIX))
-                    .message("The trajectory file name must start with {0}")
+                    .message(ERROR_TRAJECTORY_FILE_NAME_PREFIX)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -115,7 +121,7 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
         if (rowArea == null || rowArea.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectoryFileName, String.valueOf(r)))
-                    .message("Area is missing in DSR trajectory {0} for row: {1}")
+                    .message(ERROR_DSR_MISSING_AREA_FOR_ROW)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -125,7 +131,7 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
         if (clusterName != null && clusterName.length() > 40) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(clusterName, trajectoryFileName, rowArea, horizon))
-                    .message("Value {0} too long in DSR Cluster trajectory {1} for area {2} and horizon {3}")
+                    .message(ERROR_DSR_CLUSTER_VALUE_TOO_LONG)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -148,8 +154,8 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
 
         if (!wrongColumns.isEmpty()) {
             throw BusinessException.builder()
-                    .errorMessageArguments(List.of(rowArea, clusterName, trajectoryFileName))
-                    .message("Values "+ String.join(", ", wrongColumns) + " for node {0} / cluster {1} must be numeric in DSR Cluster trajectory {2}")
+                    .errorMessageArguments(List.of(String.join(", ", wrongColumns), rowArea, clusterName, trajectoryFileName))
+                    .message(ERROR_DSR_CLUSTER_VALUES_NOT_NUMERIC)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -181,8 +187,8 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
         }
         if (!wrongColumns.isEmpty()) {
             throw BusinessException.builder()
-                    .errorMessageArguments(List.of(rowArea, clusterName, trajectoryFileName))
-                    .message("Values " + String.join(", ", wrongColumns) + " for node {0} / cluster {1} must be integer in DSR Cluster trajectory {2}")
+                    .errorMessageArguments(List.of(String.join(", ", wrongColumns), rowArea, clusterName, trajectoryFileName))
+                    .message(ERROR_DSR_CLUSTER_VALUES_NOT_INTEGER)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -192,7 +198,7 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
         if (getBooleanCellOrDefault(row, idx, false) == null) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(rowArea, clusterName, trajectoryFileName))
-                    .message("Modulation for node {0} / cluster {1} are not boolean in DSR trajectory {2}")
+                    .message(ERROR_DSR_MODULATION_NOT_BOOLEAN)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
