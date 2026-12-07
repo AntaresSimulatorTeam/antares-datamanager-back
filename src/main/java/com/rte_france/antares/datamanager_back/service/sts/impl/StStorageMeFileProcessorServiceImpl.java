@@ -37,6 +37,15 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProcessorService {
+    private static final String ERROR_STS_ME_AREAS_NOT_IN_AREAS_ME = "Area(s): {0} in sts_me trajectory {1}, are not present in areas_me for study {2}";
+    private static final String ERROR_ST_STORAGE_ME_CLUSTERS_MISSING_HORIZON = "Missing horizon {0} in ST_STORAGE_ME Clusters trajectory {1}";
+    private static final String ERROR_ST_STORAGE_ME_SERIES_MISSING_DIRECTORY = "Missing ST_STORAGE ME Series trajectory directory {0}";
+    private static final String ERROR_ST_STORAGE_ME_SERIES_MISSING_FILES = "Missing file(s) {0} in ST_STORAGE ME Series trajectory {1}";
+    private static final String ERROR_ST_STORAGE_ME_CLUSTERS_NODE_REQUIRED = "Node column must be filled in ST_STORAGE_ME Clusters trajectory {0}";
+    private static final String ERROR_ST_STORAGE_ME_CLUSTERS_MAX_LENGTH_EXCEEDED = "{0} cannot exceed {1} characters in ST_STORAGE_ME Clusters trajectory {2}";
+    private static final String ERROR_ST_STORAGE_ME_CLUSTERS_VALUES_NOT_NUMERIC = "Columns Injection [MW], Withdrawal [MW], Storage [MWh], Efficiency and initial_level must be numeric in ST_STORAGE_ME Clusters trajectory {0}";
+    private static final String ERROR_ST_STORAGE_ME_CLUSTERS_INITIAL_LEVEL_OUT_OF_RANGE = "initial_level must be between 0 and 1 in ST_STORAGE_ME Clusters trajectory {0}";
+    private static final String ERROR_ST_STORAGE_ME_CLUSTERS_FLAGS_NOT_BOOLEAN = "Columns initial_level_optim , Enabled and Series must be boolean in ST_STORAGE_ME Clusters trajectory {0}";
 
     private final AntaresDataManagerProperties antaresDataManagerProperties;
     private final TrajectoryRepository trajectoryRepository;
@@ -79,7 +88,7 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
 
             if (!unexpectedAreas.isEmpty()) {
                 throw BusinessException.builder()
-                        .message("Area(s): {0} in sts_me trajectory {1}, are not present in areas_me for study {2}")
+                        .message(ERROR_STS_ME_AREAS_NOT_IN_AREAS_ME)
                         .errorMessageArguments(List.of(
                                 unexpectedAreas,
                                 trajectoryFilePath.getFileName().toString(),
@@ -122,7 +131,7 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
 
             Sheet sheet = workbook.getSheet(horizonYear);
             if (sheet == null) {
-                throw createValidationError("Missing horizon {0} in ST_STORAGE_ME Clusters trajectory {1}", List.of(horizonYear, trajectoryFileName));
+                throw createValidationError(ERROR_ST_STORAGE_ME_CLUSTERS_MISSING_HORIZON, List.of(horizonYear, trajectoryFileName));
             }
 
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
@@ -168,12 +177,12 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
         if (Boolean.TRUE.equals(hasSeriesMe)) {
             Path seriesPath = buildStsOptionalFilesPathMe(trajectoryFilePath);
             if(!Files.exists(seriesPath) || !Files.isDirectory(seriesPath)) {
-                throw createValidationError("Missing ST_STORAGE ME Series trajectory directory {0}",
+                throw createValidationError(ERROR_ST_STORAGE_ME_SERIES_MISSING_DIRECTORY,
                         List.of(seriesPath.getFileName().toString()));
             }
             List<String> missingFiles = isOptionalStsFileMissingMe(seriesPath);
             if (!missingFiles.isEmpty()) {
-                throw createValidationError("Missing file(s) {0} in ST_STORAGE ME Series trajectory {1}",
+                throw createValidationError(ERROR_ST_STORAGE_ME_SERIES_MISSING_FILES,
                         List.of(String.join(", ", missingFiles), name));
             }
             stStorageEntity.setTsPath(seriesPath.toString());
@@ -334,13 +343,13 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
 
     private void validateMeNodeField(String node, String trajectoryFileName) {
         if (node == null || node.isEmpty()) {
-            throw createValidationError("Node column must be filled in ST_STORAGE_ME Clusters trajectory {0}", List.of(trajectoryFileName));
+            throw createValidationError(ERROR_ST_STORAGE_ME_CLUSTERS_NODE_REQUIRED, List.of(trajectoryFileName));
         }
     }
 
     private void validateMeFieldLength(String fieldValue, int maxLength, String fieldName, String trajectoryFileName) {
         if (fieldValue != null && fieldValue.length() > maxLength) {
-            throw createValidationError("{0} cannot exceed {1} characters in ST_STORAGE_ME Clusters trajectory {2}",
+            throw createValidationError(ERROR_ST_STORAGE_ME_CLUSTERS_MAX_LENGTH_EXCEEDED,
                     List.of(fieldName, String.valueOf(maxLength), trajectoryFileName));
         }
     }
@@ -349,7 +358,7 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
         for (int idx = StsMeColumns.INJECTION.getIndex(); idx <= StsMeColumns.INITIAL_LEVEL.getIndex(); idx++) {
             Cell numericCell = row.getCell(idx);
             if (!isNumericCell(numericCell)) {
-                throw createValidationError("Columns Injection [MW], Withdrawal [MW], Storage [MWh], Efficiency and initial_level must be numeric in ST_STORAGE_ME Clusters trajectory {0}",
+                throw createValidationError(ERROR_ST_STORAGE_ME_CLUSTERS_VALUES_NOT_NUMERIC,
                         List.of(trajectoryFileName));
             }
         }
@@ -358,7 +367,7 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
     private void validateMeInitialLevelRange(Row row, String trajectoryFileName) {
         double initialLevel = row.getCell(StsMeColumns.INITIAL_LEVEL.getIndex()).getNumericCellValue();
         if (initialLevel < 0 || initialLevel > 1) {
-            throw createValidationError("initial_level must be between 0 and 1 in ST_STORAGE_ME Clusters trajectory {0}", List.of(trajectoryFileName));
+            throw createValidationError(ERROR_ST_STORAGE_ME_CLUSTERS_INITIAL_LEVEL_OUT_OF_RANGE, List.of(trajectoryFileName));
         }
     }
 
@@ -366,7 +375,7 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
         for (int idx = StsMeColumns.INITIAL_LEVEL_OPTIM.getIndex(); idx <= StsMeColumns.SERIES.getIndex(); idx++) {
             Cell cell = row.getCell(idx);
             if (!isBooleanCell(cell)) {
-                throw createValidationError("Columns initial_level_optim , Enabled and Series must be boolean in ST_STORAGE_ME Clusters trajectory {0}", List.of(trajectoryFileName));
+                throw createValidationError(ERROR_ST_STORAGE_ME_CLUSTERS_FLAGS_NOT_BOOLEAN, List.of(trajectoryFileName));
             }
         }
     }
