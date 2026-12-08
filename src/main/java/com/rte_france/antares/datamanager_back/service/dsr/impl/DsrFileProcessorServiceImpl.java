@@ -4,6 +4,7 @@ import com.rte_france.antares.datamanager_back.configuration.AntaresDataManagerP
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.AreaRepository;
+import com.rte_france.antares.datamanager_back.repository.DsrRepository;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.AreaEntity;
 import com.rte_france.antares.datamanager_back.repository.model.DsrClusterEntity;
@@ -40,6 +41,7 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
     private final TrajectoryRepository trajectoryRepository;
     private final UserService userService;
     private final AreaRepository areaRepository;
+    private final DsrRepository dsrRepository;
 
     private static final String DSR_PREFIX = "cluster_DSR_";
 
@@ -58,9 +60,11 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
 
         Path trajectoryFilePath = getTrajectoryFilePath(trajectoryToUse);
         List<String> studyAreas = areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString()).stream().map(AreaEntity::getName).toList();
-        var dsrClusterEntities = buildDsrClusterEntities(horizon.split("-")[1], trajectoryFilePath, area, studyAreas);
-
-        boolean isSeriesTrue = dsrClusterEntities.stream()
+        List<DsrClusterEntity> dsrClusterEntities = buildDsrClusterEntities(horizon.split("-")[1], trajectoryFilePath, area, studyAreas);
+        List<DsrClusterEntity> dsrClusterModulationRequired = dsrRepository.findAllDsrClusterEntitiesByStudyId(studyId);
+        dsrClusterModulationRequired.addAll(dsrClusterEntities);
+        
+        boolean isSeriesTrue = dsrClusterModulationRequired.stream()
                 .anyMatch(entity -> Boolean.TRUE.equals(entity.getModulation()));
 
         TrajectoryEntity trajectoryEntity = buildDsrClusterTrajectory(trajectoryFilePath, horizon, area, isSeriesTrue);
