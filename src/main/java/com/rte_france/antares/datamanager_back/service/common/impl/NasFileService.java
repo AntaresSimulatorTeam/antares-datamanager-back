@@ -26,6 +26,12 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class NasFileService {
+    private static final String ERROR_FILE_NOT_FOUND_OR_UNREADABLE = "Fichier non trouvé ou illisible : ";
+    private static final String ERROR_INVALID_FILE_NAME = "Invalid file name: ";
+    private static final String ERROR_OUTPUT_DIRECTORY_MUST_BE_RELATIVE_PATH = "Output directory must be a relative path: ";
+    private static final String ERROR_PATH_OUTSIDE_NAS_DIRECTORY = "Path outside of the NAS directory: ";
+    private static final String ERROR_UNSUPPORTED_INPUT_FORMAT = "Unsupported input format: ";
+    private static final String ERROR_FAILED_TO_READ_TIME_SERIES_MATRIX_FROM_FILE = "Failed to read time series matrix from file: ";
 
     private final TimeSeriesReader reader;
 
@@ -51,7 +57,7 @@ public class NasFileService {
         if (resource.exists() || resource.isReadable()) {
             return resource;
         } else {
-            throw TechnicalException.builder().message("Fichier non trouvé ou illisible : " + filename).build();
+            throw TechnicalException.builder().message(ERROR_FILE_NOT_FOUND_OR_UNREADABLE + filename).build();
         }
     }
 
@@ -68,7 +74,7 @@ public class NasFileService {
 
         if (filename.contains("..") || filename.isBlank()) {
             throw TechnicalException.builder()
-                    .message("Invalid file name: " + filename)
+                    .message(ERROR_INVALID_FILE_NAME + filename)
                     .build();
         }
 
@@ -79,7 +85,7 @@ public class NasFileService {
         Path relativeOutputDir = Path.of(outputDir);
         if (relativeOutputDir.isAbsolute()) {
             throw TechnicalException.builder()
-                    .message("Output directory must be a relative path: " + outputDir)
+                    .message(ERROR_OUTPUT_DIRECTORY_MUST_BE_RELATIVE_PATH + outputDir)
                     .build();
         }
 
@@ -89,7 +95,7 @@ public class NasFileService {
         // Vérification que le fichier reste bien dans le répertoire NAS
         if (!filePath.startsWith(nasPath)) {
             throw TechnicalException.builder()
-                    .message("Path outside of the NAS directory: " + filePath)
+                    .message(ERROR_PATH_OUTSIDE_NAS_DIRECTORY + filePath)
                     .build();
         }
 
@@ -114,7 +120,7 @@ public class NasFileService {
         Objects.requireNonNull(fileName, "fileName must not be null");
         if (fileName.isBlank() || fileName.contains("..") || !Path.of(fileName).getFileName().toString().equals(fileName)) {
             throw TechnicalException.builder()
-                    .message("Invalid file name: " + fileName)
+                    .message(ERROR_INVALID_FILE_NAME + fileName)
                     .build();
         }
         saveMatrix(fileName, matrix, outputDir);
@@ -142,7 +148,9 @@ public class NasFileService {
             } else if (name.endsWith(EXCEL_EXTENSION)) {
                 matrix = reader.readFromXlsx(inputPath, sheetName, hasHeader);
             } else {
-                throw TechnicalException.builder().message("Unsupported input format: " + name).build();
+                throw TechnicalException.builder()
+                        .message(ERROR_UNSUPPORTED_INPUT_FORMAT + name)
+                        .build();
             }
         } catch (AntaresException e) {
             throw e;
@@ -150,7 +158,7 @@ public class NasFileService {
             String horizonInfo = name.endsWith(EXCEL_EXTENSION) && sheetName != null && !sheetName.isBlank()
                     ? ", horizon: " + sheetName : "";
             throw TechnicalException.builder()
-                    .message("Failed to read time series matrix from file: " + inputPath.getFileName() + horizonInfo)
+                    .message(ERROR_FAILED_TO_READ_TIME_SERIES_MATRIX_FROM_FILE + inputPath.getFileName() + horizonInfo)
                     .cause(e)
                     .build();
         }
@@ -200,7 +208,9 @@ public class NasFileService {
         } else if (name.endsWith(EXCEL_EXTENSION)) {
             return reader.readFromXlsx(inputPath, sheetName, hasHeader);
         } else {
-            throw TechnicalException.builder().message("Unsupported input format: " + name).build();
+            throw TechnicalException.builder()
+                    .message(ERROR_UNSUPPORTED_INPUT_FORMAT + name)
+                    .build();
         }
     }
 
