@@ -717,7 +717,7 @@ public class P2gFileProcessorServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, () -> service.processCapacityP2gFile("trajCapMissingHorizonInParams", "2025-2026", 1, false));
 
         assertAll(
-                () -> assertTrue(exception.getMessage().contains("Missing horizon '{0}' in parameters tab")),
+                () -> assertTrue(exception.getMessage().contains("Missing horizon ''{0}'' in parameters tab")),
                 () -> assertTrue(exception.getErrorMessageArguments().contains("2025-2026")),
                 () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
         );
@@ -1072,7 +1072,7 @@ public class P2gFileProcessorServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, () ->  service.processCapacityP2gFile("trajCapMissingHorizonYearInCosts", "2025-2026", 1, false));
 
         assertAll(
-                () -> assertTrue(exception.getMessage().contains("Missing horizon '{0}' in P2G Costs trajectory")),
+                () -> assertTrue(exception.getMessage().contains("Missing horizon ''{0}'' in P2G Costs trajectory")),
                 () -> assertTrue(exception.getErrorMessageArguments().contains("2026")),
                 () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
         );
