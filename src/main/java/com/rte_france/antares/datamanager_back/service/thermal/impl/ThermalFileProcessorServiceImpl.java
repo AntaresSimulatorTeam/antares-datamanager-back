@@ -56,11 +56,11 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
     private static final String ERROR_THERMAL_INSTALLED_POWER_VALUE_NOT_NUMERIC = "The value of power or number of horizon {0} in THERMAL Installed Power trajectory  {1} must be numeric";
     private static final String ERROR_THERMAL_INSTALLED_POWER_NUMBER_BELOW_ZERO = "NUMBER values do not be < 0 in THERMAL Installed Power trajectory: {0}";
     private static final String ERROR_THERMAL_INSTALLED_POWER_MISSING_HORIZON_COLUMNS = "The columns representing the horizon  {0} are missing in THERMAL Installed Power trajectory {1}";
-    private static final String ERROR_EXPECTED_COLUMN_MISSING_OR_MISPLACED = "The expected column '{0}' is missing or misplaced in the file {1}";
+    private static final String ERROR_EXPECTED_COLUMN_MISSING_OR_MISPLACED = "The expected column ''{0}'' is missing or misplaced in the file {1}";
     private static final String ERROR_THERMAL_INSTALLED_POWER_MISSING_POWER_OR_NUMBER_CATEGORY = "Area/Cluster {0} must have power AND number category in THERMAL Installed Power trajectory {1}";
     private static final String ERROR_THERMAL_INSTALLED_POWER_MISMATCHED_TO_USE = "Area/Cluster {0} must have same to_use value for power AND number category in THERMAL Installed Power trajectory {1}";
     private static final String ERROR_THERMAL_INSTALLED_POWER_MISMATCHED_TYPE = "Area/Cluster {0} must have same type value for power AND number category in THERMAL Installed Power trajectory {1}";
-    private static final String ERROR_COMMON_PARAMETERS_COLUMN_MISSING_OR_MISPLACED = "The expected column '{0}' is missing or misplaced in the Common Parameters file {1}";
+    private static final String ERROR_COMMON_PARAMETERS_COLUMN_MISSING_OR_MISPLACED = "The expected column ''{0}'' is missing or misplaced in the Common Parameters file {1}";
 
     public static final String UNKNOWN_USER = "UNKNOWN__USER";
     private final TrajectoryRepository trajectoryRepository;
