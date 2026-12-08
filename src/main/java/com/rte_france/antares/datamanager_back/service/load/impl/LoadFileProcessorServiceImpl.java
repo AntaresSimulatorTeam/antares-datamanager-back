@@ -24,7 +24,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class LoadFileProcessorServiceImpl implements LoadFileProcessorService {
-
+    private static final String ERROR_LOAD_OTHER_AREAS_MISSING_FILES = "Missing file(s) for area(s) {0} in LOAD Other areas trajectory {1}\n" +
+            "Please re import trajectory {1} to complete area(s)";
 
     private final TrajectoryRepository trajectoryRepository;
     private final AreaRepository areaRepository;
@@ -88,8 +89,7 @@ public class LoadFileProcessorServiceImpl implements LoadFileProcessorService {
 
         if (!impactedAreas.isEmpty() && missingLoadFiles.size() == impactedAreas.size()) {
             throw BusinessException.builder()
-                    .message("Missing file(s) for area(s) {0} in LOAD Other areas trajectory {1}\n" +
-                            "Please re import trajectory {1} to complete area(s)")
+                    .message(ERROR_LOAD_OTHER_AREAS_MISSING_FILES)
                     .errorMessageArguments(Arrays.asList(
                             String.join(", ", impactedAreas),
                             trajectory.getFileName()

@@ -35,6 +35,12 @@ import static com.rte_france.antares.datamanager_back.util.excel_file_validators
 @Service
 @RequiredArgsConstructor
 public class StStorageConstraintsFileProcessorServiceImpl implements StStorageConstraintsFileProcessorService {
+    private static final String ERROR_STS_ADDITIONAL_CONSTRAINTS_MISSING_PARAMS_OR_HOURS = "Missing parameters or hours data in STS {0} Additional Constraints file";
+    private static final String ERROR_STS_ADDITIONAL_CONSTRAINTS_PARAM_NOT_FOUND = "Parameter: name={0}, zone={1}, cluster={2}, not found in parameters sheet";
+    private static final String ERROR_STS_ADDITIONAL_CONSTRAINTS_EMPTY_NAME_ZONE_CLUSTER = "Values name, zone and cluster must not be empty in {0} tab STS {1} Additional Constraint";
+    private static final String ERROR_STS_ADDITIONAL_CONSTRAINTS_NO_DATA_IN_TAB = "No data found in {0} tab in STS {1} Additional Constraint file";
+    private static final String ERROR_STS_ADDITIONAL_CONSTRAINTS_ZONE_NOT_FOUND = "Selected area/cluster {0}/{1} not present in the 'zone' column of {2} tab in STS {3} Additional Constraint file";
+    private static final String ERROR_STS_ADDITIONAL_CONSTRAINTS_VALUES_NOT_NUMERIC = "Values for node {0} / cluster {1} are not numeric in STS Additional Constraint {2}";
 
     public static final String PARAMETERS_SHEET_NAME = "parameters";
     public static final String HOURS_SHEET_NAME = "hours";
@@ -53,7 +59,7 @@ public class StStorageConstraintsFileProcessorServiceImpl implements StStorageCo
 
                 if(parametersSheet ==null || hoursSheet == null){
                     throw BusinessException.builder()
-                            .message("Missing parameters or hours data in STS {0} Additional Constraints file")
+                            .message(ERROR_STS_ADDITIONAL_CONSTRAINTS_MISSING_PARAMS_OR_HOURS)
                             .errorMessageArguments(List.of(technology))
                             .build();
                 }
@@ -106,7 +112,7 @@ public class StStorageConstraintsFileProcessorServiceImpl implements StStorageCo
         
         if (param == null) {
             throw BusinessException.builder()
-                    .message("Parameter: name={0}, zone={1}, cluster={2}, not found in parameters sheet")
+                    .message(ERROR_STS_ADDITIONAL_CONSTRAINTS_PARAM_NOT_FOUND)
                     .errorMessageArguments(List.of(result.name(), result.zone(), result.cluster()))
                     .build();
         }
@@ -126,7 +132,7 @@ public class StStorageConstraintsFileProcessorServiceImpl implements StStorageCo
 
         if (isBlank(name) || isBlank(zone) || isBlank(cluster)) {
             throw BusinessException.builder()
-                    .message("Values name, zone and cluster must not be empty in {0} tab STS {1} Additional Constraint")
+                    .message(ERROR_STS_ADDITIONAL_CONSTRAINTS_EMPTY_NAME_ZONE_CLUSTER)
                     .errorMessageArguments(List.of(sheetDisplayName, technology))
                     .build();
 
@@ -148,7 +154,7 @@ public class StStorageConstraintsFileProcessorServiceImpl implements StStorageCo
         }
         if (!hasData) {
             throw BusinessException.builder()
-                    .message("No data found in {0} tab in STS {1} Additional Constraint file")
+                    .message(ERROR_STS_ADDITIONAL_CONSTRAINTS_NO_DATA_IN_TAB)
                     .errorMessageArguments(List.of(sheetDisplayName, technology))
                     .build();
         }
@@ -203,7 +209,7 @@ public class StStorageConstraintsFileProcessorServiceImpl implements StStorageCo
 
         if (parameters.stream().anyMatch(p -> p.getCluster().equalsIgnoreCase(param.getCluster()) && p.getName().equalsIgnoreCase(param.getName()))) {
             throw BusinessException.builder()
-                    .message("Selected area/cluster {0}/{1} not present in the 'zone' column of {2} tab in STS {3} Additional Constraint file")
+                    .message(ERROR_STS_ADDITIONAL_CONSTRAINTS_ZONE_NOT_FOUND)
                     .errorMessageArguments(List.of(result.zone(), result.cluster(), PARAMETERS_SHEET_NAME, technology))
                     .build();
         }
@@ -222,7 +228,7 @@ public class StStorageConstraintsFileProcessorServiceImpl implements StStorageCo
         Object value = getCellValue(row, index);
         if (value == null) {
             throw BusinessException.builder()
-                    .message("Values for node {0} / cluster {1} are not numeric in STS Additional Constraint {2}")
+                    .message(ERROR_STS_ADDITIONAL_CONSTRAINTS_VALUES_NOT_NUMERIC)
                     .errorMessageArguments(List.of(param.getZone(), param.getCluster(), fieldName))
                     .build();
         }
@@ -233,7 +239,7 @@ public class StStorageConstraintsFileProcessorServiceImpl implements StStorageCo
             return Integer.parseInt(value.toString().trim());
         } catch (NumberFormatException e) {
             throw BusinessException.builder()
-                    .message("Values for node {0} / cluster {1} are not numeric in STS Additional Constraint {2}")
+                    .message(ERROR_STS_ADDITIONAL_CONSTRAINTS_VALUES_NOT_NUMERIC)
                     .errorMessageArguments(List.of(param.getZone(), param.getCluster(), fieldName))
                     .build();
         }

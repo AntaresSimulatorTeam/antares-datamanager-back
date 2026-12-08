@@ -36,6 +36,11 @@ import static com.rte_france.antares.datamanager_back.util.excel_file_validators
 @Service
 @RequiredArgsConstructor
 public class DsrCapacityModulationFileProcessorServiceImpl implements DsrCapacityModulationFileProcessorService {
+    private static final String ERROR_TRAJECTORY_FILE_NAME_PREFIX = "The trajectory file name must start with {0}";
+    private static final String ERROR_CAPACITY_MODULATION_MISSING_AREAS_OR_CLUSTERS = "Missing Areas/Clusters {0} in Capacity modulation file for trajectory {1} for horizon {2}";
+    private static final String ERROR_DSR_CAPACITY_MODULATION_NO_DATA_FOR_HORIZON = "No data in DSR Capacity Modulation trajectory {0} for horizon: {1}";
+    private static final String ERROR_TRAJECTORY_FILE_NOT_FOUND = "The trajectory file {0} was not found. It may have been moved or deleted.";
+
     private final AntaresDataManagerProperties antaresDataManagerProperties;
     private final PathSecurityUtil pathSecurityUtil;
     private final TrajectoryRepository trajectoryRepository;
@@ -52,7 +57,7 @@ public class DsrCapacityModulationFileProcessorServiceImpl implements DsrCapacit
         if (!startsWithIgnoreCase(trajectoryToUse, DSR_CAPACITY_MODULATION)) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(DSR_CAPACITY_MODULATION))
-                    .message("The trajectory file name must start with {0}")
+                    .message(ERROR_TRAJECTORY_FILE_NAME_PREFIX)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -103,8 +108,8 @@ public class DsrCapacityModulationFileProcessorServiceImpl implements DsrCapacit
 
             if (!dsrClusterNames.isEmpty()) {
                 throw BusinessException.builder()
-                        .errorMessageArguments(List.of(trajectoryFileName, horizon))
-                        .message("Missing Areas/Clusters " + String.join(", ", dsrClusterNames) + " in Capacity modulation file for trajectory {0} for horizon {1}")
+                        .errorMessageArguments(List.of(String.join(", ", dsrClusterNames), trajectoryFileName, horizon))
+                        .message(ERROR_CAPACITY_MODULATION_MISSING_AREAS_OR_CLUSTERS)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -119,7 +124,7 @@ public class DsrCapacityModulationFileProcessorServiceImpl implements DsrCapacit
         if (onlyHeader) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectoryFileName, horizon))
-                    .message("No data in DSR Capacity Modulation trajectory {0} for horizon: {1}")
+                    .message(ERROR_DSR_CAPACITY_MODULATION_NO_DATA_FOR_HORIZON)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -161,7 +166,7 @@ public class DsrCapacityModulationFileProcessorServiceImpl implements DsrCapacit
 
         throw BusinessException.builder()
                 .errorMessageArguments(List.of(targetFileName))
-                .message("The trajectory file {0} was not found. It may have been moved or deleted.")
+                .message(ERROR_TRAJECTORY_FILE_NOT_FOUND)
                 .httpStatus(HttpStatus.NOT_FOUND)
                 .build();
     }

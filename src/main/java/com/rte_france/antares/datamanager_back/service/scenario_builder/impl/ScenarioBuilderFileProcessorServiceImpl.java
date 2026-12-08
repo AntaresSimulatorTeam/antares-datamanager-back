@@ -36,6 +36,10 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class ScenarioBuilderFileProcessorServiceImpl implements ScenarioBuilderFileProcessorService {
+    private static final String ERROR_SCENARIO_BUILDER_FOLDER_NOT_FOUND = "Scenario builder folder not found: {0}";
+    private static final String ERROR_SCENARIO_BUILDER_FILE_NOT_FOUND = "Scenario builder file not found: {0}";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT = "File already processed with same content {0}";
+    private static final String ERROR_SCENARIO_BUILDER_NO_DATA_IN_TRAJECTORY = "No data in ScenarioBuilder trajectory {0}";
 
     private static final String UNKNOWN_USER = "UNKNOWN";
     private static final String SCENARIO_BUILDER_FILE_SUFFIX = ".xlsx";
@@ -58,7 +62,7 @@ public class ScenarioBuilderFileProcessorServiceImpl implements ScenarioBuilderF
 
         if (!Files.isDirectory(trajectoryFolder)) {
             throw BusinessException.builder()
-                    .message("Scenario builder folder not found: {0}")
+                    .message(ERROR_SCENARIO_BUILDER_FOLDER_NOT_FOUND)
                     .errorMessageArguments(List.of(trajectoryFolder.toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -89,7 +93,7 @@ public class ScenarioBuilderFileProcessorServiceImpl implements ScenarioBuilderF
 
         if (!Files.isRegularFile(filePath)) {
             throw BusinessException.builder()
-                    .message("Scenario builder file not found: {0}")
+                    .message(ERROR_SCENARIO_BUILDER_FILE_NOT_FOUND)
                     .errorMessageArguments(List.of(filePath.toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -117,7 +121,7 @@ public class ScenarioBuilderFileProcessorServiceImpl implements ScenarioBuilderF
             TrajectoryEntity existingTrajectory = existingTrajectoryOpt.get();
             if (checksum.equals(existingTrajectory.getChecksum())) {
                 throw BusinessException.builder()
-                        .message("File already processed with same content {0}")
+                        .message(ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT)
                         .errorMessageArguments(List.of(filePath.getFileName().toString()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -177,7 +181,7 @@ public class ScenarioBuilderFileProcessorServiceImpl implements ScenarioBuilderF
             Sheet sheet = workbook.getSheetAt(0);
             if (!hasDataStartingFromRow2(sheet)) {
                 throw BusinessException.builder()
-                        .message("No data in ScenarioBuilder trajectory {0}")
+                        .message(ERROR_SCENARIO_BUILDER_NO_DATA_IN_TRAJECTORY)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -207,7 +211,7 @@ public class ScenarioBuilderFileProcessorServiceImpl implements ScenarioBuilderF
 
             if (entities.isEmpty()) {
                 throw BusinessException.builder()
-                        .message("No data in ScenarioBuilder trajectory {0}")
+                        .message(ERROR_SCENARIO_BUILDER_NO_DATA_IN_TRAJECTORY)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
