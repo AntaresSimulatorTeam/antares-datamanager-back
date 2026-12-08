@@ -33,6 +33,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static com.rte_france.antares.datamanager_back.util.AreaNaming.OTHERS;
 import static org.junit.jupiter.api.Assertions.*;
@@ -1391,6 +1392,45 @@ class HydroFileProcessorServiceImplTest {
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
         assertEquals("{0} in the {1} trajectory {2} must be {3}", exception.getMessage());
         assertEquals("Column(s) 7, 9 and 10", exception.getErrorMessageArguments().getFirst());
+    }
+
+    @Test
+    void processHydroTechnicalParametersFile_throwsWhenTrajectoryIsNotADirectory() throws IOException {
+        Files.createFile(tempDir.resolve(TRAJ));
+        when(trajectoryService.normalizeAndValidateDirectory(any(), any(), any())).thenReturn(tempDir);
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                service.processHydroTechnicalParametersFile(TrajectoryType.HYDRO_TECHNICAL_PARAMETERS, TRAJ, HORIZON, 1, AREA_FR, false));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+        assertEquals("Invalid trajectory path {0}", exception.getMessage());
+    }
+
+    @Test
+    void findMaxPowerFile_throwsWhenTrajectoryIsNotADirectory() throws IOException {
+        Path file = Files.createFile(tempDir.resolve(TRAJ));
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                ReflectionTestUtils.invokeMethod(service, "findMaxPowerFile", file, false));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+        assertEquals("Invalid trajectory path for maxpower", exception.getMessage());
+    }
+
+    @Test
+    void processHydroTechnicalParametersFile_throwsWhenResultIsNull() throws IOException {
+        Path traj = Files.createDirectories(tempDir.resolve(TRAJ));
+        Files.createFile(traj.resolve(FILE_NAME_ALLOCATION));
+        Files.createFile(traj.resolve(FILE_NAME_PARAMETERS));
+        when(trajectoryService.normalizeAndValidateDirectory(any(), any(), any())).thenReturn(tempDir);
+        HydroFileProcessorServiceImpl spyService = spy(service);
+        doReturn(null).when(spyService).processTechnicalParametersFile(any());
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                spyService.processHydroTechnicalParametersFile(TrajectoryType.HYDRO_TECHNICAL_PARAMETERS, TRAJ, HORIZON, 1, AREA_FR, false));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+        assertEquals("Could not process {0} trajectory", exception.getMessage());
     }
 
     // -------------------------------------------------------------------------
