@@ -2,6 +2,7 @@ package com.rte_france.antares.datamanager_back.util.ExcelFilesValidators;
 
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
+import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.util.CreateExcelTestUtil;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.ExcelCommonValidator;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.LinksValidator;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -589,5 +591,44 @@ class LinksValidatorTest {
         );
 
         assertDoesNotThrow(() -> LinksValidator.linksDuplicateAndCellsValuesChecks(tempFile, ExcelFileType.LINKS, horizon, TrajectoryType.LINK_ME));
+    }
+
+    @Test
+    void shouldThrowTechnicalExceptionWhenIOExceptionOccursInLinksDuplicateAndCellsValuesChecks() throws IOException {
+        tempFile = Files.createDirectory(tempDir.resolve("TestFile.xlsx"));
+
+        TechnicalException exception = assertThrows(TechnicalException.class, () ->
+                LinksValidator.linksDuplicateAndCellsValuesChecks(tempFile, ExcelFileType.LINKS, "2030-2031"));
+
+        assertAll(
+                () -> assertEquals("Could not check columns in file: {0}", exception.getMessage()),
+                () -> assertIterableEquals(List.of("TestFile.xlsx"), exception.getErrorMessageArguments())
+        );
+    }
+
+    @Test
+    void shouldThrowTechnicalExceptionWhenIOExceptionOccursInFindZeroValues() throws IOException {
+        tempFile = Files.createDirectory(tempDir.resolve("TestFile.xlsx"));
+
+        TechnicalException exception = assertThrows(TechnicalException.class, () ->
+                LinksValidator.checkPowerColumnsForZeroValues(tempFile, "2030-2031"));
+
+        assertAll(
+                () -> assertEquals("Could not check columns in file:  {0}", exception.getMessage()),
+                () -> assertIterableEquals(List.of("TestFile.xlsx"), exception.getErrorMessageArguments())
+        );
+    }
+
+    @Test
+    void shouldThrowTechnicalExceptionWhenIOExceptionOccursInCheckLinksAlphabeticalOrder() throws IOException {
+        tempFile = Files.createDirectory(tempDir.resolve("TestFile.xlsx"));
+
+        TechnicalException exception = assertThrows(TechnicalException.class, () ->
+                LinksValidator.checkLinksAlphabeticalOrder(tempFile, "2030-2031", "Name", List.of("FR", "DE")));
+
+        assertAll(
+                () -> assertEquals("Could not check links in file: {0}", exception.getMessage()),
+                () -> assertIterableEquals(List.of("TestFile.xlsx"), exception.getErrorMessageArguments())
+        );
     }
 }
