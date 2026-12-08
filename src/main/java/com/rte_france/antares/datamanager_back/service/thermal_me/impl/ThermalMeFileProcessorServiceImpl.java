@@ -36,6 +36,20 @@ import static com.rte_france.antares.datamanager_back.util.excel_file_validators
 @Service
 @RequiredArgsConstructor
 public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessorService {
+    private static final String ERROR_HORIZON_MUST_NOT_BE_NULL = "Horizon must not be null";
+    private static final String ERROR_TRAJECTORY_NAME_MAX_LENGTH = "Trajectory name cannot exceed 40 characters";
+    private static final String ERROR_USER_NNI_COULD_NOT_BE_DETERMINED = "User NNI could not be determined";
+    private static final String ERROR_MISSING_HORIZON_IN_TRAJECTORY = "Missing horizon {0} in {1} trajectory {2}";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT_SPACE_COLON = "File already processed with same content : {0}";
+    private static final String ERROR_THERMAL_ME_COULD_NOT_PROCESS_FILE = "Could not process THERMAL ME file: ";
+    private static final String ERROR_DUPLICATE_NODE_CLUSTER_ENTRY_IN_TRAJECTORY = "Duplicate entry detected in {0} trajectory {1}: node {2} and cluster {3} is defined more than once for this horizon.";
+    private static final String ERROR_THERMAL_ME_NO_AREA_IN_AREA_ME = "No area from the THERMAL_ME trajectory is present in the AREA_ME trajectory";
+    private static final String ERROR_COLUMN_MUST_BE_FILLED_IN_TRAJECTORY = "{0} column must be filled in {1} trajectory {2}";
+    private static final String ERROR_VALUE_MUST_BE_BOOLEAN_IN_TRAJECTORY = "{0} must be boolean in {1} trajectory {2}";
+    private static final String ERROR_COLUMN_MUST_BE_NUMERIC_IN_TRAJECTORY = "Column {0} must be numeric in {1} trajectory {2}";
+    private static final String ERROR_COLUMN_MUST_BE_HOURLY_OR_ANNUAL_IN_TRAJECTORY = "Column {0} must be hourly or annual in {1} trajectory {2}";
+    private static final String ERROR_MISSING_TS_IN_TRAJECTORY = "Missing {0} {1} TS in trajectory {2}";
+    private static final String ERROR_VALUE_EXCEEDS_MAX_LENGTH_IN_TRAJECTORY = "{0} cannot exceed {1} characters in {2} trajectory {3}";
 
     private final TrajectoryRepository trajectoryRepository;
     private final UserService userService;
@@ -117,14 +131,14 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
     public TrajectoryEntity saveThermalMeTrajectoryInDb(String trajectoryToUse, String horizon, Integer studyId) throws IOException {
         if (horizon == null) {
             throw BusinessException.builder()
-                    .message("Horizon must not be null")
+                    .message(ERROR_HORIZON_MUST_NOT_BE_NULL)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
 
         if (trajectoryToUse.length() > 40) {
             throw BusinessException.builder()
-                    .message("Trajectory name cannot exceed 40 characters")
+                    .message(ERROR_TRAJECTORY_NAME_MAX_LENGTH)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -133,7 +147,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
                 .map(UserInfoDto::getNni)
                 .orElseThrow(() ->
                         BusinessException.builder()
-                                .message("User NNI could not be determined")
+                                .message(ERROR_USER_NNI_COULD_NOT_BE_DETERMINED)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build());
 
@@ -149,7 +163,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
             Sheet sheet = workbook.getSheet(horizonYear);
             if (sheet == null || isSheetEmpty(sheet)) {
                 throw BusinessException.builder()
-                        .message("Missing horizon {0} in {1} trajectory {2}")
+                        .message(ERROR_MISSING_HORIZON_IN_TRAJECTORY)
                         .errorMessageArguments(List.of(horizonYear, THERMAL_ME, trajectoryToUse))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -162,7 +176,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
                 TrajectoryEntity existingTrajectory = existingTrajectoryOpt.get();
                 if (isSameFileWithSameContent(trajectoryPath, existingTrajectory)) {
                     throw BusinessException.builder()
-                            .message("File already processed with same content : {0}")
+                            .message(ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT_SPACE_COLON)
                             .errorMessageArguments(List.of(trajectoryToUse))
                             .httpStatus(HttpStatus.BAD_REQUEST)
                             .build();
@@ -179,7 +193,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
 
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Could not process THERMAL ME file: " + e.getMessage())
+                    .message(ERROR_THERMAL_ME_COULD_NOT_PROCESS_FILE + e.getMessage())
                     .cause(e)
                     .build();
         }
@@ -212,7 +226,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
             String uniqueKey = AreaKey.of(node).value() + "|" + clusterName.toUpperCase(Locale.ROOT);
             if (!seenCombinations.add(uniqueKey)) {
                 throw BusinessException.builder()
-                        .message("Duplicate entry detected in {0} trajectory {1}: node {2} and cluster {3} is defined more than once for this horizon.")
+                        .message(ERROR_DUPLICATE_NODE_CLUSTER_ENTRY_IN_TRAJECTORY)
                         .errorMessageArguments(List.of(THERMAL_ME, trajectoryToUse, node, clusterName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -244,7 +258,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
         
         if (thermalMeEntities.isEmpty()) {
             throw BusinessException.builder()
-                    .message("No area from the THERMAL_ME trajectory is present in the AREA_ME trajectory")
+                    .message(ERROR_THERMAL_ME_NO_AREA_IN_AREA_ME)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -255,7 +269,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
 
         if (getCellValue(row, ThermalCapacityMeColumns.NODE.getIndex()) == null) {
             throw BusinessException.builder()
-                    .message("{0} column must be filled in {1} trajectory {2}")
+                    .message(ERROR_COLUMN_MUST_BE_FILLED_IN_TRAJECTORY)
                     .errorMessageArguments(List.of(columnNames.getFirst(), THERMAL_ME, trajectoryToUse))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -276,7 +290,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
                     if (!isBooleanCell(cell)) {
                         throw BusinessException.builder()
                                 .errorMessageArguments(List.of(columnNames.get(columnIndex), THERMAL_ME, trajectoryToUse))
-                                .message("{0} must be boolean in {1} trajectory {2}")
+                                .message(ERROR_VALUE_MUST_BE_BOOLEAN_IN_TRAJECTORY)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build();
                     }
@@ -292,7 +306,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
                     if (!isNumericCellAndNotBlank(cell)) {
                         throw BusinessException.builder()
                                 .errorMessageArguments(List.of(columnNames.get(columnIndex), THERMAL_ME, trajectoryToUse))
-                                .message("Column {0} must be numeric in {1} trajectory {2}")
+                                .message(ERROR_COLUMN_MUST_BE_NUMERIC_IN_TRAJECTORY)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build();
                     }
@@ -305,7 +319,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
         if (!isTimeStepValue(valueTimeStep)) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(columnName, THERMAL_ME, trajectoryToUse))
-                    .message("Column {0} must be hourly or annual in {1} trajectory {2}")
+                    .message(ERROR_COLUMN_MUST_BE_HOURLY_OR_ANNUAL_IN_TRAJECTORY)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -314,7 +328,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
             if (!hasModulation) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(THERMAL_ME, toTitleCase(folderName), trajectoryToUse))
-                        .message("Missing {0} {1} TS in trajectory {2}")
+                        .message(ERROR_MISSING_TS_IN_TRAJECTORY)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -324,7 +338,7 @@ public class ThermalMeFileProcessorServiceImpl implements ThermalMeFileProcessor
     private void checkValueLength (String valueRow, int nbCharactersMax, String columnName, String trajectoryToUse) {
         if (valueRow != null && valueRow.length() > nbCharactersMax) {
             throw BusinessException.builder()
-                    .message("{0} cannot exceed {1} characters in {2} trajectory {3}")
+                    .message(ERROR_VALUE_EXCEEDS_MAX_LENGTH_IN_TRAJECTORY)
                     .errorMessageArguments(List.of(columnName, Integer.toString(nbCharactersMax), THERMAL_ME, trajectoryToUse))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
