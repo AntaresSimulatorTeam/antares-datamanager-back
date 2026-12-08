@@ -18,7 +18,7 @@ class CastCellUtilTest {
                 () -> CastCellUtil.castDouble(nonNumeric, column, 1));
 
         assertAll(
-                () -> assertEquals("The value '{0}' in column '{1}' at row {2} is not numeric", exception.getMessage()),
+                () -> assertEquals("The value ''{0}'' in column ''{1}'' at row {2} is not numeric", exception.getMessage()),
                 () -> assertTrue(exception.getErrorMessageArguments().contains(nonNumeric)),
                 () -> assertTrue(exception.getErrorMessageArguments().contains(column)),
                 () -> assertTrue(exception.getErrorMessageArguments().contains("2"))
@@ -71,7 +71,7 @@ class CastCellUtilTest {
                 () -> CastCellUtil.castBigDecimal(invalidInput, "my_column", 1));
 
         assertAll(
-                () -> assertTrue(exception.getMessage().contains("Invalid BigDecimal value for column '{0}'")),
+                () -> assertTrue(exception.getMessage().contains("Invalid BigDecimal value for column ''{0}''")),
                 () -> assertTrue(exception.getErrorMessageArguments().contains("my_column"))
         );
     }
@@ -84,7 +84,7 @@ class CastCellUtilTest {
                 () -> CastCellUtil.castBigDecimal(unsupportedInput, "my_column", 1));
 
         assertAll(
-                () -> assertTrue(exception.getMessage().contains("Invalid BigDecimal value for column '{0}'")),
+                () -> assertTrue(exception.getMessage().contains("Invalid BigDecimal value for column ''{0}''")),
                 () -> assertTrue(exception.getErrorMessageArguments().contains("my_column"))
         );
 
