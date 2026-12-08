@@ -14,10 +14,15 @@ class CastCellUtilTest {
         String nonNumeric = "abc";
         String column = "min_stable_generation";
 
-        BusinessException ex = assertThrows(BusinessException.class,
+        BusinessException exception = assertThrows(BusinessException.class,
                 () -> CastCellUtil.castDouble(nonNumeric, column, 1));
 
-        assertEquals("The value '" + nonNumeric + "' in column '" + column + "' at row 2 is not numeric", ex.getMessage());
+        assertAll(
+                () -> assertEquals("The value '{0}' in column '{1}' at row {2} is not numeric", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains(nonNumeric)),
+                () -> assertTrue(exception.getErrorMessageArguments().contains(column)),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("2"))
+        );
     }
 
     @Test
@@ -62,19 +67,26 @@ class CastCellUtilTest {
     void shouldThrowBusinessException_whenValueIsInvalidString() {
         String invalidInput = "not-a-number";
 
-        BusinessException ex = assertThrows(BusinessException.class,
+        BusinessException exception = assertThrows(BusinessException.class,
                 () -> CastCellUtil.castBigDecimal(invalidInput, "my_column", 1));
 
-        assertTrue(ex.getMessage().contains("Invalid BigDecimal value for column '" + "my_column"));
+        assertAll(
+                () -> assertTrue(exception.getMessage().contains("Invalid BigDecimal value for column '{0}'")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("my_column"))
+        );
     }
 
     @Test
     void shouldThrowBusinessException_whenValueIsUnsupportedType() {
         Boolean unsupportedInput = true;
 
-        BusinessException ex = assertThrows(BusinessException.class,
+        BusinessException exception = assertThrows(BusinessException.class,
                 () -> CastCellUtil.castBigDecimal(unsupportedInput, "my_column", 1));
 
-        assertTrue(ex.getMessage().contains("Invalid BigDecimal value for column '" + "my_column"));
+        assertAll(
+                () -> assertTrue(exception.getMessage().contains("Invalid BigDecimal value for column '{0}'")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("my_column"))
+        );
+
     }
 }
