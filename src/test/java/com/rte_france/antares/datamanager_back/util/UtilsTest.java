@@ -31,7 +31,6 @@ import static com.rte_france.antares.datamanager_back.util.TrajectoryPrefixes.RE
 import static com.rte_france.antares.datamanager_back.util.excel_file_validators.ExcelCommonValidator.checkNumericDataCMorMR;
 import static org.assertj.core.api.AssertionsForClassTypes.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -569,7 +568,8 @@ class UtilsTest {
                 () -> checkNumericDataCMorMR(file, "T2", "MR")
         );
 
-        assertTrue(ex.getMessage().contains("Values for cluster ClusterX are not numeric"));
+        assertTrue(ex.getMessage().contains("Values for cluster {0} are not numeric"));
+        assertTrue(ex.getErrorMessageArguments().contains("ClusterX"));
         assertTrue(ex.getMessage().contains("THERMAL Must Run trajectory T2"));
     }
 
