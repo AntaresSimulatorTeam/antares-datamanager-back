@@ -38,6 +38,16 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorService {
+    private static final String ERROR_USER_NNI_COULD_NOT_BE_DETERMINED = "User NNI could not be determined";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT_SPACE_COLON = "File already processed with same content : {0}";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT = "File already processed with same content: {0}";
+    private static final String ERROR_HYDRO_ME_NO_AREA_IN_AREA_ME = "No area from the HYDRO_ME trajectory is present in the AREA_ME trajectory";
+    private static final String ERROR_HYDRO_ME_CAPACITY_NODE_COLUMN_MISSING = "Node column must be filled in HYDRO_ME Capacity trajectory ";
+    private static final String ERROR_HYDRO_ME_CAPACITY_NODE_COLUMN_MAX_LENGTH = "Node column cannot exceed 60 characters in HYDRO_ME Capacity trajectory ";
+    private static final String ERROR_HYDRO_ME_CAPACITY_MISSING_TIMESTEP_VALUE = "Missing {0} for {1} - timestep in HYDRO_ME Capacity trajectory {0}";
+    private static final String ERROR_HYDRO_ME_CAPACITY_MISSING_HORIZON = "Missing horizon {0} in HYDRO_ME Capacity trajectory {1}";
+    private static final String ERROR_HYDRO_ME_CAPACITY_COLUMN_NOT_NUMERIC = "Column {0} must be numeric in HYDRO_ME Capacity trajectory {1}";
+    private static final String ERROR_HYDRO_ME_CAPACITY_INVALID_TIMESTEP_UNIT = "Column {0} must be 'daily', 'hourly' or 'annual' only in HYDRO_ME Capacity trajectory {1}";
 
     private final TrajectoryRepository trajectoryRepository;
     private final UserService userService;
@@ -79,7 +89,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
                 .map(UserInfoDto::getNni)
                 .orElseThrow(() ->
                         BusinessException.builder()
-                                .message("User NNI could not be determined")
+                                .message(ERROR_USER_NNI_COULD_NOT_BE_DETERMINED)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build());
         
@@ -100,7 +110,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
                 TrajectoryEntity existingTrajectory = existingTrajectoryOpt.get();
                 if (isSameFileWithSameContent(trajectoryPath, existingTrajectory, TrajectoryType.HYDRO_CAPACITY_ME)) {
                     throw BusinessException.builder()
-                            .message("File already processed with same content : {0}")
+                            .message(ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT_SPACE_COLON)
                             .errorMessageArguments(List.of(trajectoryToUse))
                             .httpStatus(HttpStatus.BAD_REQUEST)
                             .build();
@@ -124,7 +134,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
                 .map(UserInfoDto::getNni)
                 .orElseThrow(() ->
                         BusinessException.builder()
-                                .message("User NNI could not be determined")
+                                .message(ERROR_USER_NNI_COULD_NOT_BE_DETERMINED)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build());
 
@@ -139,7 +149,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
             TrajectoryEntity existingTrajectory = existingTrajectoryOpt.get();
             if (isSameFileWithSameContent(trajectoryPath, existingTrajectory, TrajectoryType.HYDRO_WATER_VALUES_ME)) {
                 throw BusinessException.builder()
-                        .message("File already processed with same content: {0}")
+                        .message(ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT)
                         .errorMessageArguments(List.of(trajectoryToUse))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -188,7 +198,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
         // Validate that all nodes in HYDRO_ME_CAPACITY exist in AREAS_ME
         if (hydroCapacityMeEntities.isEmpty()) {
                 throw BusinessException.builder()
-                        .message("No area from the HYDRO_ME trajectory is present in the AREA_ME trajectory")
+                        .message(ERROR_HYDRO_ME_NO_AREA_IN_AREA_ME)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
         }
@@ -228,7 +238,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
             }
             if (hasOtherData) {
                 throw BusinessException.builder()
-                        .message("Node column must be filled in HYDRO_ME Capacity trajectory " + trajectory.getFileName())
+                        .message(ERROR_HYDRO_ME_CAPACITY_NODE_COLUMN_MISSING + trajectory.getFileName())
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -238,7 +248,7 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
     private HydroCapacityMeEntity validateAndBuildEntity(String node, TrajectoryEntity trajectory, Row row, String generatingTimestep, String pumpingTimestep, boolean[] dailyFlags){
         if (node.length() > 60) {
             throw BusinessException.builder()
-                    .message("Node column cannot exceed 60 characters in HYDRO_ME Capacity trajectory " + trajectory.getFileName())
+                    .message(ERROR_HYDRO_ME_CAPACITY_NODE_COLUMN_MAX_LENGTH + trajectory.getFileName())
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -283,7 +293,8 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
         Path tsDirectory = trajectoryPath.getParent().resolve(tsDirectoryName);
         if (!Files.exists(tsDirectory)) {
             throw BusinessException.builder()
-                    .message("Missing " + trajectoryName + " for " + tsDirectoryName + " - timestep in HYDRO_ME Capacity trajectory " + trajectoryName)
+                    .errorMessageArguments(List.of(trajectoryName, tsDirectoryName))
+                    .message(ERROR_HYDRO_ME_CAPACITY_MISSING_TIMESTEP_VALUE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -294,7 +305,8 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
         Path tsFile = tsDirectory.resolve(trajectoryName + ".xlsx");
         if (!Files.exists(tsFile)) {
             throw BusinessException.builder()
-                    .message("Missing " + trajectoryName + " for " + timestepType + " - timestep in HYDRO_ME Capacity trajectory " + trajectoryName)
+                    .errorMessageArguments(List.of(trajectoryName, timestepType))
+                    .message(ERROR_HYDRO_ME_CAPACITY_MISSING_TIMESTEP_VALUE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -322,7 +334,8 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
         String horizonYear = String.valueOf(Integer.parseInt(horizon.split("-")[1]));
         if (workbook.getSheet(horizonYear) == null) {
             throw BusinessException.builder()
-                    .message("Missing horizon " + horizonYear + " in HYDRO_ME Capacity trajectory " + trajectoryName)
+                    .errorMessageArguments(List.of(horizonYear, trajectoryName))
+                    .message(ERROR_HYDRO_ME_CAPACITY_MISSING_HORIZON)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -330,7 +343,8 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
         Sheet sheet = workbook.getSheet(horizonYear);
         if (isSheetEmpty(sheet)) {
             throw BusinessException.builder()
-                    .message("Missing horizon " + horizonYear + " in HYDRO_ME Capacity trajectory " + trajectoryName)
+                    .errorMessageArguments(List.of(horizonYear, trajectoryName))
+                    .message(ERROR_HYDRO_ME_CAPACITY_MISSING_HORIZON)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -340,7 +354,8 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
         BigDecimal value = getCellNumericValue(row, columnIndex);
         if (value == null) {
             throw BusinessException.builder()
-                    .message("Column " + columnName + " must be numeric in HYDRO_ME Capacity trajectory " + trajectoryName)
+                    .errorMessageArguments(List.of(columnName, trajectoryName))
+                    .message(ERROR_HYDRO_ME_CAPACITY_COLUMN_NOT_NUMERIC)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -352,7 +367,8 @@ public class HydroMeFileProcessorServiceImpl implements HydroMeFileProcessorServ
                 || "hourly".equalsIgnoreCase(value)
                 || "annual".equalsIgnoreCase(value))) {
             throw BusinessException.builder()
-                    .message("Column " + columnName + " must be 'daily', 'hourly' or 'annual' only in HYDRO_ME Capacity trajectory " + trajectoryName)
+                    .errorMessageArguments(List.of(columnName, trajectoryName))
+                    .message(ERROR_HYDRO_ME_CAPACITY_INVALID_TIMESTEP_UNIT)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
