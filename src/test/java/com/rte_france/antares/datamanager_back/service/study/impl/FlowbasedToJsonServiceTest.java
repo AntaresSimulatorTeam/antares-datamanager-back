@@ -349,8 +349,8 @@ class FlowbasedToJsonServiceTest {
                 () -> flowbasedToJsonService.buildFlowbasedMap(trajectory, false));
 
         assertTrue(exception.getMessage().contains("second_member"));
-        assertTrue(exception.getMessage().contains("g2p_euest"));
-        assertTrue(exception.getMessage().contains("42"));
+        assertTrue(exception.getErrorMessageArguments().contains("g2p_euest"));
+        assertTrue(exception.getErrorMessageArguments().contains("42"));
     }
 
     @ParameterizedTest
@@ -396,8 +396,8 @@ class FlowbasedToJsonServiceTest {
                 () -> flowbasedToJsonService.buildFlowbasedMap(trajectory, false));
 
         assertTrue(exception.getMessage().contains("Invalid weight"));
-        assertTrue(exception.getMessage().contains("ch-fr"));
-        assertTrue(exception.getMessage().contains("east"));
+        assertTrue(exception.getErrorMessageArguments().contains("ch-fr"));
+        assertTrue(exception.getErrorMessageArguments().contains("east"));
     }
 
     @Test
@@ -411,8 +411,8 @@ class FlowbasedToJsonServiceTest {
         TechnicalException exception = assertThrows(TechnicalException.class,
                 () -> flowbasedToJsonService.buildFlowbasedMap(trajectory, true));
 
-        assertTrue(exception.getMessage().contains("missing"));
-        assertTrue(exception.getMessage().contains("42"));
+        assertTrue(exception.getErrorMessageArguments().contains("missing"));
+        assertTrue(exception.getErrorMessageArguments().contains("42"));
         verify(flowbasedLinkListRepository).findEntitiesByTrajectoryIdAndListName(42, "missing");
     }
 
