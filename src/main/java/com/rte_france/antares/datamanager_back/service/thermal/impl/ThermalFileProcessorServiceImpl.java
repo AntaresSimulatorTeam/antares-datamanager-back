@@ -43,6 +43,24 @@ import static com.rte_france.antares.datamanager_back.util.excel_file_validators
 @Service
 @RequiredArgsConstructor
 public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorService {
+    private static final String ERROR_FILE_ALREADY_PROCESSED_CONTENT = "File already processed with same content {0}";
+    private static final String LOG_THERMAL_INSTALLED_POWER_START = "Début du traitement du fichier THERMAL Installed Power : {}";
+    private static final String ERROR_BUILD_THERMAL_CAPACITY_CLUSTER_LIST_FAILED = "could not build thermal_capacity cluster  list : ";
+    private static final String ERROR_NO_DATA_FROM_LINE_6_COMMON_PARAM = "No data found from line 6 in Common Param trajectory";
+    private static final String ERROR_THERMAL_COMMON_PARAM_UNSUPPORTED_VALUE = "The value {0} in line {1} is not supported in THERMAL Common Param trajectory {2}";
+    private static final String ERROR_STUDY_NOT_FOUND_BY_ID = "Study not found with id: ";
+    private static final String ERROR_THERMAL_INSTALLED_POWER_MISSING_TECHNOLOGY = "Node {0} must have a technology value in THERMAL Installed Power {1}";
+    private static final String ERROR_WAITING_FOR_BOOLEAN_VALUES_IN_COLUMNS = "Waiting for boolean value(s) in column(s) {0} in {1} trajectory";
+    private static final String ERROR_NO_AREA_TRAJECTORY_IN_THERMAL_INSTALLED_POWER = "No area of the AREA trajectory is present in THERMAL Installed Power trajectory ";
+    private static final String ERROR_THERMAL_INSTALLED_POWER_NULL_COLUMN = "Null value not allowed for column {0} in THERMAL Installed Power trajectory {1}";
+    private static final String ERROR_THERMAL_INSTALLED_POWER_VALUE_NOT_NUMERIC = "The value of power or number of horizon {0} in THERMAL Installed Power trajectory  {1} must be numeric";
+    private static final String ERROR_THERMAL_INSTALLED_POWER_NUMBER_BELOW_ZERO = "NUMBER values do not be < 0 in THERMAL Installed Power trajectory: {0}";
+    private static final String ERROR_THERMAL_INSTALLED_POWER_MISSING_HORIZON_COLUMNS = "The columns representing the horizon  {0} are missing in THERMAL Installed Power trajectory {1}";
+    private static final String ERROR_EXPECTED_COLUMN_MISSING_OR_MISPLACED = "The expected column '{0}' is missing or misplaced in the file {1}";
+    private static final String ERROR_THERMAL_INSTALLED_POWER_MISSING_POWER_OR_NUMBER_CATEGORY = "Area/Cluster {0} must have power AND number category in THERMAL Installed Power trajectory {1}";
+    private static final String ERROR_THERMAL_INSTALLED_POWER_MISMATCHED_TO_USE = "Area/Cluster {0} must have same to_use value for power AND number category in THERMAL Installed Power trajectory {1}";
+    private static final String ERROR_THERMAL_INSTALLED_POWER_MISMATCHED_TYPE = "Area/Cluster {0} must have same type value for power AND number category in THERMAL Installed Power trajectory {1}";
+    private static final String ERROR_COMMON_PARAMETERS_COLUMN_MISSING_OR_MISPLACED = "The expected column '{0}' is missing or misplaced in the Common Parameters file {1}";
 
     public static final String UNKNOWN_USER = "UNKNOWN__USER";
     private final TrajectoryRepository trajectoryRepository;
@@ -125,7 +143,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
             if (existingTrajectoryOpt.get().getChecksum().equals(checksum)) {
                 log.info("Le contenu du fichier {} n'a pas changé par rapport à la dernière version enregistrée.", path.getFileName());
                 throw BusinessException.builder()
-                        .message("File already processed with same content {0}")
+                        .message(ERROR_FILE_ALREADY_PROCESSED_CONTENT)
                         .errorMessageArguments(List.of(path.getFileName().toString()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -201,7 +219,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
             Path path, String horizon, boolean isCivilYear, String area, String technology, Integer studyId) {
         WarningMessageEntity warningMessage = null;
         ThermalClusterCapacityDto dto = new ThermalClusterCapacityDto();
-        log.info("Début du traitement du fichier THERMAL Installed Power : {}", path.getFileName());
+        log.info(LOG_THERMAL_INSTALLED_POWER_START, path.getFileName());
 
         List<ThermalClusterCapacityEntity> capacities = new ArrayList<>();
         Set<String> otherAreas = new HashSet<>();
@@ -237,7 +255,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
         } catch (IOException e) {
             log.error("Erreur lors de la lecture du fichier : {}", e.getMessage());
             throw TechnicalException.builder()
-                    .message("could not build thermal_capacity cluster  list : " + e.getMessage())
+                    .message(ERROR_BUILD_THERMAL_CAPACITY_CLUSTER_LIST_FAILED + e.getMessage())
                     .build();
         }
 
@@ -308,7 +326,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
 
             if (thermalParameters.isEmpty()) {
                 throw BusinessException.builder()
-                        .message("No data found from line 6 in Common Param trajectory")
+                        .message(ERROR_NO_DATA_FROM_LINE_6_COMMON_PARAM)
                         .build();
             }
 
@@ -376,7 +394,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                 && !value.matches("[a-zA-Z0-9 _\\-/]+")) {
 
             throw BusinessException.builder()
-                    .message("The value {0} in line {1} is not supported in THERMAL Common Param trajectory {2}")
+                    .message(ERROR_THERMAL_COMMON_PARAM_UNSUPPORTED_VALUE)
                     .errorMessageArguments(List.of(value, String.valueOf(rowNum+1), trajectoryName))
                     .build();
         }
@@ -424,7 +442,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                     .warningCode(THERMAL_INSTALLED_POWER_MISSING_AREAS)
                     .study(studyRepository.findById(studyId)
                             .orElseThrow(() -> BusinessException.builder()
-                                    .message("Study not found with id: " + studyId)
+                                    .message(ERROR_STUDY_NOT_FOUND_BY_ID + studyId)
                                     .httpStatus(HttpStatus.NOT_FOUND)
                                     .build()))
                     .creationDate(LocalDateTime.now())
@@ -453,7 +471,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
 
         if (techName == null || techName.isBlank()) {
             throw BusinessException.builder()
-                    .message("Node {0} must have a technology value in THERMAL Installed Power {1}")
+                    .message(ERROR_THERMAL_INSTALLED_POWER_MISSING_TECHNOLOGY)
                     .errorMessageArguments(List.of(rowArea, trajectoryName))
                     .build();
         }
@@ -500,7 +518,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
         Boolean toUse = Utils.getBooleanCellOrDefault(row, 0, false);
         if (toUse == null) {
             throw BusinessException.builder()
-                    .message("Waiting for boolean value(s) in column(s) {0} in {1} trajectory")
+                    .message(ERROR_WAITING_FOR_BOOLEAN_VALUES_IN_COLUMNS)
                     .errorMessageArguments(List.of("to_use", "THERMAL Installed Power"))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -512,7 +530,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
         if (!isOthers(area)) {
             if (!isSpecificAreaFound) {
                 throw BusinessException.builder()
-                        .message("No area of the AREA trajectory is present in THERMAL Installed Power trajectory " + path.getFileName())
+                        .message(ERROR_NO_AREA_TRAJECTORY_IN_THERMAL_INSTALLED_POWER + path.getFileName())
                         .build();
             }
             return Collections.emptyList();
@@ -524,7 +542,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
 
         if (missingAreas.size() == studyAreas.size()) {
             throw BusinessException.builder()
-                    .message("No area of the AREA trajectory is present in THERMAL Installed Power trajectory " + path.getFileName())
+                    .message(ERROR_NO_AREA_TRAJECTORY_IN_THERMAL_INSTALLED_POWER + path.getFileName())
                     .build();
         }
 
@@ -535,7 +553,8 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
         Cell cell = row.getCell(i);
         if (cell == null || cell.getCellType() == CellType.BLANK) {
             throw BusinessException.builder()
-                    .message("Null value not allowed for column " + i + " in THERMAL Installed Power trajectory " + trajectoryFileName)
+                    .errorMessageArguments(List.of(Integer.toString(i), trajectoryFileName))
+                    .message(ERROR_THERMAL_INSTALLED_POWER_NULL_COLUMN)
                     .build();
         }
 
@@ -547,13 +566,13 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                 value = Double.parseDouble(cell.getStringCellValue());
                 if (Double.isNaN(value)) {
                     throw BusinessException.builder()
-                            .message("The value of power or number of horizon {0} in THERMAL Installed Power trajectory  {1} must be numeric")
+                            .message(ERROR_THERMAL_INSTALLED_POWER_VALUE_NOT_NUMERIC)
                             .errorMessageArguments(List.of(horizon, trajectoryFileName))
                             .build();
                 }
             } catch (NumberFormatException e) {
                 throw BusinessException.builder()
-                        .message("The value of power or number of horizon {0} in THERMAL Installed Power trajectory  {1} must be numeric")
+                        .message(ERROR_THERMAL_INSTALLED_POWER_VALUE_NOT_NUMERIC)
                         .errorMessageArguments(List.of(horizon, trajectoryFileName))
                         .build();
             }
@@ -561,7 +580,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
 
         if (category == CategoryEnum.NUMBER && value < 0) {
             throw BusinessException.builder()
-                    .message("NUMBER values do not be < 0 in THERMAL Installed Power trajectory: {0}")
+                    .message(ERROR_THERMAL_INSTALLED_POWER_NUMBER_BELOW_ZERO)
                     .errorMessageArguments(List.of(trajectoryFileName))
                     .build();
         }
@@ -593,7 +612,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
         for (String col : expectedColumns) {
             if (!actualColumns.contains(col)) {
                 throw BusinessException.builder()
-                        .message("The columns representing the horizon  {0} are missing in THERMAL Installed Power trajectory {1}")
+                        .message(ERROR_THERMAL_INSTALLED_POWER_MISSING_HORIZON_COLUMNS)
                         .errorMessageArguments(List.of(horizon, path.getFileName().toString()))
                         .build();
             }
@@ -606,7 +625,8 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
             String cellValue = header.getCell(i).getStringCellValue();
             if (!cellValue.equalsIgnoreCase(requiredColumns.get(i))) {
                 throw BusinessException.builder()
-                        .message("The expected column '" + requiredColumns.get(i) + "' is missing or misplaced in the file " + path.getFileName())
+                        .errorMessageArguments(List.of(requiredColumns.get(i), path.getFileName().toString()))
+                        .message(ERROR_EXPECTED_COLUMN_MISSING_OR_MISPLACED)
                         .build();
             }
         }
@@ -681,21 +701,21 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
 
         if (!missingCategoryGroups.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Area/Cluster {0} must have power AND number category in THERMAL Installed Power trajectory {1}")
+                    .message(ERROR_THERMAL_INSTALLED_POWER_MISSING_POWER_OR_NUMBER_CATEGORY)
                     .errorMessageArguments(List.of(String.join(", ", missingCategoryGroups), fileName))
                     .build();
         }
 
         if (!invalidToUseGroups.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Area/Cluster {0} must have same to_use value for power AND number category in THERMAL Installed Power trajectory {1}")
+                    .message(ERROR_THERMAL_INSTALLED_POWER_MISMATCHED_TO_USE)
                     .errorMessageArguments(List.of(String.join(", ", invalidToUseGroups), fileName))
                     .build();
         }
 
         if (!invalidTypes.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Area/Cluster {0} must have same type value for power AND number category in THERMAL Installed Power trajectory {1}")
+                    .message(ERROR_THERMAL_INSTALLED_POWER_MISMATCHED_TYPE)
                     .errorMessageArguments(List.of(String.join(", ", invalidTypes), fileName))
                     .build();
         }
@@ -711,7 +731,8 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
             String cellValue = cell != null ? cell.getStringCellValue() : null;
             if (cellValue == null || !cellValue.equalsIgnoreCase(allColumnNames.get(i))) {
                 throw BusinessException.builder()
-                        .message("The expected column '" + allColumnNames.get(i) + "' is missing or misplaced in the Common Parameters file " + path.getFileName())
+                        .errorMessageArguments(List.of(allColumnNames.get(i), path.getFileName().toString()))
+                        .message(ERROR_COMMON_PARAMETERS_COLUMN_MISSING_OR_MISPLACED)
                         .build();
             }
         }

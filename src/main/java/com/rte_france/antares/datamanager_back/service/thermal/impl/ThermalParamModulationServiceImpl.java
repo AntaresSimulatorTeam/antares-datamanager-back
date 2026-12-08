@@ -42,7 +42,10 @@ import static com.rte_france.antares.datamanager_back.util.excel_file_validators
 @Service
 @RequiredArgsConstructor
 public class ThermalParamModulationServiceImpl implements ThermalParamModulationService {
-
+    private static final String ERROR_MISSING_AREAS_OR_CLUSTER_IN_FILE_FOR_HORIZON = "Missing Areas/Cluster {0} in {1} file for trajectory {2} in horizon {3}";
+    private static final String ERROR_WHILE_PROCESSING_TRAJECTORY_FILE = "Error while processing trajectory file: ";
+    private static final String ERROR_ANTARES_PATH_CONFIGURATION_INCOMPLETE = "Antares path configuration is incomplete";
+    private static final String ERROR_THERMAL_ME_MISSING_CLUSTERS = "Cluster(s) {0} are missing for {1} in THERMAL_ME trajectory {2}";
 
     public static final String UNKNOWN_USER = "UNKNOWN__USER";
 
@@ -166,8 +169,8 @@ public class ThermalParamModulationServiceImpl implements ThermalParamModulation
         if (!missingClusters.isEmpty()) {
             String fileTypeLabel = isMrFile ? "Must Run" : "Cost Modulation";
             throw BusinessException.builder()
-                    .message("Missing Areas/Cluster {0} in " + fileTypeLabel + " file for trajectory {1} in horizon {2}")
-                    .errorMessageArguments(List.of(String.join(", ", missingClusters), trajectoryName, horizon))
+                    .message(ERROR_MISSING_AREAS_OR_CLUSTER_IN_FILE_FOR_HORIZON)
+                    .errorMessageArguments(List.of(String.join(", ", missingClusters), fileTypeLabel, trajectoryName, horizon))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -244,7 +247,7 @@ public class ThermalParamModulationServiceImpl implements ThermalParamModulation
             return findFile(path, tsName).orElse(null);
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Error while processing trajectory file: " + trajectoryName)
+                    .message(ERROR_WHILE_PROCESSING_TRAJECTORY_FILE + trajectoryName)
                     .cause(e)
                     .build();
         }
@@ -381,7 +384,7 @@ public class ThermalParamModulationServiceImpl implements ThermalParamModulation
 
         if (nasDir == null || trajFilePath == null || directoryByType == null) {
             throw BusinessException.builder()
-                    .message("Antares path configuration is incomplete")
+                    .message(ERROR_ANTARES_PATH_CONFIGURATION_INCOMPLETE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -430,7 +433,7 @@ public class ThermalParamModulationServiceImpl implements ThermalParamModulation
         if (!missingClusters.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(missingClusters.toString(), fullPath.getFileName().toString(), trajectoryFileName))
-                    .message("Cluster(s) {0} are missing for {1} in THERMAL_ME trajectory {2}")
+                    .message(ERROR_THERMAL_ME_MISSING_CLUSTERS)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }

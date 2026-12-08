@@ -31,6 +31,8 @@ import static com.rte_france.antares.datamanager_back.dto.TrajectoryType.*;
 @Service
 @RequiredArgsConstructor
 public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesAssemblerService {
+    private static final String ERROR_THERMAL_ME_CREATE_MODULATION_ARROW_FILES = "Failed to create thermal ME modulation arrow files";
+    private static final String ERROR_FAILED_TO_GENERATE_STUDY_ZERO_UNIT_COUNT = "Failed to generate study. unit count must not be zero for thermal cluster: {0} in trajectory: {1}";
 
     private final ThermalGroupMappingService thermalGroupMappingService;
 
@@ -178,7 +180,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
             }
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Failed to create thermal ME modulation arrow files")
+                    .message(ERROR_THERMAL_ME_CREATE_MODULATION_ARROW_FILES)
                     .cause(e)
                     .build();
         }
@@ -497,7 +499,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                     .findFirst()
                     .orElse("unknown");
             throw BusinessException.builder()
-                    .message("Failed to generate study. unit count must not be zero for thermal cluster: {0} in trajectory: {1}")
+                    .message(ERROR_FAILED_TO_GENERATE_STUDY_ZERO_UNIT_COUNT)
                     .errorMessageArguments(List.of(clusterRefName, trajectoryName))
                     .build();
         }

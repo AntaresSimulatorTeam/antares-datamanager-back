@@ -83,10 +83,13 @@ class ThermalSpecificFileProcessorServiceImplTest {
     @Test
     void shouldThrowWhenHorizonSheetMissing() throws IOException {
         Path file = writeWorkbookToTemp(createWorkbookWithNoMatchingSheet());
-        BusinessException ex = assertThrows(BusinessException.class, () ->
+        BusinessException exception = assertThrows(BusinessException.class, () ->
                 service.buildThermalSpecificParameterValueList(TRAJECTORY_NAME, file, HORIZON, "FR", 1)
         );
-        assertTrue(ex.getMessage().contains("Horizon " + HORIZON + " does not exist"));
+        assertAll(
+                () -> assertTrue(exception.getMessage().contains("Horizon {0} does not exist")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains(HORIZON))
+        );
     }
 
     @Test
@@ -286,10 +289,13 @@ class ThermalSpecificFileProcessorServiceImplTest {
         Path file = tempDir.resolve("thermal_specific_parameters_test.xlsx");
         Files.write(file, generateSpecificParametersExcelFile("OTHER"));
 
-        BusinessException ex = assertThrows(BusinessException.class, () ->
+        BusinessException exception = assertThrows(BusinessException.class, () ->
                 service.buildThermalSpecificParameterValueList("specific_param_", file, horizon, "FR", 1)
         );
-        assertTrue(ex.getMessage().contains("Horizon " + horizon + " does not exist in the THERMAL Specific Param trajectory"));
+        assertAll(
+                () -> assertTrue(exception.getMessage().contains("Horizon {0} does not exist in the THERMAL Specific Param trajectory")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains(horizon))
+        );
     }
 
     @ParameterizedTest

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -269,13 +270,17 @@ class ThermalEconomicServiceImplTest {
         header.createCell(4).setCellValue("unitCO2");
         header.createCell(5).setCellValue("comment");
 
-        BusinessException ex = assertThrows(
+        BusinessException exception = assertThrows(
                 BusinessException.class,
                 () -> thermalEconomicService.buildThermalEconomicCo2ParameterValuesList("temp", "2023-2024", 1, sheet)
         );
 
-        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getHttpStatus());
-        assertTrue(ex.getMessage().contains("is missing or misplaced in THERMAL Economic trajectory temp in CO2_emissions tab"));
+        assertAll(
+                () -> assertTrue(exception.getMessage().contains("is missing or misplaced in THERMAL Economic trajectory {1} in CO2_emissions tab")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("temp")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
+
     }
 
     @Test
@@ -303,13 +308,16 @@ class ThermalEconomicServiceImplTest {
         header.createCell(1).setCellValue("unit");
         header.createCell(2).setCellValue("comment");
 
-        BusinessException ex = assertThrows(
+        BusinessException exception = assertThrows(
                 BusinessException.class,
                 () -> thermalEconomicService.buildThermalEconomicEnerContentParameterValuesList("temp", "2023-2024", 1, sheet)
         );
 
-        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getHttpStatus());
-        assertTrue(ex.getMessage().contains("is missing or misplaced in THERMAL Economic trajectory temp in ener_content tab"));
+        assertAll(
+                () -> assertTrue(exception.getMessage().contains("is missing or misplaced in THERMAL Economic trajectory {1} in ener_content tab")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("temp")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
     }
 
 }
