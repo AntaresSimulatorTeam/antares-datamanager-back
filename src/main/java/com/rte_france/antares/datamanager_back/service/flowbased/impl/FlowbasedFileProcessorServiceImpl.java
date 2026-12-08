@@ -45,6 +45,23 @@ import static com.rte_france.antares.datamanager_back.service.thermal.impl.Therm
 @Service
 @RequiredArgsConstructor
 public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessorService {
+    private static final String ERROR_FLOWBASED_MISSING_REQUIRED_FILES = "Required files are missing: {0} in Flowbased trajectory {1}";
+    private static final String ERROR_FLOWBASED_STUDY_ID_REQUIRED = "studyId is required to import a Flowbased trajectory";
+    private static final String ERROR_PROCESSING_FLOWBASED_FILES = "Error processing flowbased files: ";
+    private static final String ERROR_FILE_ALREADY_PROCESSED = "File already processed with same content: ";
+    private static final String ERROR_READING_AREAS_NECESSARY = "Error reading areas_necessary.xlsx: ";
+    private static final String ERROR_INVALID_AREAS_NECESSARY_FORMAT = "Invalid areas_necessary.xlsx format: expected one column with header 'areas'";
+    private static final String ERROR_FLOWBASED_MANDATORY_AREAS_MISSING = "Mandatory Areas {0} in Flowbased trajectory are missing in AREA trajectory";
+    private static final String ERROR_READING_FLOWBASED_NODES_SHEET = "Error reading Flowbased_nodes_links.xlsx (nodes sheet): ";
+    private static final String ERROR_FLOWBASED_VIRTUAL_NODES_MISSING_LINK = "Virtual nodes {0} in Flowbased trajectory require a matching link in the LINK trajectory associated with the study," +
+            " with both hvdc_mw_direct and hvdc_mw_indirect non-null and different from zero";
+    private static final String ERROR_FLOWBASED_HURDLES_COST_NOT_BOOLEAN = "hurdles_cost for link {0} is not boolean in Flowbased trajectory {1}";
+    private static final String ERROR_READING_FLOWBASED_LINKS_SHEET = "Error reading Flowbased_nodes_links.xlsx (links sheet): ";
+    private static final String ERROR_READING_ID_TYP_DAYS = "Error reading IdTypDays.csv: ";
+    private static final String ERROR_INVALID_INTEGER_OR_INFINITE = "Invalid integer value: {0}. Expected a numeric value or 'infinite'";
+    private static final String ERROR_INVALID_CELL_TYPE_FOR_INTEGER = "Invalid cell type for integer value. Expected NUMERIC or STRING";
+    private static final String ERROR_INVALID_LINK_CAPACITY_DATA = "Invalid link capacity data: Cannot mix 'infinite' values with numeric or partially filled values." +
+            " Either all values must be 'infinite' or all must be numeric.";
 
     private static final Pattern HVDC_NODE_PATTERN = Pattern.compile("z_([^_\\s]+)_([^_\\s]+)", Pattern.CASE_INSENSITIVE);
     private static final String FLOWBASED_NODES_LINKS_FILE = "Flowbased_nodes_links.xlsx";
@@ -77,7 +94,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
         if (!missingFiles.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(String.join(", ", missingFiles), trajectoryFilePath.getFileName().toString()))
-                    .message("Required files are missing: {0} in Flowbased trajectory {1}")
+                    .message(ERROR_FLOWBASED_MISSING_REQUIRED_FILES)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -90,7 +107,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
 
         if (studyId == null) {
             throw BusinessException.builder()
-                    .message("studyId is required to import a Flowbased trajectory")
+                    .message(ERROR_FLOWBASED_STUDY_ID_REQUIRED)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -112,7 +129,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
                     ZoneId.systemDefault());
         } catch (IOException e) {
             throw BusinessException.builder()
-                    .message("Error processing flowbased files: " + e.getMessage())
+                    .message(ERROR_PROCESSING_FLOWBASED_FILES + e.getMessage())
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -129,7 +146,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
         if (existingTrajectory.isPresent()) {
             if (existingTrajectory.get().getChecksum().equals(checksum)) {
                 throw BusinessException.builder()
-                        .message("File already processed with same content: " + trajectoryToUse)
+                        .message(ERROR_FILE_ALREADY_PROCESSED + trajectoryToUse)
                         .httpStatus(HttpStatus.CONFLICT)
                         .build();
             } else {
@@ -198,7 +215,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
                  | org.apache.poi.UnsupportedFileFormatException | org.apache.poi.ooxml.POIXMLException e) {
             log.error("Error reading areas_necessary.xlsx", e);
             throw BusinessException.builder()
-                    .message("Error reading areas_necessary.xlsx: " + e.getMessage())
+                    .message(ERROR_READING_AREAS_NECESSARY + e.getMessage())
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -216,7 +233,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
 
     private BusinessException invalidAreasFile() {
         return BusinessException.builder()
-                .message("Invalid areas_necessary.xlsx format: expected one column with header 'areas'")
+                .message(ERROR_INVALID_AREAS_NECESSARY_FORMAT)
                 .httpStatus(HttpStatus.BAD_REQUEST)
                 .build();
     }
@@ -232,7 +249,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
                 .toList(), studyAreas);
         if (!missingAreas.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Mandatory Areas {0} in Flowbased trajectory are missing in AREA trajectory")
+                    .message(ERROR_FLOWBASED_MANDATORY_AREAS_MISSING)
                     .errorMessageArguments(List.of(String.join(", ", missingAreas)))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -267,7 +284,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
         } catch (IOException e) {
             log.error("Error reading Flowbased_nodes_links.xlsx - nodes sheet", e);
             throw BusinessException.builder()
-                    .message("Error reading Flowbased_nodes_links.xlsx (nodes sheet): " + e.getMessage())
+                    .message(ERROR_READING_FLOWBASED_NODES_SHEET + e.getMessage())
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -316,7 +333,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
                 .toList();
         if (!invalidNodes.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Virtual nodes {0} in Flowbased trajectory require a matching link in the LINK trajectory associated with the study, with both hvdc_mw_direct and hvdc_mw_indirect non-null and different from zero")
+                    .message(ERROR_FLOWBASED_VIRTUAL_NODES_MISSING_LINK)
                     .errorMessageArguments(List.of(String.join(", ", invalidNodes)))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -383,7 +400,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
                         row, columnIndexMap.getOrDefault("hurdles_cost", 9), false);
                 if (hurdlesCost == null) {
                     throw BusinessException.builder()
-                            .message("hurdles_cost for link {0} is not boolean in Flowbased trajectory {1}")
+                            .message(ERROR_FLOWBASED_HURDLES_COST_NOT_BOOLEAN)
                             .errorMessageArguments(List.of(name, trajectoryFilePath.getFileName().toString()))
                             .httpStatus(HttpStatus.BAD_REQUEST)
                             .build();
@@ -407,7 +424,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
         } catch (IOException e) {
             log.error("Error reading Flowbased_nodes_links.xlsx - links sheet", e);
             throw BusinessException.builder()
-                    .message("Error reading Flowbased_nodes_links.xlsx (links sheet): " + e.getMessage())
+                    .message(ERROR_READING_FLOWBASED_LINKS_SHEET + e.getMessage())
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -448,7 +465,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
         } catch (IOException e) {
             log.error("Error reading IdTypDays.csv", e);
             throw BusinessException.builder()
-                    .message("Error reading IdTypDays.csv: " + e.getMessage())
+                    .message(ERROR_READING_ID_TYP_DAYS + e.getMessage())
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -516,7 +533,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
         }
 
         throw BusinessException.builder()
-                .message("Invalid cell type for integer value. Expected NUMERIC or STRING")
+                .message(ERROR_INVALID_CELL_TYPE_FOR_INTEGER)
                 .build();
     }
 
@@ -537,13 +554,14 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
                 return Integer.parseInt(stringValue);
             } catch (NumberFormatException e) {
                 throw BusinessException.builder()
-                        .message("Invalid integer value: " + stringValue + ". Expected a numeric value or 'infinite'")
+                        .errorMessageArguments(List.of(stringValue))
+                        .message(ERROR_INVALID_INTEGER_OR_INFINITE)
                         .build();
             }
         }
 
         throw BusinessException.builder()
-                .message("Invalid cell type for integer value. Expected NUMERIC or STRING")
+                .message(ERROR_INVALID_CELL_TYPE_FOR_INTEGER)
                 .build();
     }
 
@@ -583,7 +601,7 @@ public class FlowbasedFileProcessorServiceImpl implements FlowbasedFileProcessor
         // Check if there's a mix of INFINITE and other types (not all DISABLED)
         if (infiniteCount > 0 && infiniteCount < 8) {
             throw BusinessException.builder()
-                    .message("Invalid link capacity data: Cannot mix 'infinite' values with numeric or partially filled values. Either all values must be 'infinite' or all must be numeric.")
+                    .message(ERROR_INVALID_LINK_CAPACITY_DATA)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }

@@ -22,7 +22,10 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class FlowbasedToJsonService {
-
+    private static final String ERROR_FLOWBASED_RESTRICTION_MISSING_OR_EMPTY_LINK_LIST = "Missing or empty link list {0} for flowbased restriction {1} in trajectory {2}";
+    private static final String ERROR_FLOWBASED_RESTRICTION_INVALID_LINK_WEIGHT = "Invalid weight for link {0} in flowbased restriction list {1}: expected a finite, non-null poids";
+    private static final String ERROR_FLOWBASED_RESTRICTION_CANNOT_BUILD_SERIES_PATH = "Cannot build series path for flowbased restriction {0} in trajectory {1}: expected a valid trajectory name," +
+            " horizon YYYY or YYYY-YYYY, and a non-empty second_member filename without path separators";
     private final FlowbasedVirtualNodesRepository flowbasedVirtualNodesRepository;
     private final FlowbasedTypeDaysRepository flowbasedTypeDaysRepository;
     private final FlowbasedLinkCapacityRepository flowbasedLinkCapacityRepository;
@@ -85,9 +88,8 @@ public class FlowbasedToJsonService {
                                     .stream().map(this::buildWeightedLink).toList());
                     if (links.isEmpty()) {
                         throw TechnicalException.builder()
-                                .message("Missing or empty link list " + restriction.getListLinks()
-                                        + " for flowbased restriction " + restriction.getName()
-                                        + " in trajectory " + trajectoryId)
+                                .errorMessageArguments(List.of(restriction.getListLinks(), restriction.getName(), Integer.toString(trajectoryId)))
+                                .message(ERROR_FLOWBASED_RESTRICTION_MISSING_OR_EMPTY_LINK_LIST)
                                 .build();
                     }
                     Map<String, Object> map = new LinkedHashMap<>();
@@ -106,9 +108,8 @@ public class FlowbasedToJsonService {
         Double weight = link.getPoids();
         if (weight == null || !Double.isFinite(weight)) {
             throw TechnicalException.builder()
-                    .message("Invalid weight for link " + link.getLink()
-                            + " in flowbased restriction list " + link.getListName()
-                            + ": expected a finite, non-null poids")
+                    .errorMessageArguments(List.of(link.getLink(), link.getListName()))
+                    .message(ERROR_FLOWBASED_RESTRICTION_INVALID_LINK_WEIGHT)
                     .build();
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -127,10 +128,8 @@ public class FlowbasedToJsonService {
                 || horizon == null || !horizon.matches("[0-9]{4}(-[0-9]{4})?")
                 || !isPathSegment(secondMember)) {
             throw TechnicalException.builder()
-                    .message("Cannot build series path for flowbased restriction " + restriction.getName()
-                            + " in trajectory " + trajectory.getId()
-                            + ": expected a valid trajectory name, horizon YYYY or YYYY-YYYY,"
-                            + " and a non-empty second_member filename without path separators")
+                    .errorMessageArguments(List.of(restriction.getName(), Integer.toString(trajectory.getId())))
+                    .message(ERROR_FLOWBASED_RESTRICTION_CANNOT_BUILD_SERIES_PATH)
                     .build();
         }
         int year = Arrays.stream(horizon.split("-")).mapToInt(Integer::parseInt).max().orElseThrow();

@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class FlowbasedConstraintsRestrictionsFileProcessorService {
-
+    private static final String ERROR_FLOWBASED_RESTRICTIONS_FILE_READ = "Error reading Flowbased restrictions file {0}: {1}";
     public static final String DIRECTORY = "restriction_ahc";
     public static final String FILE_NAME = "contrainte_restriction_ahc.xlsx";
 
@@ -69,7 +69,7 @@ public class FlowbasedConstraintsRestrictionsFileProcessorService {
         } catch (IOException | EmptyFileException | UnsupportedFileFormatException | POIXMLException e) {
             log.error("Error reading Flowbased restrictions workbook {}", file, e);
             throw BusinessException.builder()
-                    .message("Error reading Flowbased restrictions file {0}: {1}")
+                    .message(ERROR_FLOWBASED_RESTRICTIONS_FILE_READ)
                     .errorMessageArguments(List.of(FILE_NAME, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();

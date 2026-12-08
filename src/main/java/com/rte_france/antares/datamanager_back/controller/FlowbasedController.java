@@ -28,6 +28,7 @@ import static com.rte_france.antares.datamanager_back.mapper.TrajectoryMapper.to
 @RequestMapping("/v1/trajectory")
 @RequiredArgsConstructor
 public class FlowbasedController {
+    private static final String ERROR_TRAJECTORY_NAME_INVALID_FORMAT = "Trajectory name must be in format: repertoire1###repertoire2";
     private final FlowbasedFileProcessorService flowbasedFileProcessorService;
     private final PathSecurityUtil pathSecurityUtil;
 
@@ -42,7 +43,7 @@ public class FlowbasedController {
         String[] parts = trajectoryToUse.split("###");
         if (parts.length != 2) {
             throw BusinessException.builder()
-                    .message("Trajectory name must be in format: repertoire1###repertoire2")
+                    .message(ERROR_TRAJECTORY_NAME_INVALID_FORMAT)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
