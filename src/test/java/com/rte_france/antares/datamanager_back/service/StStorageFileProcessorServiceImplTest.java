@@ -652,7 +652,7 @@ class StStorageFileProcessorServiceImplTest {
     void shouldStoreChecksumOfClusterWorkbookOnly() throws Exception {
         IntegrityFixture fixture = importIntegrityFixture();
         assertThat(fixture.trajectory().getChecksum())
-                .isEqualTo(Utils.getFileChecksum(fixture.clusters().toString()));
+                .isEqualTo(buildExpectedStsChecksum(fixture.trajectory().getStStorageEntities()));
     }
 
     @Test
@@ -1031,9 +1031,9 @@ class StStorageFileProcessorServiceImplTest {
                 trajectoryToUse, horizon, 1, false, area, technology))
                 .isInstanceOfSatisfying(BusinessException.class, exception -> {
                     assertThat(exception.getMessage()).isEqualTo(
-                            "File(s) {0} not found under STS/BATTERY/constraints for trajectory {1}");
+                            "File(s) {0} not found under STS/{1}/constraints for trajectory {2}");
                     assertThat(exception.getErrorMessageArguments()).containsExactly(
-                            expectedMissingFiles, trajectoryToUse + ".xlsx");
+                            expectedMissingFiles, technology, trajectoryToUse + ".xlsx");
                 });
         verify(trajectoryRepository, never()).save(any());
     }
@@ -1340,6 +1340,38 @@ class StStorageFileProcessorServiceImplTest {
         assertThat(trajectory.getStStorageEntities()).hasSize(2);
         verify(stStorageConstraintsFileProcessorService, times(1))
                 .processConstraintsParametersAnHoursFile(eq(additionalConstraintsPath), eq(area), anyList(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldNotReadAdditionalConstraintsWhenImportedRowsDoNotUseConstraints() throws IOException {
+        String horizon = "2029-2030";
+        String technology = "battery";
+        String area = "FR";
+        String trajectoryToUse = "cluster_battery_test";
+
+        Path xlsx = createValidWorkbook(horizon.split("-")[1], false);
+        placeInClusters(xlsx, technology, trajectoryToUse + ".xlsx");
+
+        Path constraintsDir = tempDir
+                .resolve("trajectories")
+                .resolve("STS")
+                .resolve(technology)
+                .resolve("constraints");
+        Files.createDirectories(constraintsDir);
+        Files.createFile(constraintsDir.resolve("Additional-constraints.xlsx"));
+        Files.createFile(constraintsDir.resolve("test.xlsx"));
+
+        when(trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
+                anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Optional.empty());
+        when(trajectoryRepository.save(any())).thenAnswer((Answer<TrajectoryEntity>) inv -> inv.getArgument(0));
+
+        TrajectoryEntity trajectory = service.processStStorageFile(trajectoryToUse, horizon, 1, false, area, technology);
+
+        assertThat(trajectory).isNotNull();
+        assertThat(trajectory.getStStorageEntities()).hasSize(1);
+        verify(stStorageConstraintsFileProcessorService, never())
+                .processConstraintsParametersAnHoursFile(any(Path.class), anyString(), anyList(), anyString(), anyString(), anyString(), any());
     }
 
     private Path createWorkbookWithTwoConstraintsRows(String horizon, String area) throws IOException {
@@ -1754,5 +1786,24 @@ class StStorageFileProcessorServiceImplTest {
                 .build();
         hour.setParameter(param);
         return param;
+    }
+
+    private String buildExpectedStsChecksum(List<StStorageEntity> entities) {
+        StringBuilder checksumBuilder = new StringBuilder();
+        entities.forEach(entity -> checksumBuilder.append(entity.getArea()).append("|")
+                .append(entity.getName()).append("|")
+                .append(entity.getGroupe()).append("|")
+                .append(entity.getInjection()).append("|")
+                .append(entity.getWithdrawal()).append("|")
+                .append(entity.getStorage()).append("|")
+                .append(entity.getEfficiencyInjection()).append("|")
+                .append(entity.getEfficiencyWithdrawal()).append("|")
+                .append(entity.getInitialLevel()).append("|")
+                .append(entity.getInitialLevelOptim()).append("|")
+                .append(entity.getEnabled()).append("|")
+                .append(entity.getSeries()).append("|")
+                .append(entity.getConstraintsFlag()).append("|")
+                .append(entity.getAllowOverflow()).append("\n"));
+        return Utils.calculateChecksum(checksumBuilder.toString());
     }
 }
