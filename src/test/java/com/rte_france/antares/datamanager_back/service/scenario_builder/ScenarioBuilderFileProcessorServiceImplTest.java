@@ -240,8 +240,8 @@ class ScenarioBuilderFileProcessorServiceImplTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
         assertEquals(AntaresErrorCode.INVALID_TRAJECTORY_NAME, exception.getAntaresErrorCode());
-        assertEquals("Trajectory name cannot exceed 60 characters excluding its prefix 'scenario_builder_'",
-                exception.getMessage());
+        assertEquals("Trajectory name cannot exceed {0} characters excluding its prefix{1}", exception.getMessage());
+        assertEquals(List.of("60", " 'scenario_builder_'"), exception.getErrorMessageArguments());
     }
 
     @Test
