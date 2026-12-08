@@ -5,11 +5,13 @@ import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Slf4j
 @UtilityClass
 public class CastCellUtil {
-    private static final String STRING_AT_ROW = "' at row ";
+    private static final String ERROR_CELL_VALUE_NOT_NUMERIC = "The value '{0}' in column '{1}' at row {2} is not numeric";
+    private static final String ERROR_INVALID_BIG_DECIMAL_VALUE_AT_ROW = "Invalid BigDecimal value for column '{0}' at row {1}: {2}";
 
     public static Integer castInt(Object cellValue) {
         if (cellValue == null) return null;
@@ -43,7 +45,8 @@ public class CastCellUtil {
             return bd.doubleValue();
         } catch (NumberFormatException e) {
             throw BusinessException.builder()
-                    .message("The value '" + o + "' in column '" + columnName +STRING_AT_ROW + (rowNum+1) + " is not numeric")
+                    .errorMessageArguments(List.of(o.toString(), columnName, Integer.toString(rowNum+1)))
+                    .message(ERROR_CELL_VALUE_NOT_NUMERIC)
                     .build();
         }
     }
@@ -64,9 +67,15 @@ public class CastCellUtil {
             try {
                 return new BigDecimal(castValue);
             } catch (NumberFormatException e) {
-                throw BusinessException.builder().message("Invalid BigDecimal value for column '" + columnName +STRING_AT_ROW + rowNum + ": " + value).build();
+                throw BusinessException.builder()
+                        .errorMessageArguments(List.of(columnName, Integer.toString(rowNum), value.toString()))
+                        .message(ERROR_INVALID_BIG_DECIMAL_VALUE_AT_ROW)
+                        .build();
             }
         }
-        throw BusinessException.builder().message("Invalid BigDecimal value for column '" + columnName +STRING_AT_ROW + rowNum + ": " + value).build();
+        throw BusinessException.builder()
+                .errorMessageArguments(List.of(columnName, Integer.toString(rowNum), value.toString()))
+                .message(ERROR_INVALID_BIG_DECIMAL_VALUE_AT_ROW)
+                .build();
     }
 }
