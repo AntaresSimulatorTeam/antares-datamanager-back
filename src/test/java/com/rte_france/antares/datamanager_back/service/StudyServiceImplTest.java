@@ -31,6 +31,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.IOException;
 import java.time.Year;
 import java.util.*;
 
@@ -1040,6 +1041,49 @@ class StudyServiceImplTest {
 
         verify(warningService, times(1)).addWarning(any(), any(), eq(WarningCode.DUPLICATION_MISSING_TRAJECTORIES), eq(1), eq("User 1"), any());
         verify(warningRepository, times(1)).saveAll(any());
+    }
+
+    @Test
+    void duplicateStudyThrowsBusinessExceptionWhenHorizonIsNotAYear() {
+        StudyDTO studyDTO = StudyDTO.builder().id(1).name("Study 1").createdBy("User 1").project(EXISTING_PROJECT).horizon("abc").build();
+
+        BusinessException exception = assertThrows(BusinessException.class, () -> {
+            studyServiceImpl.duplicateStudy(studyDTO);
+        });
+
+        assertEquals("Horizon must be a valid year.", exception.getMessage());
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+        verify(studyRepository, never()).save(any(StudyEntity.class));
+    }
+
+    @Test
+    void duplicateStudyThrowsBusinessExceptionWhenStudyToDuplicateNotFound() {
+        StudyDTO studyDTO = StudyDTO.builder().id(1).name("Study 1").createdBy("User 1").project(EXISTING_PROJECT).horizon("2030").build();
+        when(studyRepository.findById(1)).thenReturn(Optional.empty());
+
+        BusinessException exception = assertThrows(BusinessException.class, () -> {
+            studyServiceImpl.duplicateStudy(studyDTO);
+        });
+
+        assertEquals("Study {0} not found", exception.getMessage());
+        assertEquals(Collections.singletonList("Study 1"), exception.getErrorMessageArguments());
+        assertEquals(HttpStatus.NOT_FOUND, exception.getHttpStatus());
+        verify(studyRepository, never()).save(any(StudyEntity.class));
+    }
+
+    @Test
+    void checkTrajectoryCoherenceByTypeThrowsTechnicalExceptionWhenIOException() throws IOException {
+        TrajectoryEntity trajectory = mock(TrajectoryEntity.class);
+        when(trajectory.getType()).thenReturn("LOAD");
+        doThrow(new IOException("error")).when(trajectoryServiceImpl)
+                .checkTrajectoryCoherence(eq(1), any(), eq(trajectory), eq("user"));
+
+        TechnicalException exception = assertThrows(TechnicalException.class, () -> {
+            ReflectionTestUtils.invokeMethod(studyServiceImpl, "checkTrajectoryCoherenceByType", List.of(trajectory), 1, "user");
+        });
+
+        assertEquals("Error checking trajectory coherence for type {0} during duplication", exception.getMessage());
+        assertEquals(Collections.singletonList("LOAD"), exception.getErrorMessageArguments());
     }
 }
 
