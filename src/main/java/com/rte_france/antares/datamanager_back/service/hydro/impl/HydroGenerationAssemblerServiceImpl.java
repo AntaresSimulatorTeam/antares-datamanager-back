@@ -33,6 +33,10 @@ import static com.rte_france.antares.datamanager_back.service.hydro.impl.HydroFi
 @Slf4j
 @Service
 public class HydroGenerationAssemblerServiceImpl implements HydroGenerationAssemblerService {
+    private static final String ERROR_COULD_NOT_GENERATE_MATRIX_FOR_MAXPOWER = "Could not generate matrix for maxpower";
+    private static final String ERROR_PSP_MAXPOWER_MISSING_COLUMNS_FOR_AREA = "PSP maxpower file must contain columns {0} and {1} for area {2}";
+    private static final String ERROR_COULD_NOT_GENERATE_MATRIX_FOR = "Could not generate matrix for ";
+
     private final AntaresDataManagerProperties antaresDataManagerProperties;
     private final NasFileService nasFileService;
     private final TimeSeriesReader timeSeriesReader;
@@ -296,7 +300,7 @@ public class HydroGenerationAssemblerServiceImpl implements HydroGenerationAssem
             return nasFileService.saveMatrixToNas(matrix, area.value() + pspMarker + "_maxpower", outputDir);
         } catch (IOException e) {
             throw BusinessException.builder()
-                    .message("Could not generate matrix for maxpower")
+                    .message(ERROR_COULD_NOT_GENERATE_MATRIX_FOR_MAXPOWER)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -310,7 +314,7 @@ public class HydroGenerationAssemblerServiceImpl implements HydroGenerationAssem
         if (!hasGenerating || !hasPumping) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(generatingColumn, pumpingColumn, area.value()))
-                    .message("PSP maxpower file must contain columns {0} and {1} for area {2}")
+                    .message(ERROR_PSP_MAXPOWER_MISSING_COLUMNS_FOR_AREA)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -322,7 +326,7 @@ public class HydroGenerationAssemblerServiceImpl implements HydroGenerationAssem
             return nasFileService.saveMatrixToNas(matrix, area.value() + pspMarker + "_" + getHydroSeriesType(fileName), outputDir);
         } catch (IOException e) {
             throw BusinessException.builder()
-                    .message("Could not generate matrix for " + HydroTypeHelper.getSeriesLabel(isPsp))
+                    .message(ERROR_COULD_NOT_GENERATE_MATRIX_FOR + HydroTypeHelper.getSeriesLabel(isPsp))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }

@@ -38,6 +38,21 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class HydroFileProcessorServiceImpl implements HydroFileProcessorService {
+    private static final String ERROR_MISSING_FILES_IN_TRAJECTORY = "Missing files in {0} trajectory";
+    private static final String ERROR_COULD_NOT_PROCESS_TRAJECTORY = "Could not process {0} trajectory";
+    private static final String ERROR_MISSING_MAXPOWER_FILE_WITH_HORIZON = "Missing maxpower file (maxpower_{1}) in {0} trajectory {1}";
+    private static final String ERROR_INVALID_TRAJECTORY_PATH_FOR_MAXPOWER = "Invalid trajectory path for maxpower";
+    private static final String ERROR_INVALID_TRAJECTORY_PATH = "Invalid trajectory path {0}";
+    private static final String ERROR_MISSING_FILES_IN_TRAJECTORY_WITH_NAMES = "Missing file {0} or {1} in {2} trajectory {3}";
+    private static final String ERROR_MISSING_FOLDER_IN_TRAJECTORY = "Missing folder {0} in {1} trajectory {2}";
+    private static final String ERROR_FOLDER_PATH_OUT_OF_TRAJECTORY_DIRECTORY = "Path for folder {0} is out of trajectory directory in {1} trajectory {2}";
+    private static final String ERROR_MISSING_MAXPOWER_FILE_IN_TRAJECTORY = "Missing maxpower file in {0} trajectory";
+    private static final String ERROR_PSP_VIRTUAL_MAXPOWER_INVALID_COLUMN = "Invalid column {0} in PSP_Virtual maxpower trajectory {1}. Expected columns like <AREA>_generating or <AREA>_pumping";
+    private static final String ERROR_FILE_PATH_NOT_VALID = "{0} file path is not valid";
+    private static final String ERROR_TRAJECTORY_VALUE_MUST_BE = "{0} in the {1} trajectory {2} must be {3}";
+    private static final String ERROR_TRAJECTORY_VALUE_BETWEEN_1_AND_12 = "{0} value must be between 1 and 12 in {1} trajectory {2}";
+    private static final String ERROR_MISSING_MOD_FILE_IN_TRAJECTORY = "Missing mod file ({0}) in {1} trajectory {2}";
+
     private final TrajectoryRepository trajectoryRepository;
     private final TrajectoryServiceImpl trajectoryService;
     private final AreaRepository areaRepository;
@@ -137,7 +152,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         if (filesNameFinal.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(HydroTypeHelper.getSeriesLabel(isPsp)))
-                    .message("Missing files in {0} trajectory")
+                    .message(ERROR_MISSING_FILES_IN_TRAJECTORY)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -201,7 +216,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
                 case null ->
                         throw BusinessException.builder()
                                 .errorMessageArguments(List.of(HydroTypeHelper.getTechnicalParametersLabel(isPsp)))
-                                .message("Could not process {0} trajectory")
+                                .message(ERROR_COULD_NOT_PROCESS_TRAJECTORY)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build();
             }
@@ -236,14 +251,14 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
             if (files.isEmpty()) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(HydroTypeHelper.getSeriesLabel(isPsp), trajectoryToUse))
-                        .message("Missing maxpower file (maxpower_{1}) in {0} trajectory {1}")
+                        .message(ERROR_MISSING_MAXPOWER_FILE_WITH_HORIZON)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
             return files.getFirst();
         } catch (IOException e) {
             throw BusinessException.builder()
-                    .message("Invalid trajectory path for maxpower")
+                    .message(ERROR_INVALID_TRAJECTORY_PATH_FOR_MAXPOWER)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -272,7 +287,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         } catch (IOException e) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(trajectoryFilePath.toString()))
-                    .message("Invalid trajectory path {0}")
+                    .message(ERROR_INVALID_TRAJECTORY_PATH)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -280,7 +295,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         if (result.values().stream().anyMatch(Objects::isNull)) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of("hydroAllocation", "hydroParameters", HydroTypeHelper.getTechnicalParametersLabel(isPsp), trajectoryFilePath.getFileName().toString()))
-                    .message("Missing file {0} or {1} in {2} trajectory {3}")
+                    .message(ERROR_MISSING_FILES_IN_TRAJECTORY_WITH_NAMES)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -307,7 +322,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
             if (!Files.isDirectory(seriesDirectoryPath)) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(directory, HydroTypeHelper.getSeriesLabel(isPsp), trajectoryFilePath.getFileName().toString()))
-                        .message("Missing folder {0} in {1} trajectory {2}")
+                        .message(ERROR_MISSING_FOLDER_IN_TRAJECTORY)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -316,7 +331,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
             if (!isPathWithinDirectory(realTrajectoryFilePath, realSeriesDirectoryPath)) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(directory, HydroTypeHelper.getSeriesLabel(isPsp), trajectoryFilePath.getFileName().toString()))
-                        .message("Path for folder {0} is out of trajectory directory in {1} trajectory {2}")
+                        .message(ERROR_FOLDER_PATH_OUT_OF_TRAJECTORY_DIRECTORY)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -427,7 +442,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
             boolean isPsp = HydroTypeHelper.isPsp(trajectoryType);
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(HydroTypeHelper.getSeriesLabel(isPsp)))
-                    .message("Missing maxpower file in {0} trajectory")
+                    .message(ERROR_MISSING_MAXPOWER_FILE_IN_TRAJECTORY)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -482,7 +497,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         if (!isValid) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(value, trajectoryToUse))
-                    .message("Invalid column {0} in PSP_Virtual maxpower trajectory {1}. Expected columns like <AREA>_generating or <AREA>_pumping")
+                    .message(ERROR_PSP_VIRTUAL_MAXPOWER_INVALID_COLUMN)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -498,7 +513,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         if (ctx.filePath() == null || !Files.isRegularFile(ctx.filePath())) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(ctx.trajectoryType().name()))
-                    .message("{0} file path is not valid")
+                    .message(ERROR_FILE_PATH_NOT_VALID)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -742,7 +757,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
             String typeLabel = getTypeLabel(context.getTrajectoryType(), isPsp);
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(columnsLabel, typeLabel, context.getTrajectoryToUse(), valuesLabel))
-                    .message("{0} in the {1} trajectory {2} must be {3}")
+                    .message(ERROR_TRAJECTORY_VALUE_MUST_BE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -753,7 +768,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
             String typeLabel = getTypeLabel(context.getTrajectoryType(), isPsp);
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(HydroParameterColumns.INITIALIZE_RESERVOIR_DATE.getDisplayName(), typeLabel, context.getTrajectoryToUse()))
-                    .message("{0} value must be between 1 and 12 in {1} trajectory {2}")
+                    .message(ERROR_TRAJECTORY_VALUE_BETWEEN_1_AND_12)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -827,7 +842,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         if (!missingModFiles.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(String.join(", ", missingModFiles), HydroTypeHelper.getSeriesLabel(isPsp), trajectoryToUse))
-                    .message("Missing mod file ({0}) in {1} trajectory {2}")
+                    .message(ERROR_MISSING_MOD_FILE_IN_TRAJECTORY)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
