@@ -50,6 +50,12 @@ import static com.rte_france.antares.datamanager_back.util.DecimalUtils.parseDou
  * Utility class for reading time series data from text or Excel and producing a matrix
  */
 public final class TimeSeriesReader {
+  private static final String ERROR_FILE_IS_EMPTY = "File is empty";
+  private static final String ERROR_FILE_NOT_FOUND = "File not found: {0}";
+  private static final String ERROR_EXCEL_FILE_HAS_NO_SHEETS = "Excel file has no sheets";
+  private static final String ERROR_HORIZON_DOES_NOT_EXIST_IN_FILE = "Horizon {0} does not exist in file: {1}";
+  private static final String ERROR_EXCEL_SHEET_IS_EMPTY = "Excel sheet is empty";
+
   private static final int MAX_ROWS_PER_YEAR = 8784;
   private static final String COLUMN_PREFIX = "Column";
   private static final String CSV_BOM = "\uFEFF";
@@ -66,7 +72,9 @@ public final class TimeSeriesReader {
     try (var lines = Files.lines(actualPath)) {
       var allLines = lines.toList();
       if (allLines.isEmpty()) {
-        throw TechnicalException.builder().message("File is empty").build();
+        throw TechnicalException.builder()
+                .message(ERROR_FILE_IS_EMPTY)
+                .build();
       }
 
       var iterator = allLines.iterator();
@@ -152,7 +160,9 @@ public final class TimeSeriesReader {
     try (var lines = Files.lines(actualPath)) {
       var allLines = lines.toList();
       if (allLines.isEmpty()) {
-        throw TechnicalException.builder().message("File is empty").build();
+        throw TechnicalException.builder()
+                .message(ERROR_FILE_IS_EMPTY)
+                .build();
       }
 
       var iterator = allLines.iterator();
@@ -321,7 +331,7 @@ public final class TimeSeriesReader {
     if (!Files.exists(xlsxPath)) {
       throw TechnicalException.builder()
           .errorMessageArguments(List.of(xlsxPath.toString()))
-          .message("File not found: {0}")
+          .message(ERROR_FILE_NOT_FOUND)
           .build();
     }
   }
@@ -329,7 +339,9 @@ public final class TimeSeriesReader {
   private InputStream openSheetInputStream(XSSFReader reader, String horizon, Path xlsxPath) throws IOException, OpenXML4JException {
     XSSFReader.SheetIterator iterator = (XSSFReader.SheetIterator) reader.getSheetsData();
     if (!iterator.hasNext()) {
-      throw TechnicalException.builder().message("Excel file has no sheets").build();
+      throw TechnicalException.builder()
+              .message(ERROR_EXCEL_FILE_HAS_NO_SHEETS)
+              .build();
     }
 
     if (horizon == null || horizon.isBlank()) {
@@ -346,7 +358,7 @@ public final class TimeSeriesReader {
     }
 
     throw BusinessException.builder()
-        .message("Horizon {0} does not exist in file: {1}")
+        .message(ERROR_HORIZON_DOES_NOT_EXIST_IN_FILE)
         .errorMessageArguments(List.of(horizon, xlsxPath.getFileName().toString()))
         .httpStatus(HttpStatus.BAD_REQUEST)
         .build();
@@ -532,7 +544,9 @@ public final class TimeSeriesReader {
 
     private TimeSeriesMatrix toMatrix() {
       if (!headerProcessed)
-        throw TechnicalException.builder().message("Excel sheet is empty").build();
+        throw TechnicalException.builder()
+                .message(ERROR_EXCEL_SHEET_IS_EMPTY)
+                .build();
       var columns = new ArrayList<TimeSeriesMatrixColumn>(headerNames.size());
       for (int i = 0; i < headerNames.size(); i++) {
         columns.add(new TimeSeriesMatrixColumn(headerNames.get(i), toPrimitiveArray(columnData.get(i))));
@@ -606,7 +620,9 @@ public final class TimeSeriesReader {
 
     private TimeSeriesMatrix toMatrix() {
       if (!headerInitialized) {
-        throw TechnicalException.builder().message("Excel sheet is empty").build();
+        throw TechnicalException.builder()
+                .message(ERROR_EXCEL_SHEET_IS_EMPTY)
+                .build();
       }
 
       var columns = selectedHeaders.entrySet().stream()
