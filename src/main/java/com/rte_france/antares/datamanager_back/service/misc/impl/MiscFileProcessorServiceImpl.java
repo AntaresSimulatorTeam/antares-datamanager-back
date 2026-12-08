@@ -49,6 +49,18 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
+    private static final String ERROR_TRAJECTORY_FILE_NAME_PREFIX = "The trajectory file name must start with {0}";
+    private static final String ERROR_INSTALLED_MISC_MISSING_HEADER = "Missing header in InstalledMisc file for trajectory ";
+    private static final String ERROR_INSTALLED_MISC_INVALID_HEADER = "InstalledMisc header is invalid";
+    private static final String ERROR_MISC_HORIZON_NOT_FOUND = "Horizon '{0}' does not exist in the Misc trajectory {1}";
+    private static final String ERROR_MISC_NO_AREA_FOUND = "No area found in Misc trajectory ";
+    private static final String ERROR_MISC_VALUES_NOT_NUMERIC = "Values for node/group/cluster {0} are not numeric in Misc trajectory {1}";
+    private static final String ERROR_LOAD_FACTOR_FILE_MISSING_AREA = "Load factor file {0} is missing area {1} for group {2}";
+    private static final String ERROR_READING_LOAD_FACTOR_FILE = "Error while reading load factor file for group {0} at {1}: {2}";
+    private static final String ERROR_AREA_NOT_EXPECTED_FOR_GROUP = "Area {0} is not expected for group {1}";
+    private static final String ERROR_MISC_EMPTY_TO_USE_AREA_GROUP_CLUSTER = "ToUse, Area, Group, Cluster values can't be empty in Misc trajectory {0}";
+    private static final String ERROR_MISC_INVALID_GROUP = "Group {0} is not a valid group. Valid groups are: {1} in Misc trajectory {2}";
+
     @Getter
     @RequiredArgsConstructor
     private static class MiscRowProcessingContext {
@@ -89,7 +101,7 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
         if (!startsWithIgnoreCase(trajectoryToUse, INSTALLED_MISC_PREFIX)) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(INSTALLED_MISC_PREFIX))
-                    .message("The trajectory file name must start with {0}")
+                    .message(ERROR_TRAJECTORY_FILE_NAME_PREFIX)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -105,7 +117,7 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
             Row header = sheet.getRow(0);
             if (header == null) {
                 throw BusinessException.builder()
-                        .message("Missing header in InstalledMisc file for trajectory " + filePath.getFileName())
+                        .message(ERROR_INSTALLED_MISC_MISSING_HEADER + filePath.getFileName())
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -113,7 +125,10 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
             // Expected cols: ToUse, Area, Group, Cluster, Category, <years...>
             int lastCol = header.getLastCellNum();
             if (lastCol < 6) {
-                throw BusinessException.builder().message("InstalledMisc header is invalid").httpStatus(HttpStatus.BAD_REQUEST).build();
+                throw BusinessException.builder()
+                        .message(ERROR_INSTALLED_MISC_INVALID_HEADER)
+                        .httpStatus(HttpStatus.BAD_REQUEST)
+                        .build();
             }
             var allColumns = MiscClusterColumns.getAllColumnNames();
             checkMissingColumns(sheet, allColumns, trajectoryToUse, TrajectoryType.MISC_CAPACITY);
@@ -125,7 +140,8 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
             yearColIndex = getYearColIndex(allColumns.length, lastCol, header, horizonYear, yearColIndex);
             if (yearColIndex == -1) {
                 throw BusinessException.builder()
-                        .message("Horizon '" + horizon + "' does not exist in the Misc trajectory " + filePath.getFileName())
+                        .errorMessageArguments(List.of(horizon, filePath.getFileName().toString()))
+                        .message(ERROR_MISC_HORIZON_NOT_FOUND)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -152,7 +168,9 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
             }
 
             if (allRowsEmpty) {
-                throw BusinessException.builder().message("No area found in Misc trajectory " + filePath.getFileName()).httpStatus(HttpStatus.BAD_REQUEST).build();
+                throw BusinessException.builder().message(ERROR_MISC_NO_AREA_FOUND + filePath.getFileName())
+                        .httpStatus(HttpStatus.BAD_REQUEST)
+                        .build();
             }
 
             // The selected area must be present in the file's 'node' column, except when area equals OTHERS
@@ -164,8 +182,8 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
                 String combos = String.join(", ", invalidCombos);
 
                 throw BusinessException.builder()
-                        .message("Values for node/group/cluster %s are not numeric in Misc trajectory %s"
-                                .formatted(combos, trajectoryToUse))
+                        .errorMessageArguments(List.of(combos, trajectoryToUse))
+                        .message(ERROR_MISC_VALUES_NOT_NUMERIC)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -230,14 +248,14 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
                     List<String> headerAreas = readHeaderAreas(horizon, trajectoryFilePath, groupClusterKey);
                     if (area != null && !AreaNaming.isOthers(area) && !AreaNaming.containsArea(headerAreas, area)) {
                         throw BusinessException.builder()
-                                .message("Load factor file {0} is missing area {1} for group {2}")
+                                .message(ERROR_LOAD_FACTOR_FILE_MISSING_AREA)
                                 .errorMessageArguments(List.of(tsFilePath.getFileName().toString(), area, groupClusterKey.groupe))
                                 .build();
                     }
                     log.info("Load factor file {} for group {} found at expected location {}", tsFilePath.getFileName(), groupClusterKey.groupe, tsFilePath);
                 } catch (TechnicalException | IOException technicalException) {
                     throw TechnicalException.builder()
-                            .message("Error while reading load factor file for group {0} at {1}: {2}")
+                            .message(ERROR_READING_LOAD_FACTOR_FILE)
                             .errorMessageArguments(List.of(groupClusterKey.groupe, tsFilePath.getFileName().toString(), technicalException.getMessage()))
                             .build();
                 }
@@ -360,7 +378,7 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
             // ✅ Vérif 1 : cohérence IP
             if (!AreaNaming.containsArea(expectedAreas, selectedArea)) {
                 throw BusinessException.builder()
-                        .message("Area {0} is not expected for group {1}")
+                        .message(ERROR_AREA_NOT_EXPECTED_FOR_GROUP)
                         .errorMessageArguments(List.of(
                                 selectedArea,
                                 groupClusterKey.groupe))
@@ -514,7 +532,7 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
 
         if (toUse == null || area == null || group == null || cluster == null) {
             throw BusinessException.builder()
-                    .message("ToUse, Area, Group, Cluster values can't be empty in Misc trajectory {0}")
+                    .message(ERROR_MISC_EMPTY_TO_USE_AREA_GROUP_CLUSTER)
                     .errorMessageArguments(List.of(context.getTrajectoryToUse()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -523,7 +541,7 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
         // Check if group is a valid group
         if (!MiscGroupEnum.isValidInputGroup(group)) {
             throw BusinessException.builder()
-                    .message("Group {0} is not a valid group. Valid groups are: {1} in Misc trajectory {2}")
+                    .message(ERROR_MISC_INVALID_GROUP)
                     .errorMessageArguments(List.of(group, String.join(", ", MiscGroupEnum.LOAD_FACTOR_GROUPS), context.getTrajectoryToUse()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();

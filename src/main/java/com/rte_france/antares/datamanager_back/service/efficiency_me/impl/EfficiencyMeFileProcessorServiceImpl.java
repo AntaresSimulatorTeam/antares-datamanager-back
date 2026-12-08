@@ -34,6 +34,15 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFileProcessorService {
+    private static final String ERROR_HORIZON_MUST_NOT_BE_NULL = "Horizon must not be null";
+    private static final String ERROR_TRAJECTORY_NAME_MAX_LENGTH = "Trajectory name cannot exceed 40 characters";
+    private static final String ERROR_USER_NNI_COULD_NOT_BE_DETERMINED = "User NNI could not be determined";
+    private static final String ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT_SPACE_COLON = "File already processed with same content : {0}";
+    private static final String ERROR_EFFICIENCY_ME_NO_AREA_IN_AREA_ME = "No area z_p2g from the EFFICIENCY_ME trajectory is present in the AREA_ME trajectory";
+    private static final String ERROR_EFFICIENCY_ME_MISSING_HORIZON = "Missing horizon {0} in EFFICIENCY_ME trajectory {1}";
+    private static final String ERROR_EFFICIENCY_ME_NODE_OR_CLUSTER_COLUMN_MISSING = "Node/Cluster column must be filled in EFFICIENCY_ME trajectory {0}";
+    private static final String ERROR_EFFICIENCY_ME_NODE_OR_CLUSTER_MAX_LENGTH = "Node/Cluster cannot exceed 60 characters in EFFICIENCY_ME trajectory {0}";
+    private static final String ERROR_EFFICIENCY_ME_COLUMN_EFFICIENCY_NOT_NUMERIC = "Column efficiency must be numeric in EFFICIENCY_ME trajectory {0}";
 
     private final TrajectoryRepository trajectoryRepository;
     private final UserService userService;
@@ -52,14 +61,14 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
     public TrajectoryEntity saveEfficiencyMeTrajectoryInDb(String trajectoryToUse, String horizon, Integer studyId) throws IOException {
         if (horizon == null) {
             throw BusinessException.builder()
-                    .message("Horizon must not be null")
+                    .message(ERROR_HORIZON_MUST_NOT_BE_NULL)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
 
         if (trajectoryToUse.length() > 40) {
             throw BusinessException.builder()
-                    .message("Trajectory name cannot exceed 40 characters")
+                    .message(ERROR_TRAJECTORY_NAME_MAX_LENGTH)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -68,7 +77,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
                 .map(UserInfoDto::getNni)
                 .orElseThrow(() ->
                         BusinessException.builder()
-                                .message("User NNI could not be determined")
+                                .message(ERROR_USER_NNI_COULD_NOT_BE_DETERMINED)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build());
         String nasDir = antaresDataManagerProperties.getNasDirectory();
@@ -89,7 +98,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
                 TrajectoryEntity existingTrajectory = existingTrajectoryOpt.get();
                 if (isSameFileWithSameContent(trajectoryPath, existingTrajectory)) {
                     throw BusinessException.builder()
-                            .message("File already processed with same content : {0}")
+                            .message(ERROR_FILE_ALREADY_PROCESSED_WITH_SAME_CONTENT_SPACE_COLON)
                             .errorMessageArguments(List.of(trajectoryToUse))
                             .httpStatus(HttpStatus.BAD_REQUEST)
                             .build();
@@ -139,7 +148,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
 
         if (efficiencyMeEntities.isEmpty()) {
             throw BusinessException.builder()
-                    .message("No area z_p2g from the EFFICIENCY_ME trajectory is present in the AREA_ME trajectory")
+                    .message(ERROR_EFFICIENCY_ME_NO_AREA_IN_AREA_ME)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -176,7 +185,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
     private void validateEfficiencyMeExcelFile(Workbook workbook, String trajectoryName, String horizon) {
         if (trajectoryName.length() > 40) {
             throw BusinessException.builder()
-                    .message("Trajectory name cannot exceed 40 characters")
+                    .message(ERROR_TRAJECTORY_NAME_MAX_LENGTH)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -184,7 +193,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
         String horizonYearPlus1 = String.valueOf(Integer.parseInt(horizon.split("-")[1]));
         if (workbook.getSheet(horizonYearPlus1) == null) {
             throw BusinessException.builder()
-                    .message("Missing horizon {0} in EFFICIENCY_ME trajectory {1}")
+                    .message(ERROR_EFFICIENCY_ME_MISSING_HORIZON)
                     .errorMessageArguments(List.of(horizonYearPlus1, trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -197,7 +206,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
         Sheet sheet = workbook.getSheet(horizonYear);
         if (isSheetEmpty(sheet)) {
             throw BusinessException.builder()
-                    .message("Missing horizon {0} in EFFICIENCY_ME trajectory {1}")
+                    .message(ERROR_EFFICIENCY_ME_MISSING_HORIZON)
                     .errorMessageArguments(List.of(horizonYear, trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -215,7 +224,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
                 validateClusterData(row, nodeCluster, trajectoryName);
             } else if (hasOtherData(row)) {
                     throw BusinessException.builder()
-                            .message("Node/Cluster column must be filled in EFFICIENCY_ME trajectory {0}")
+                            .message(ERROR_EFFICIENCY_ME_NODE_OR_CLUSTER_COLUMN_MISSING)
                             .errorMessageArguments(List.of(trajectoryName))
                             .httpStatus(HttpStatus.BAD_REQUEST)
                             .build();
@@ -226,7 +235,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
     private void validateClusterData(Row row, String nodeCluster, String trajectoryName){
         if (nodeCluster.length() > 60) {
             throw BusinessException.builder()
-                    .message("Node/Cluster cannot exceed 60 characters in EFFICIENCY_ME trajectory {0}")
+                    .message(ERROR_EFFICIENCY_ME_NODE_OR_CLUSTER_MAX_LENGTH)
                     .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -235,7 +244,7 @@ public class EfficiencyMeFileProcessorServiceImpl implements EfficiencyMeFilePro
         BigDecimal efficiency = getCellNumericValue(row, 3);
         if (efficiency == null) {
             throw BusinessException.builder()
-                    .message("Column efficiency must be numeric in EFFICIENCY_ME trajectory {0}")
+                    .message(ERROR_EFFICIENCY_ME_COLUMN_EFFICIENCY_NOT_NUMERIC)
                     .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();

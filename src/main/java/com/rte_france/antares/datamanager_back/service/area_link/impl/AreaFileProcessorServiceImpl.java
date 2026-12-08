@@ -38,6 +38,8 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class AreaFileProcessorServiceImpl implements AreaFileProcessorService {
+    private static final String ERROR_COULD_NOT_BUILD_AREA_CONFIG_LIST = "could not build area config list: ";
+    private static final String ERROR_AREA_CASE_MISMATCH_IN_TRAJECTORY = "Area(s) {0} of {1} trajectory already exist with another case. An area name must be written the same way in every file.";
 
     private final AreaRepository areaRepository;
     private final AreaConfigRepository areaConfigRepository;
@@ -106,7 +108,9 @@ public class AreaFileProcessorServiceImpl implements AreaFileProcessorService {
             }
             return areaConfigEntities;
         } catch (IOException e) {
-            throw TechnicalException.builder().message("could not build area config list: " + e.getMessage()).build();
+            throw TechnicalException.builder()
+                    .message(ERROR_COULD_NOT_BUILD_AREA_CONFIG_LIST + e.getMessage())
+                    .build();
         }
     }
 
@@ -129,7 +133,7 @@ public class AreaFileProcessorServiceImpl implements AreaFileProcessorService {
         }
         if (!conflicts.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Area(s) {0} of {1} trajectory already exist with another case. An area name must be written the same way in every file.")
+                    .message(ERROR_AREA_CASE_MISMATCH_IN_TRAJECTORY)
                     .errorMessageArguments(List.of(String.join(", ", conflicts), trajectoryType.name()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
