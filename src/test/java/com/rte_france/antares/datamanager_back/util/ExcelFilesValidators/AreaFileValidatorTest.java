@@ -56,10 +56,10 @@ class AreaFileValidatorTest {
 
         assertAll(
                 () -> assertEquals(
-                        "Invalid column(s) name(s): areastt, unsupplied e for horizon {0} in {1} trajectory",
+                        "Invalid column(s) name(s): {0} for horizon {1} in {2} trajectory",
                         exception.getMessage()),
                 () -> assertEquals(
-                        List.of("2036-2037", TrajectoryType.AREA.name()),
+                        List.of("areastt, unsupplied e", "2036-2037", TrajectoryType.AREA.name()),
                         exception.getErrorMessageArguments()),
                 () -> assertEquals(
                         HttpStatus.BAD_REQUEST,
@@ -82,10 +82,10 @@ class AreaFileValidatorTest {
 
         assertAll(
                 () -> assertEquals(
-                        "Columns: areas, district, spilled energy cost not found for horizon {0} in {1} trajectory",
+                        "Columns: {0} not found for horizon {1} in {2} trajectory",
                         exception.getMessage()),
                 () -> assertEquals(
-                        List.of("2036-2037", TrajectoryType.AREA.name()),
+                        List.of("areas, district, spilled energy cost", "2036-2037", TrajectoryType.AREA.name()),
                         exception.getErrorMessageArguments()),
                 () -> assertEquals(
                         HttpStatus.BAD_REQUEST,
