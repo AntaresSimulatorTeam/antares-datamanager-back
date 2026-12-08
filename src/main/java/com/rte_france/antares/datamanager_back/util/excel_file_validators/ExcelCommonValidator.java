@@ -126,9 +126,8 @@ public class ExcelCommonValidator {
 
         if (!wrongColumnName.isEmpty()) {
             throw BusinessException.builder()
-                    .errorMessageArguments(List.of(String.join(", ", wrongColumnName)))
+                    .errorMessageArguments(List.of(String.join(", ", wrongColumnName), horizon, trajectoryType))
                     .message(ERROR_INVALID_COLUMN_NAMES_FOR_HORIZON)
-                    .errorMessageArguments(List.of(horizon, trajectoryType))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         } else if (!missingColumns.isEmpty()) {
