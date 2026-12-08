@@ -43,9 +43,9 @@ public class ThermalEconomicServiceImpl implements ThermalEconomicService {
     private static final String ERROR_THERMAL_ECONOMIC_VALUE_NOT_NUMERIC_ENER_CONTENT = "The value of value of horizon {0} in THERMAL Economic trajectory {1} in ener_content  tab must be numeric";
     private static final String ERROR_THERMAL_ECONOMIC_NO_DATA_ENER_CONTENT = "No data in THERMAL Economic trajectory {0} in ener_content tab";
     private static final String ERROR_CO2_EMISSIONS_HEADER_ROW_MISSING = "Header row is missing in CO2_emissions tab for trajectory ";
-    private static final String ERROR_THERMAL_ECONOMIC_EXPECTED_COLUMN_MISSING_OR_MISPLACED_CO2_EMISSIONS = "The expected column '{0}' is missing or misplaced in THERMAL Economic trajectory {1} in CO2_emissions tab";
+    private static final String ERROR_THERMAL_ECONOMIC_EXPECTED_COLUMN_MISSING_OR_MISPLACED_CO2_EMISSIONS = "The expected column ''{0}'' is missing or misplaced in THERMAL Economic trajectory {1} in CO2_emissions tab";
     private static final String ERROR_ENER_CONTENT_HEADER_ROW_MISSING = "Header row is missing in ener_content tab for trajectory ";
-    private static final String ERROR_THERMAL_ECONOMIC_EXPECTED_COLUMN_MISSING_OR_MISPLACED_ENER_CONTENT = "The expected column '{0}' is missing or misplaced in THERMAL Economic trajectory {1} in ener_content tab";
+    private static final String ERROR_THERMAL_ECONOMIC_EXPECTED_COLUMN_MISSING_OR_MISPLACED_ENER_CONTENT = "The expected column ''{0}'' is missing or misplaced in THERMAL Economic trajectory {1} in ener_content tab";
 
     public static final String SHEET_CO2 = "CO2_emissions";
     public static final String SHEET_ENR = "ener_content";
