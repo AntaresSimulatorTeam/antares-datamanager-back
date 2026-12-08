@@ -227,6 +227,7 @@ class TrajectoryServiceImplThermalSpecificParamTest {
         // When / Then
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> spyService.processThermalSpecificParameterTrajectory("specific_param_FR_test", HORIZON, "AT", 7));
-        assertTrue(ex.getMessage().contains("Selected area AT is not present"));
+        assertTrue(ex.getMessage().contains("Selected area {0} is not present"));
+        assertTrue(ex.getErrorMessageArguments().contains("AT"));
     }
 }
