@@ -1481,6 +1481,44 @@ class StStorageFileProcessorServiceImplTest {
     }
 
     @Test
+    void shouldCreateNewOthersVersionWhenASkippedAreaIsNoLongerCovered() throws IOException {
+        TrajectoryEntity first = importOthersEvWithFrCovered();
+        when(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(1, TrajectoryType.STS.name(), "EV"))
+                .thenReturn(List.of());
+
+        TrajectoryEntity second = service.processStStorageFile("cluster_ev_test", "2029-2030", 1, false, "OTHERS", "EV");
+
+        assertThat(second.getVersion()).isEqualTo(first.getVersion() + 1);
+        assertThat(second.getStStorageEntities()).extracting(StStorageEntity::getArea).containsExactlyInAnyOrder("FR", "DE");
+    }
+
+    @Test
+    void shouldRejectUnchangedOthersImportWhenNoNewAreaIsAvailable() throws IOException {
+        importOthersEvWithFrCovered();
+
+        assertThatThrownBy(() -> service.processStStorageFile("cluster_ev_test", "2029-2030", 1, false, "OTHERS", "EV"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("File already processed");
+    }
+
+    // Imports an OTHERS EV file (FR, DE) while FR is covered, so only DE is stored
+    private TrajectoryEntity importOthersEvWithFrCovered() throws IOException {
+        Path xlsx = createWorkbookWithAreas("2030", "FR", "DE");
+        placeInClusters(xlsx, "EV", "cluster_ev_test.xlsx");
+        when(areaRepository.findAllByStudyId(anyInt(), eq(TrajectoryType.AREA.toString())))
+                .thenReturn(List.of(area("FR"), area("DE")));
+        when(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(1, TrajectoryType.STS.name(), "EV"))
+                .thenReturn(List.of("FR"));
+        when(trajectoryRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        TrajectoryEntity first = service.processStStorageFile("cluster_ev_test", "2029-2030", 1, false, "OTHERS", "EV");
+        assertThat(first.getStStorageEntities()).extracting(StStorageEntity::getArea).containsExactly("DE");
+        when(trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
+                anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Optional.of(first));
+        return first;
+    }
+
+    @Test
     void shouldRejectOthersImportWhenAllStudyAreasAreAlreadyCovered() throws IOException {
         Path xlsx = createValidWorkbook("2030", false);
         placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
