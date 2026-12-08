@@ -38,6 +38,7 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @RequiredArgsConstructor
 public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProcessorService {
     private static final String ERROR_STS_ME_AREAS_NOT_IN_AREAS_ME = "Area(s): {0} in sts_me trajectory {1}, are not present in areas_me for study {2}";
+    private static final String ERROR_STS_ME_NO_AREA_IN_AREA_ME = "No area from the STS_ME trajectory is present in the AREA_ME trajectory";
     private static final String ERROR_ST_STORAGE_ME_CLUSTERS_MISSING_HORIZON = "Missing horizon {0} in ST_STORAGE_ME Clusters trajectory {1}";
     private static final String ERROR_ST_STORAGE_ME_SERIES_MISSING_DIRECTORY = "Missing ST_STORAGE ME Series trajectory directory {0}";
     private static final String ERROR_ST_STORAGE_ME_SERIES_MISSING_FILES = "Missing file(s) {0} in ST_STORAGE ME Series trajectory {1}";
@@ -108,7 +109,7 @@ public class StStorageMeFileProcessorServiceImpl implements StStorageMeFileProce
     private TrajectoryEntity saveTrajectoryImport(List<StStorageEntity> stStorageEntityList, Path trajectoryFilePath,
                                                    String horizon) throws IOException {
         if (stStorageEntityList.isEmpty()) {
-            throw createValidationError("No area from the STS_ME trajectory is present in the AREA_ME trajectory", List.of());
+            throw createValidationError(ERROR_STS_ME_NO_AREA_IN_AREA_ME, List.of());
         }
 
         boolean isSeriesTrue = stStorageEntityList.stream()
