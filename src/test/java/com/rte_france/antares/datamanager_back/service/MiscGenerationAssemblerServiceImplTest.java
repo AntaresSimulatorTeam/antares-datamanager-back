@@ -1,5 +1,6 @@
 package com.rte_france.antares.datamanager_back.service;
 
+import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.repository.model.MiscClusterCapacityEntity;
 import com.rte_france.antares.datamanager_back.repository.model.MiscGroupEnum;
@@ -19,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.io.IOException;
@@ -681,5 +683,17 @@ class MiscGenerationAssemblerServiceImplTest {
         assertTrue(result.containsKey(AreaKey.of("BE")));
         assertEquals(1, result.get(AreaKey.of("BE")).size());
         assertTrue(result.get(AreaKey.of("BE")).getFirst().getMiscGenTsList().isEmpty());
+    }
+
+    @Test
+    void validateAndSumArrays_shouldThrowTechnicalExceptionWhenRowCountsDiffer() {
+        double[] existing = new double[]{1.0, 2.0};
+        double[] values = new double[]{1.0};
+
+        TechnicalException exception = assertThrows(TechnicalException.class,
+                () -> ReflectionTestUtils.invokeMethod(miscGenerationAssemblerService, "validateAndSumArrays",
+                        existing, values, 5.0, AreaKey.of("FR")));
+
+        assertEquals("Cannot aggregate MISC load factor series with different row counts for area FR", exception.getMessage());
     }
 }

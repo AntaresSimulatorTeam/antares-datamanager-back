@@ -5,6 +5,7 @@ import com.rte_france.antares.datamanager_back.dto.StsConstraintParameterDTO;
 import com.rte_france.antares.datamanager_back.dto.StsGenerationDTO;
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
+import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.repository.WarningRepository;
 import com.rte_france.antares.datamanager_back.repository.model.StConstraintsHoursEntity;
 import com.rte_france.antares.datamanager_back.repository.model.StConstraintsParameterEntity;
@@ -1626,5 +1627,63 @@ class StsPropertiesAssemblerServiceImplTest {
                 .constraintsPath("Additional-constraints.xlsx")
                 .parameters(List.of(param))
                 .build();
+    }
+
+    @Test
+    void assembleStsProperties_ShouldThrowTechnicalExceptionWhenInterrupted() throws Exception {
+        StudyEntity study = studyWithConstraintsFile();
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> stsPropertiesAssemblerService.assembleStsProperties(study))
+                    .isInstanceOf(TechnicalException.class)
+                    .hasMessage("Interrupted while generating STS constraints series files");
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void assembleStsProperties_ShouldRethrowRuntimeExceptionFromConstraintsWorker() throws Exception {
+        StudyEntity study = studyWithConstraintsFile();
+        when(timeSeriesReader.readSelectedColumnsFromXlsx(any(Path.class), any(), any()))
+                .thenThrow(new IllegalStateException("boom"));
+
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.assembleStsProperties(study))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("boom");
+    }
+
+    @Test
+    void assembleStsProperties_ShouldRethrowErrorFromConstraintsWorker() throws Exception {
+        StudyEntity study = studyWithConstraintsFile();
+        when(timeSeriesReader.readSelectedColumnsFromXlsx(any(Path.class), any(), any()))
+                .thenThrow(new AssertionError("fatal"));
+
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.assembleStsProperties(study))
+                .isInstanceOf(AssertionError.class)
+                .hasMessage("fatal");
+    }
+
+    @Test
+    void assembleStsProperties_ShouldThrowTechnicalExceptionWhenWorkerFailsWithCheckedException() throws Exception {
+        StudyEntity study = studyWithConstraintsFile();
+        when(timeSeriesReader.readSelectedColumnsFromXlsx(any(Path.class), any(), any()))
+                .thenAnswer(invocation -> {
+                    throw new Exception("checked");
+                });
+
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.assembleStsProperties(study))
+                .isInstanceOf(TechnicalException.class)
+                .hasMessage("Failed to generate STS constraints series files");
+    }
+
+    private StudyEntity studyWithConstraintsFile() throws Exception {
+        Path stsDir = tempDir.resolve("trajectories").resolve("sts");
+        Files.createDirectories(stsDir);
+        Files.createFile(stsDir.resolve("Additional-constraints.xlsx"));
+        TrajectoryEntity trajectory = TrajectoryEntity.builder().type(TrajectoryType.STS.name()).area("FR")
+                .stStorageEntities(List.of(constrainedStorage(41, "FR", "S1", "daily_fr"))).build();
+        return StudyEntity.builder().horizon("2029-2030").trajectories(Set.of(trajectory)).build();
     }
 }
