@@ -42,6 +42,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 public class P2gFileProcessorServiceImplTest {
+    private static final String ERROR_RESOLVED_PATH_OUTSIDE_ALLOWED_DIRECTORY = "Resolved path is outside of the allowed directory";
 
     @Mock
     private TrajectoryRepository trajectoryRepository;
@@ -80,7 +81,7 @@ public class P2gFileProcessorServiceImplTest {
                     // Simulate path traversal check
                     if (!resolved.startsWith(base.normalize())) {
                         throw BusinessException.builder()
-                                .message("Resolved path is outside of the allowed directory")
+                                .message(ERROR_RESOLVED_PATH_OUTSIDE_ALLOWED_DIRECTORY)
                                 .httpStatus(HttpStatus.BAD_REQUEST)
                                 .build();
                     }
