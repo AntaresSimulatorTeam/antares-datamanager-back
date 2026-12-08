@@ -44,6 +44,8 @@ import java.text.MessageFormat;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -511,7 +513,7 @@ class StStorageFileProcessorServiceImplTest {
     }
 
     @Test
-    void shouldRejectUnchangedImportWhenOnlyOptionalSeriesChanges() throws IOException {
+    void shouldCreateNewVersionWhenOptionalSeriesFileIsAdded() throws IOException {
         Path xlsx = createWorkbookWithSeriesTrue("2030", "FR", "cluster1");
         placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
         Path seriesDir = tempDir.resolve("trajectories/STS/battery/series/test/cluster1/FR");
@@ -532,12 +534,31 @@ class StStorageFileProcessorServiceImplTest {
                 .hasMessageContaining("File already processed");
         verify(trajectoryRepository, times(1)).save(any());
 
-        Files.createFile(seriesDir.resolve("COST.xlsx"));
-        assertThatThrownBy(() -> service.processStStorageFile(
-                "cluster_battery_test", "2029-2030", 1, false, "FR", "battery"))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("File already processed");
-        verify(trajectoryRepository, times(1)).save(any());
+        Files.createFile(seriesDir.resolve("cost.xlsx"));
+        TrajectoryEntity second = service.processStStorageFile(
+                "cluster_battery_test", "2029-2030", 1, false, "FR", "battery");
+        assertThat(second.getVersion()).isEqualTo(first.getVersion() + 1);
+        verify(trajectoryRepository, times(2)).save(any());
+    }
+
+    @Test
+    void shouldCreateNewVersionWhenConstraintsFileChanges() throws IOException {
+        Path xlsx = createValidWorkbook("2030", false);
+        placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
+        Path constraintsDir = tempDir.resolve("trajectories/STS/battery/constraints");
+        Files.createDirectories(constraintsDir);
+        Path constraintsFile = constraintsDir.resolve("test.xlsx");
+        Files.createFile(constraintsFile);
+        when(trajectoryRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        TrajectoryEntity first = service.processStStorageFile(
+                "cluster_battery_test", "2029-2030", 1, false, "FR", "battery");
+        when(trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
+                anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Optional.of(first));
+
+        Files.setLastModifiedTime(constraintsFile, FileTime.from(Instant.now().plusSeconds(3600)));
+        service.processStStorageFile("cluster_battery_test", "2029-2030", 1, false, "FR", "battery");
+        verify(trajectoryRepository, times(2)).save(any());
     }
 
     @Test
