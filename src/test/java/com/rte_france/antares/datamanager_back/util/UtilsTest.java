@@ -376,7 +376,7 @@ class UtilsTest {
         );
 
         assertAll(
-                () -> assertTrue(exception.getMessage().startsWith("Feuille '{0}' non trouvée"), "Unexpected exception message: " + exception.getMessage()),
+                () -> assertTrue(exception.getMessage().startsWith("Feuille ''{0}'' non trouvée"), "Unexpected exception message: " + exception.getMessage()),
                 () -> assertTrue(exception.getErrorMessageArguments().contains("2030-2031"))
         );
     }
@@ -399,7 +399,7 @@ class UtilsTest {
         );
 
         assertAll(
-                () -> assertTrue(exception.getMessage().startsWith("Header row missing in sheet '{0}'"), "Unexpected exception message: " + exception.getMessage()),
+                () -> assertTrue(exception.getMessage().startsWith("Header row missing in sheet ''{0}''"), "Unexpected exception message: " + exception.getMessage()),
                 () -> assertTrue(exception.getErrorMessageArguments().contains("parameters"))
         );
     }
