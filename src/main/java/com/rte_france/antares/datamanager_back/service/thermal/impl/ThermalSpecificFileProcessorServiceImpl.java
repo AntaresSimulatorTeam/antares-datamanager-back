@@ -32,6 +32,12 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class ThermalSpecificFileProcessorServiceImpl implements ThermalSpecificFileProcessorService {
+    private static final String ERROR_THERMAL_SPECIFIC_PARAM_NO_AREA_IN_AREA = "None of the areas of trajectory AREA are present in THERMAL Specific Param trajectory ";
+    private static final String ERROR_PROCESSING_FILE = "Error processing file: ";
+    private static final String ERROR_THERMAL_SPECIFIC_PARAM_HORIZON_NOT_FOUND = "Horizon {0} does not exist in the THERMAL Specific Param trajectory {1}";
+    private static final String ERROR_THERMAL_SPECIFIC_PARAM_MISSING_COLUMNS = "Missing columns {0} in THERMAL Specific Param trajectory {1}";
+    private static final String ERROR_THERMAL_SPECIFIC_PARAM_NOT_NUMERIC = " are not numeric in THERMAL Specific Param trajectory ";
+    private static final String ERROR_THERMAL_SPECIFIC_PARAM_NOT_BOOLEAN = " are not boolean in THERMAL Specific Param trajectory ";
 
     private static final String VALUES_FOR_NODE_MESSAGE_PREFIX = "Values for node ";
     private static final String PO_DURATION_COLUMN_NAME = "PO duration for node ";
@@ -83,7 +89,9 @@ public class ThermalSpecificFileProcessorServiceImpl implements ThermalSpecificF
             }
 
             if (specificParams.isEmpty()) {
-                throw BusinessException.builder().message("None of the areas of trajectory AREA are present in THERMAL Specific Param trajectory " + trajectoryName).build();
+                throw BusinessException.builder()
+                        .message(ERROR_THERMAL_SPECIFIC_PARAM_NO_AREA_IN_AREA + trajectoryName)
+                        .build();
             }
 
           Set<String> specificClusters = buildSpecificClusters(specificParams);
@@ -92,7 +100,9 @@ public class ThermalSpecificFileProcessorServiceImpl implements ThermalSpecificF
 
             return specificParams;
         } catch (IOException e) {
-            throw TechnicalException.builder().message("Error processing file: " + e.getMessage()).build();
+            throw TechnicalException.builder()
+                    .message(ERROR_PROCESSING_FILE + e.getMessage())
+                    .build();
         }
     }
 
@@ -101,7 +111,10 @@ public class ThermalSpecificFileProcessorServiceImpl implements ThermalSpecificF
         if (sheet != null) {
             return sheet;
         }
-        throw BusinessException.builder().message("Horizon " + horizon + " does not exist in the THERMAL Specific Param trajectory " + trajectoryName).build();
+        throw BusinessException.builder()
+                .errorMessageArguments(List.of(horizon, trajectoryName))
+                .message(ERROR_THERMAL_SPECIFIC_PARAM_HORIZON_NOT_FOUND)
+                .build();
     }
 
     private Row resolveSpecificHeader(Sheet sheet) {
@@ -240,7 +253,10 @@ public class ThermalSpecificFileProcessorServiceImpl implements ThermalSpecificF
         List<String> missingNames = findMissingExpectedHeaders(header, expected, aliases);
 
         if (!missingNames.isEmpty()) {
-            throw BusinessException.builder().message("Missing columns " + String.join(", ", missingNames) + " in THERMAL Specific Param trajectory " + trajectoryName).build();
+            throw BusinessException.builder()
+                    .errorMessageArguments(List.of(String.join(", ", missingNames), trajectoryName))
+                    .message(ERROR_THERMAL_SPECIFIC_PARAM_MISSING_COLUMNS)
+                    .build();
         }
     }
 
@@ -333,7 +349,7 @@ public class ThermalSpecificFileProcessorServiceImpl implements ThermalSpecificF
             } catch (IllegalArgumentException e) {
                 throw BusinessException.builder()
                         .message(VALUES_FOR_NODE_MESSAGE_PREFIX + areaName + CLUSTER_MESSAGE_SEPARATOR + clusterName
-                                + " are not numeric in THERMAL Specific Param trajectory " + trajectoryName)
+                                + ERROR_THERMAL_SPECIFIC_PARAM_NOT_NUMERIC + trajectoryName)
                         .build();
             }
 
@@ -354,7 +370,7 @@ public class ThermalSpecificFileProcessorServiceImpl implements ThermalSpecificF
         if (Utils.getBooleanCellOrNull(row, index) == null) {
             throw BusinessException.builder()
                     .message(VALUES_FOR_NODE_MESSAGE_PREFIX + areaName + CLUSTER_MESSAGE_SEPARATOR + clusterName
-                            + " are not boolean in THERMAL Specific Param trajectory " + trajectoryName)
+                            + ERROR_THERMAL_SPECIFIC_PARAM_NOT_BOOLEAN + trajectoryName)
                     .build();
         }
     }

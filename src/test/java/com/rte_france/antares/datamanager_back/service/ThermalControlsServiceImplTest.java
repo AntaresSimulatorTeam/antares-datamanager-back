@@ -102,7 +102,11 @@ class ThermalControlsServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 thermalControlsService.checkMissingClusters(studyId, horizon, paramClusters, TrajectoryType.THERMAL_TECHNICAL_SPECIFIC_PARAMETER, "FR"));
 
-        assertTrue(exception.getMessage().contains("Clusters : ClusterB/FR are not in Specific trajectory"));
+        assertAll(
+                () -> assertEquals("Clusters : {0} are not in {1} trajectory", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("ClusterB/FR")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("Specific"))
+        );
     }
 
     @Test
@@ -144,7 +148,11 @@ class ThermalControlsServiceImplTest {
                 thermalControlsService.verifyClustersInCommonParamTrajectory(studyId, horizon, capacities)
         );
 
-        assertTrue(exception.getMessage().contains("Clusters ClusterA are not in Common trajectory CommonParamFile"));
+        assertAll(
+                () -> assertEquals("Clusters {0} are not in Common trajectory {1}", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("ClusterA")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("CommonParamFile"))
+        );
     }
 
     // -------------------- Tests for verifyCostsTrajectory --------------------
@@ -397,7 +405,11 @@ class ThermalControlsServiceImplTest {
                 thermalControlsService.verifyClustersInSpecificParamTrajectory(studyId, horizon, capacities, area)
         );
 
-        assertTrue(exception.getMessage().contains("Clusters ClusterA/FR are not in Specific trajectory SpecificParamFile"));
+        assertAll(
+                () -> assertEquals("Clusters {0} are not in Specific trajectory {1}", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("ClusterA/FR")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("SpecificParamFile"))
+        );
     }
 
     @org.junit.jupiter.api.Test
@@ -565,7 +577,11 @@ class ThermalControlsServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 thermalControlsService.verifyClustersInSpecificParamTrajectory(studyId, horizon, capacities, area)
         );
-        assertTrue(exception.getMessage().contains("Clusters ClusterMissing/AT are not in Specific trajectory SpecificParamAT"));
+        assertAll(
+                () -> assertEquals("Clusters {0} are not in Specific trajectory {1}", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("ClusterMissing/AT")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("SpecificParamAT"))
+        );
     }
 
     @Test
@@ -657,7 +673,7 @@ class ThermalControlsServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 thermalControlsService.checkMissingClusters(studyId, horizon, paramClusters, TrajectoryType.THERMAL_TECHNICAL_SPECIFIC_PARAMETER, OTHERS));
 
-        assertTrue(exception.getMessage().contains(ThermalControlsServiceImpl.clusterAreaKey("ClusterMissing", "AreaM")));
+        assertTrue(exception.getErrorMessageArguments().contains(ThermalControlsServiceImpl.clusterAreaKey("ClusterMissing", "AreaM")));
     }
 
     @Test
@@ -793,7 +809,11 @@ class ThermalControlsServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 thermalControlsService.verifyThermalFuel(studyId, horizon, trajectoryName, listTechnology, trajectoryType));
 
-        assertTrue(exception.getMessage().contains("Fuel {0} does not exist in Cost Trajectory {1} for horizon {2}"));
+        assertAll(
+                () -> assertEquals("Fuel {0} does not exist in {1} Trajectory {2} for horizon {3}", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("Cost")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
     }
 
     @Test

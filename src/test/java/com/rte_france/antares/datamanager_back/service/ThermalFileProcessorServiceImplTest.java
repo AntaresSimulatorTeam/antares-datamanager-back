@@ -1226,10 +1226,13 @@ class ThermalFileProcessorServiceImplTest {
     void capacityValue_shouldThrowWhenCellIsBlank(@TempDir Path tempDir) throws Exception {
         Path file = capacityFileWithCell(tempDir, "power", Cell::setBlank);
 
-        BusinessException ex = assertThrows(BusinessException.class, () ->
+        BusinessException exception = assertThrows(BusinessException.class, () ->
                 thermalFileProcessorService.buildThermalClusterCapacityValuesList(file, "2025-2026", true, "FR", "CCGT", 1));
 
-        assertTrue(ex.getMessage().contains("Null value not allowed for column 6"));
+        assertAll(
+                () -> assertTrue(exception.getMessage().contains("Null value not allowed for column {0}")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("6"))
+        );
     }
 
     @Test

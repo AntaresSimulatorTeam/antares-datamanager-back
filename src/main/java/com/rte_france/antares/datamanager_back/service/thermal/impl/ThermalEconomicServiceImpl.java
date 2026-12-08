@@ -37,6 +37,15 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @AllArgsConstructor
 public class ThermalEconomicServiceImpl implements ThermalEconomicService {
+    private static final String ERROR_THERMAL_ECONOMIC_CO2_EMISSION_FUEL_NOT_NUMERIC = "The value of CO2_EmissionFuel of horizon {0} in THERMAL Economic trajectory {1} in CO2_emissions  tab must be numeric";
+    private static final String ERROR_THERMAL_ECONOMIC_NO_DATA_CO2_EMISSIONS = "No data in THERMAL Economic trajectory {0} in CO2_emissions tab";
+    private static final String ERROR_THERMAL_ECONOMIC_HORIZON_NOT_FOUND_CO2_EMISSIONS = "Horizon does not exist in THERMAL Economic trajectory {0} in CO2_emissions tab";
+    private static final String ERROR_THERMAL_ECONOMIC_VALUE_NOT_NUMERIC_ENER_CONTENT = "The value of value of horizon {0} in THERMAL Economic trajectory {1} in ener_content  tab must be numeric";
+    private static final String ERROR_THERMAL_ECONOMIC_NO_DATA_ENER_CONTENT = "No data in THERMAL Economic trajectory {0} in ener_content tab";
+    private static final String ERROR_CO2_EMISSIONS_HEADER_ROW_MISSING = "Header row is missing in CO2_emissions tab for trajectory ";
+    private static final String ERROR_THERMAL_ECONOMIC_EXPECTED_COLUMN_MISSING_OR_MISPLACED_CO2_EMISSIONS = "The expected column '{0}' is missing or misplaced in THERMAL Economic trajectory {1} in CO2_emissions tab";
+    private static final String ERROR_ENER_CONTENT_HEADER_ROW_MISSING = "Header row is missing in ener_content tab for trajectory ";
+    private static final String ERROR_THERMAL_ECONOMIC_EXPECTED_COLUMN_MISSING_OR_MISPLACED_ENER_CONTENT = "The expected column '{0}' is missing or misplaced in THERMAL Economic trajectory {1} in ener_content tab";
 
     public static final String SHEET_CO2 = "CO2_emissions";
     public static final String SHEET_ENR = "ener_content";
@@ -131,7 +140,7 @@ public class ThermalEconomicServiceImpl implements ThermalEconomicService {
             BigDecimal co2 = tryParseDecimal(co2Str).orElse(null);
             if (co2 == null) {
                 throw BusinessException.builder()
-                        .message("The value of CO2_EmissionFuel of horizon {0} in THERMAL Economic trajectory {1} in CO2_emissions  tab must be numeric")
+                        .message(ERROR_THERMAL_ECONOMIC_CO2_EMISSION_FUEL_NOT_NUMERIC)
                         .errorMessageArguments(List.of(horizon, trajectoryFileName))
                         .build();
             }
@@ -141,14 +150,14 @@ public class ThermalEconomicServiceImpl implements ThermalEconomicService {
 
         if (!foundAnyDataRow) {
             throw BusinessException.builder()
-                    .message("No data in THERMAL Economic trajectory {0} in CO2_emissions tab")
+                    .message(ERROR_THERMAL_ECONOMIC_NO_DATA_CO2_EMISSIONS)
                     .errorMessageArguments(List.of(trajectoryFileName))
                     .build();
         }
 
         if (!foundAnyMatchingHorizon) {
             throw BusinessException.builder()
-                    .message("Horizon does not exist in THERMAL Economic trajectory {0} in CO2_emissions tab")
+                    .message(ERROR_THERMAL_ECONOMIC_HORIZON_NOT_FOUND_CO2_EMISSIONS)
                     .errorMessageArguments(List.of(trajectoryFileName))
                     .build();
         }
@@ -205,7 +214,7 @@ public class ThermalEconomicServiceImpl implements ThermalEconomicService {
             BigDecimal value = tryParseDecimal(valueStr).orElse(null);
             if (value == null) {
                 throw BusinessException.builder()
-                        .message("The value of value of horizon {0} in THERMAL Economic trajectory {1} in ener_content  tab must be numeric")
+                        .message(ERROR_THERMAL_ECONOMIC_VALUE_NOT_NUMERIC_ENER_CONTENT)
                         .errorMessageArguments(List.of(horizon, trajectoryFileName))
                         .build();
             }
@@ -220,7 +229,7 @@ public class ThermalEconomicServiceImpl implements ThermalEconomicService {
 
         if (onlyHeader) {
             throw BusinessException.builder()
-                    .message("No data in THERMAL Economic trajectory {0} in ener_content tab")
+                    .message(ERROR_THERMAL_ECONOMIC_NO_DATA_ENER_CONTENT)
                     .errorMessageArguments(List.of(trajectoryFileName))
                     .build();
         }
@@ -278,7 +287,7 @@ public class ThermalEconomicServiceImpl implements ThermalEconomicService {
         Row header = sheet.getRow(0);
         if (header == null) {
             throw BusinessException.builder()
-                    .message("Header row is missing in CO2_emissions tab for trajectory " + trajectoryFileName)
+                    .message(ERROR_CO2_EMISSIONS_HEADER_ROW_MISSING + trajectoryFileName)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -290,7 +299,8 @@ public class ThermalEconomicServiceImpl implements ThermalEconomicService {
 
             if (cellValue == null || !cellValue.equalsIgnoreCase(allColumnNames.get(i))) {
                 throw BusinessException.builder()
-                        .message("The expected column '" + allColumnNames.get(i) + "' is missing or misplaced in THERMAL Economic trajectory " + trajectoryFileName + " in CO2_emissions tab")
+                        .errorMessageArguments(List.of(allColumnNames.get(i), trajectoryFileName))
+                        .message(ERROR_THERMAL_ECONOMIC_EXPECTED_COLUMN_MISSING_OR_MISPLACED_CO2_EMISSIONS)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -302,7 +312,7 @@ public class ThermalEconomicServiceImpl implements ThermalEconomicService {
         Row header = sheet.getRow(0);
         if (header == null) {
             throw BusinessException.builder()
-                    .message("Header row is missing in ener_content tab for trajectory " + trajectoryFileName)
+                    .message(ERROR_ENER_CONTENT_HEADER_ROW_MISSING + trajectoryFileName)
                     .httpStatus(org.springframework.http.HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -314,7 +324,8 @@ public class ThermalEconomicServiceImpl implements ThermalEconomicService {
 
             if (cellValue == null || !cellValue.equalsIgnoreCase(allColumnNames.get(i))) {
                 throw BusinessException.builder()
-                        .message("The expected column '" + allColumnNames.get(i) + "' is missing or misplaced in THERMAL Economic trajectory " + trajectoryFileName + " in ener_content tab")
+                        .errorMessageArguments(List.of(allColumnNames.get(i), trajectoryFileName))
+                        .message(ERROR_THERMAL_ECONOMIC_EXPECTED_COLUMN_MISSING_OR_MISPLACED_ENER_CONTENT)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }

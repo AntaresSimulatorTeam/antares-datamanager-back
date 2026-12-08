@@ -31,6 +31,14 @@ import static com.rte_france.antares.datamanager_back.util.Utils.*;
 @Service
 @RequiredArgsConstructor
 public class ThermalControlsServiceImpl implements ThermalControlService {
+    private static final String ERROR_CLUSTERS_NOT_IN_TRAJECTORY = "Clusters : {0} are not in {1} trajectory";
+    private static final String ERROR_CLUSTERS_NOT_IN_COMMON_TRAJECTORY = "Clusters {0} are not in Common trajectory {1}";
+    private static final String ERROR_CLUSTERS_NOT_IN_SPECIFIC_TRAJECTORY = "Clusters {0} are not in Specific trajectory {1}";
+    private static final String ERROR_FUEL_NOT_IN_TRAJECTORY_FOR_HORIZON = "Fuel {0} does not exist in {1} Trajectory {2} for horizon {3}";
+    private static final String ERROR_STUDY_NOT_FOUND = "Study with id {0} not found";
+    private static final String ERROR_THERMAL_COSTS_NULL_OR_EMPTY_HEADER = "Null or empty header not allowed at column {0} in THERMAL Costs trajectory {1} in {2} tab";
+    private static final String ERROR_THERMAL_COSTS_NULL_VALUE_IN_COLUMN = "Null value not allowed for column {0} in THERMAL Costs trajectory {1} in {2} tab";
+    private static final String ERROR_THERMAL_COSTS_POWER_OR_HORIZON_NOT_NUMERIC = "The value of power or number of horizon {0} in THERMAL Costs trajectory {1} in {2} tab must be numeric";
 
     private final StudyRepository studyRepository;
     private final TrajectoryRepository trajectoryRepository;
@@ -79,7 +87,8 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
             if (!clustersWithoutParameters.isEmpty()) {
                 var paramType = trajectoryType.equals(TrajectoryType.THERMAL_TECHNICAL_COMMON_PARAMETER) ? "Common" : "Specific";
                 throw BusinessException.builder()
-                        .message("Clusters : " + String.join(", ", clustersWithoutParameters) + " are not in " + paramType + " trajectory")
+                        .errorMessageArguments(List.of(String.join(", ", clustersWithoutParameters), paramType))
+                        .message(ERROR_CLUSTERS_NOT_IN_TRAJECTORY)
                         .build();
             }
         }
@@ -112,8 +121,8 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
 
             if (!missingClusters.isEmpty()) {
                 throw BusinessException.builder()
-                        .message("Clusters " + String.join(", ", missingClusters) +
-                                " are not in Common trajectory " + thermalCommonParamTrajectory.getFileName())
+                        .errorMessageArguments(List.of(String.join(", ", missingClusters), thermalCommonParamTrajectory.getFileName()))
+                        .message(ERROR_CLUSTERS_NOT_IN_COMMON_TRAJECTORY)
                         .build();
             }
         }
@@ -152,8 +161,8 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
             if (!missingAreaClusters.isEmpty()) {
                 String trajectoryName = specificParamTrajectories.getFirst().getFileName();
                 throw BusinessException.builder()
-                        .message("Clusters " + String.join(", ", missingAreaClusters) +
-                                " are not in Specific trajectory " + trajectoryName)
+                        .errorMessageArguments(List.of(String.join(", ", missingAreaClusters), trajectoryName))
+                        .message(ERROR_CLUSTERS_NOT_IN_SPECIFIC_TRAJECTORY)
                         .build();
             }
         }
@@ -323,8 +332,8 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
             if (!listEconomicFuel.isEmpty() && !listEconomicFuel.contains(commonFuelLower)) {
                 final String typeTrajectoryName = trajectoryType.equals(TrajectoryType.THERMAL_ECONOMIC_COST_PARAMETER) ? "Cost" : "Economic";
                 throw BusinessException.builder()
-                        .message("Fuel {0} does not exist in " + typeTrajectoryName + " Trajectory {1} for horizon {2}")
-                        .errorMessageArguments(List.of(commonFuel, trajectoryName, horizon))
+                        .message(ERROR_FUEL_NOT_IN_TRAJECTORY_FOR_HORIZON)
+                        .errorMessageArguments(List.of(commonFuel, typeTrajectoryName, trajectoryName, horizon))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -335,7 +344,7 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
 
         StudyEntity study = studyRepository.findById(studyId)
                 .orElseThrow(() -> BusinessException.builder()
-                        .message("Study with id {0} not found")
+                        .message(ERROR_STUDY_NOT_FOUND)
                         .errorMessageArguments(List.of(studyId.toString()))
                         .httpStatus(HttpStatus.NOT_FOUND)
                         .build());
@@ -396,7 +405,7 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
         if (isCellBlank(header.getCell(horizonCol))) {
             String colLetter = org.apache.poi.ss.util.CellReference.convertNumToColString(horizonCol);
             throw BusinessException.builder()
-                    .message("Null or empty header not allowed at column {0} in THERMAL Costs trajectory {1} in {2} tab")
+                    .message(ERROR_THERMAL_COSTS_NULL_OR_EMPTY_HEADER)
                     .errorMessageArguments(List.of(colLetter, trajectoryName, tabName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -415,7 +424,7 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
 
             if (value == null || (value instanceof String castValue && castValue.trim().isEmpty())) {
                 throw BusinessException.builder()
-                        .message("Null value not allowed for column {0} in THERMAL Costs trajectory {1} in {2} tab")
+                        .message(ERROR_THERMAL_COSTS_NULL_VALUE_IN_COLUMN)
                         .errorMessageArguments(List.of(columnName, trajectoryName, tabName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -423,7 +432,7 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
 
             if (!isNumeric(value)) {
                 throw BusinessException.builder()
-                        .message("The value of power or number of horizon {0} in THERMAL Costs trajectory {1} in {2} tab must be numeric")
+                        .message(ERROR_THERMAL_COSTS_POWER_OR_HORIZON_NOT_NUMERIC)
                         .errorMessageArguments(List.of(columnName, trajectoryName, tabName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();

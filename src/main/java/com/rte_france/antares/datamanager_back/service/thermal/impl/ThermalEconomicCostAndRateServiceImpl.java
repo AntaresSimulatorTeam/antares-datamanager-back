@@ -38,6 +38,11 @@ import static com.rte_france.antares.datamanager_back.util.Utils.getCellValue;
 @Service
 @RequiredArgsConstructor
 public class ThermalEconomicCostAndRateServiceImpl implements ThermalEconomicCostAndRateService {
+    private static final String ERROR_COSTS_SHEET_MISSING_IN_TRAJECTORY = "Sheet 'costs' is missing in trajectory {0}";
+    private static final String ERROR_THERMAL_COSTS_HORIZON_NOT_FOUND = "Horizon does not exist in THERMAL Costs trajectory {0} in costs tab";
+    private static final String ERROR_COULD_NOT_READ_THERMAL_ECONOMIC_COSTS_FILE = "Could not read thermal economic costs file: {0}";
+    private static final String ERROR_COULD_NOT_READ_THERMAL_ECONOMIC_RATE_FILE = "Could not read thermal economic rate file: {0}";
+    private static final String ERROR_THERMAL_ECONOMIC_COST_ROW_NULL = "Thermal economic cost row must not be null";
 
     private final TrajectoryRepository trajectoryRepository;
     private final ThermalControlService  thermalControlService;
@@ -54,7 +59,7 @@ public class ThermalEconomicCostAndRateServiceImpl implements ThermalEconomicCos
             Sheet sheet = workbook.getSheet(SHEET_COSTS);
             if (sheet == null) {
                 throw BusinessException.builder()
-                        .message("Sheet 'costs' is missing in trajectory {0}")
+                        .message(ERROR_COSTS_SHEET_MISSING_IN_TRAJECTORY)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -65,7 +70,7 @@ public class ThermalEconomicCostAndRateServiceImpl implements ThermalEconomicCos
             Integer horizonCol = findHorizonColumnIndex(header, horizon);
             if (horizonCol == null) {
                 throw BusinessException.builder()
-                        .message("Horizon does not exist in THERMAL Costs trajectory {0} in costs tab")
+                        .message(ERROR_THERMAL_COSTS_HORIZON_NOT_FOUND)
                         .errorMessageArguments(List.of(trajectoryName))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -97,7 +102,7 @@ public class ThermalEconomicCostAndRateServiceImpl implements ThermalEconomicCos
             return result;
         } catch (IOException e) {
             throw BusinessException.builder()
-                    .message("Could not read thermal economic costs file: {0}")
+                    .message(ERROR_COULD_NOT_READ_THERMAL_ECONOMIC_COSTS_FILE)
                     .errorMessageArguments(List.of(trajectoryFilePath.toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -135,7 +140,7 @@ public class ThermalEconomicCostAndRateServiceImpl implements ThermalEconomicCos
 
         } catch (IOException e) {
             throw BusinessException.builder()
-                    .message("Could not read thermal economic rate file: {0}")
+                    .message(ERROR_COULD_NOT_READ_THERMAL_ECONOMIC_RATE_FILE)
                     .errorMessageArguments(List.of(trajectoryFilePath.toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -240,7 +245,7 @@ public class ThermalEconomicCostAndRateServiceImpl implements ThermalEconomicCos
     ThermalCostTypeEntity findOrCreateThermalEconomicCostType(Row row, int offset) {
         if (row == null) {
             throw BusinessException.builder()
-                    .message("Thermal economic cost row must not be null")
+                    .message(ERROR_THERMAL_ECONOMIC_COST_ROW_NULL)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
