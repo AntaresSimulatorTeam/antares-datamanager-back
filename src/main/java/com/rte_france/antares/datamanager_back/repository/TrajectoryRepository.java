@@ -1,7 +1,6 @@
 package com.rte_france.antares.datamanager_back.repository;
 
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
-import com.rte_france.antares.datamanager_back.util.ExecutionTime;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -116,7 +115,8 @@ public interface TrajectoryRepository extends JpaRepository<TrajectoryEntity, In
         where s.id = :studyId
           and t.type = :type
           and lower(t.technology) = lower(:technology)
-    """)
+          and upper(t.area) <> 'OTHERS'
+    """) // others doesn't count because the import replaces it
     List<String> findStStorageAreasByStudyIdAndTypeAndTechnology(@Param("studyId") Integer studyId, @Param("type") String type,
                                                                  @Param("technology") String technology);
     
