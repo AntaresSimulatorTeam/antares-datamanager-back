@@ -5,11 +5,19 @@ import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.repository.ProjectRepository;
 import com.rte_france.antares.datamanager_back.repository.StudyRepository;
+import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
+import com.rte_france.antares.datamanager_back.repository.WarningRepository;
 import com.rte_france.antares.datamanager_back.repository.model.*;
+import com.rte_france.antares.datamanager_back.service.common.WarningService;
+import com.rte_france.antares.datamanager_back.service.common.impl.TrajectoryServiceImpl;
 import com.rte_france.antares.datamanager_back.service.study.impl.StudyServiceImpl;
 
 import com.rte_france.antares.datamanager_back.service.study.StudyGeneratorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
+import com.rte_france.antares.datamanager_back.util.DuplicationTrajectoryUtils;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Root;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -21,6 +29,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Year;
 import java.util.*;
@@ -44,6 +53,18 @@ class StudyServiceImplTest {
 
     @Mock
     private UserService userService;
+
+    @Mock
+    private TrajectoryRepository trajectoryRepository;
+
+    @Mock
+    private WarningRepository warningRepository;
+
+    @Mock
+    private WarningService warningService;
+
+    @Mock
+    private TrajectoryServiceImpl trajectoryServiceImpl;
 
     @InjectMocks
     private StudyServiceImpl studyServiceImpl;
@@ -613,7 +634,7 @@ class StudyServiceImplTest {
         when(projectRepository.findByName("NewProject")).thenReturn(Optional.of(newProject));
         when(studyRepository.existsByNameAndProjectName("MyStudy_2030", "NewProject")).thenReturn(false);
         when(studyRepository.save(any(StudyEntity.class))).thenReturn(study);
-        
+
         var dto = StudyDTO.builder().name("MyStudy").project("NewProject").horizon("2030").build();
 
         StudyDTO result = studyServiceImpl.updateStudy(1, dto);
@@ -953,6 +974,72 @@ class StudyServiceImplTest {
 
         assertNotNull(result);
         verify(studyRepository).findAll(any(Specification.class), eq(pageable));
+    }
+
+    @Test
+    void createStudyClonesWarningsOfTrajectories() {
+        StudyDTO studyDTO = StudyDTO.builder().id(1).name("Study 1").createdBy("User 1").project(EXISTING_PROJECT).horizon("2030").trajectoryIds(List.of(10)).build();
+        ProjectEntity existingProject = new ProjectEntity();
+        existingProject.setId(1);
+        existingProject.setName(EXISTING_PROJECT);
+
+        StudyEntity originalStudy = new StudyEntity();
+        originalStudy.setId(1);
+        WarningMessageEntity warning = WarningMessageEntity.builder().study(originalStudy).build();
+        TrajectoryEntity trajectory = mock(TrajectoryEntity.class);
+        when(trajectory.getWarningMessages()).thenReturn(Set.of(warning));
+        when(trajectory.getScenarioEntities()).thenReturn(new HashSet<>());
+
+        StudyEntity studyEntity = new StudyEntity();
+        studyEntity.setId(1);
+        studyEntity.setName("Study 1_2030");
+        studyEntity.setProject(existingProject);
+        studyEntity.setStatus(StudyStatus.IN_PROGRESS);
+
+        when(projectRepository.findByName(EXISTING_PROJECT)).thenReturn(Optional.of(existingProject));
+        when(trajectoryRepository.findAllByIdWithWarnings(List.of(10))).thenReturn(Set.of(trajectory));
+        when(trajectoryServiceImpl.isStudyTrajectoryExistById(1, warning)).thenReturn(true);
+        when(userService.getCurrentUserDetails()).thenReturn(UserInfoDto.builder().nni("user").build());
+        when(studyRepository.save(any(StudyEntity.class))).thenReturn(studyEntity);
+
+        StudyDTO result = studyServiceImpl.createStudy(studyDTO);
+
+        assertEquals(1, result.getId());
+        verify(userService, times(1)).getCurrentUserDetails();
+        verify(studyRepository, times(1)).save(any(StudyEntity.class));
+    }
+
+    @Test
+    void findStudiesByCriteria_executesSpecification() {
+        Pageable pageable = PageRequest.of(0, 10);
+        Page<StudyEntity> studyPage = new PageImpl<>(List.of(new StudyEntity()));
+        Root<StudyEntity> root = mock(Root.class, RETURNS_DEEP_STUBS);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class, RETURNS_DEEP_STUBS);
+
+        when(studyRepository.findAll(any(Specification.class), eq(pageable))).thenAnswer(invocation -> {
+            Specification<StudyEntity> spec = invocation.getArgument(0);
+            spec.toPredicate(root, query, cb);
+            return studyPage;
+        });
+
+        Page<StudyEntity> result = studyServiceImpl.findStudiesByCriteria("2024-01-15", 1, pageable);
+
+        assertEquals(studyPage, result);
+        verify(query).distinct(true);
+    }
+
+    @Test
+    void handleDuplicationWarnings_addsWarningWhenTrajectoriesAreMissing() {
+        DuplicationTrajectoryUtils.TrajectoryProcessingResult result = mock(DuplicationTrajectoryUtils.TrajectoryProcessingResult.class);
+        StudyDTO savedStudyDTO = StudyDTO.builder().id(1).build();
+        StudyDTO originalStudyDTO = StudyDTO.builder().createdBy("User 1").horizon("2030").build();
+
+        ReflectionTestUtils.invokeMethod(studyServiceImpl, "handleDuplicationWarnings",
+                result, List.of("key1"), savedStudyDTO, originalStudyDTO);
+
+        verify(warningService, times(1)).addWarning(any(), any(), eq(WarningCode.DUPLICATION_MISSING_TRAJECTORIES), eq(1), eq("User 1"), any());
+        verify(warningRepository, times(1)).saveAll(any());
     }
 }
 
