@@ -47,12 +47,12 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
     private static final String ERROR_P2G_NO_DATA_IN_TAB = "No data in {0} tab in P2G trajectory {1}";
     private static final String ERROR_P2G_MISSING_REQUIRED_FILES = "Required files are missing: {0} in P2G trajectory {1}";
     private static final String ERROR_P2G_MISSING_TAB = "Missing tab {0} in P2G trajectory {1}";
-    private static final String ERROR_P2G_CAPACITY_MISSING_HORIZON_IN_PARAMETERS = "Missing horizon '{0}' in parameters tab in P2G Capacity trajectory {1}";
+    private static final String ERROR_P2G_CAPACITY_MISSING_HORIZON_IN_PARAMETERS = "Missing horizon ''{0}'' in parameters tab in P2G Capacity trajectory {1}";
     private static final String ERROR_P2G_CAPACITY_MISSING_PARAMETERS = "Missing parameters {0} in parameters tab in P2G Capacity trajectory {1}";
     private static final String ERROR_P2G_CAPACITY_PARAMETER_VALUE_NOT_NUMERIC = "Parameter Value {0} must be numeric in parameters tab in P2G Capacity trajectory {1}";
     private static final String ERROR_P2G_CAPACITY_NO_AREA_IN_HORIZON_TAB = "No area of the study is present in horizon tab in P2G Capacity trajectory {0}";
     private static final String ERROR_P2G_COLUMN_NOT_NUMERIC_IN_HORIZON_TAB = "Column {0} must be numeric in horizon tab of trajectory {1}";
-    private static final String ERROR_P2G_COSTS_MISSING_HORIZON = "Missing horizon '{0}' in P2G Costs trajectory {1}";
+    private static final String ERROR_P2G_COSTS_MISSING_HORIZON = "Missing horizon ''{0}'' in P2G Costs trajectory {1}";
     private static final String ERROR_P2G_COSTS_TYPE_VALUE_NOT_NUMERIC = "P2G Type Value {0} must be numeric in P2G Costs trajectory {1}";
     private static final String ERROR_P2G_COSTS_MISSING_TYPE = "Missing P2G Type {0} in P2G Costs trajectory {1}";
     private static final String ERROR_P2G_MARKET_BID_MISSING_VALUE = "Missing {0} in P2G Market Bid trajectory {1}";
