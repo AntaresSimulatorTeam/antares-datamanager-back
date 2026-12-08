@@ -92,7 +92,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         String checksum = calculateChecksum(checksumBuilder.toString());
         validateOptionalSeriesFiles(stStorageEntityList);
         TrajectoryEntity trajectoryEntity = buildStStorageTrajectory(trajectoryFilePath, horizon, areaParam,
-                technology, isSeriesTrue, checksum);
+                technology, isSeriesTrue, checksum, stStorageEntityList);
         stStorageEntityList.forEach(storage -> storage.setTrajectory(trajectoryEntity));
         trajectoryEntity.setStStorageEntities(stStorageEntityList);
         return trajectoryRepository.save(trajectoryEntity);
@@ -153,12 +153,13 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
 
 
     private TrajectoryEntity buildStStorageTrajectory(Path trajectoryFilePath, String horizon, String areaParam, String technology,
-                                                      Boolean hasSeries, String checksum) throws IOException {
+                                                      Boolean hasSeries, String checksum, List<StStorageEntity> storages) throws IOException {
 
         String createdBy = userService.getCurrentUserDetails() != null ? userService.getCurrentUserDetails().getNni() : UNKNOWN_USER;
         Optional<TrajectoryEntity> existingOpt = trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(getFileNameWithoutExtensionAndWithoutPrefix(trajectoryFilePath.getFileName().toString(), TrajectoryType.STS.name()), TrajectoryType.STS.name(), horizon, areaParam, technology);
 
-        if (existingOpt.isPresent() && checksum.equals(existingOpt.get().getChecksum())) {
+        if (existingOpt.isPresent() && checksum.equals(existingOpt.get().getChecksum())
+                && !bringsNewAreas(areaParam, storages, existingOpt.get())) {
             throw BusinessException.builder()
                     .message("File already processed  with same content : {0}")
                     .errorMessageArguments(List.of(trajectoryFilePath.getFileName().toString()))
@@ -170,6 +171,18 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
                 createdBy, TrajectoryType.STS, areaParam, technology, hasSeries);
         trajectory.setChecksum(checksum);
         return trajectory;
+    }
+
+    // An OTHERS import skips the areas the other trajectories already cover
+    // so we need to check if a new import will bring new areas
+    private static boolean bringsNewAreas(String areaParam, List<StStorageEntity> storages, TrajectoryEntity existing) {
+        if (!isOthers(areaParam)) {
+            return false;
+        }
+        Set<AreaKey> storedAreas = AreaNaming.toAreaKeys(existing.getStStorageEntities().stream()
+                .map(StStorageEntity::getArea)
+                .toList());
+        return storages.stream().anyMatch(storage -> !AreaNaming.hasArea(storedAreas, storage.getArea()));
     }
 
     private List<StStorageEntity> buildStStorageLines(String horizon, Path trajectoryFilePath,
