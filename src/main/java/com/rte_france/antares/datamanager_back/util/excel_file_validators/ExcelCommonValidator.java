@@ -132,9 +132,8 @@ public class ExcelCommonValidator {
                     .build();
         } else if (!missingColumns.isEmpty()) {
             throw BusinessException.builder()
-                    .errorMessageArguments(List.of(String.join(", ", missingColumns)))
+                    .errorMessageArguments(List.of(String.join(", ", missingColumns), horizon, trajectoryType))
                     .message(ERROR_COLUMNS_NOT_FOUND_FOR_HORIZON)
-                    .errorMessageArguments(List.of(horizon, trajectoryType))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
