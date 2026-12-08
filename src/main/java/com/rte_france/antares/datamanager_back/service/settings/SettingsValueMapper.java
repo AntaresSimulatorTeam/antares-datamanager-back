@@ -76,6 +76,7 @@ public enum SettingsValueMapper {
 
     RENEWABLE_GENERATION_MODELLING(Set.of("aggregated", "clusters"));
 
+    private static final String ERROR_INVALID_VALUE_FOR_SETTINGS_PARAMETER = "Invalid value {0} for settings parameter {1}. Allowed values: {2}";
     private final Set<String> allowedValues;
     private final Map<String, String> translations;
 
@@ -96,7 +97,7 @@ public enum SettingsValueMapper {
         String value = rawValue.trim().toLowerCase(Locale.ROOT);
         if (!allowedValues.contains(value)) {
             throw BusinessException.builder()
-                    .message("Invalid value {0} for settings parameter {1}. Allowed values: {2}")
+                    .message(ERROR_INVALID_VALUE_FOR_SETTINGS_PARAMETER)
                     .errorMessageArguments(List.of(rawValue, parameterName, String.join(", ", new TreeSet<>(allowedValues))))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();

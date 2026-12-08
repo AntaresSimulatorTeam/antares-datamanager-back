@@ -23,6 +23,8 @@ import static com.rte_france.antares.datamanager_back.util.Utils.extractAreaKeys
 @Service
 @RequiredArgsConstructor
 public class MultiEnergyCoherenceCheckServiceImpl implements MultiEnergyCoherenceCheckService {
+    private static final String ERROR_HYDRO_ME_CAPACITY_AREAS_NOT_IN_AREAS_ME = "Areas {0} from HYDRO_ME Capacity trajectory is (are) not present in AREAS_ME trajectory";
+    private static final String ERROR_CONSTRAINT_ME_AREAS_NOT_IN_AREA = "Areas {0} from CONSTRAINT_ME trajectory is (are) not present in AREA trajectory";
     private static final String MSG_NODE_MUST_BELONG_AREA_ME = "Node {0} in {1} tab must belong to AREA_ME trajectory";
     private static final String MSG_NODE_MUST_BELONG_AREA_DESC = "Node {0} in {1} tab must belong to listArea_desc tab";
     private static final String MSG_CLUSTER_MUST_BELONG_DESC = "Cluster {0} in {1} tab must belong to listCluster_desc tab";
@@ -104,7 +106,7 @@ public class MultiEnergyCoherenceCheckServiceImpl implements MultiEnergyCoherenc
         if (!missingHydroMeAreas.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(String.join(", ", missingHydroMeAreas)))
-                    .message("Areas {0} from HYDRO_ME Capacity trajectory is (are) not present in AREAS_ME trajectory")
+                    .message(ERROR_HYDRO_ME_CAPACITY_AREAS_NOT_IN_AREAS_ME)
                     .build();
         }
 
@@ -130,7 +132,7 @@ public class MultiEnergyCoherenceCheckServiceImpl implements MultiEnergyCoherenc
         if (!missingAreas.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(String.join(", ", missingAreas)))
-                    .message("Areas {0} from CONSTRAINT_ME trajectory is (are) not present in AREA trajectory")
+                    .message(ERROR_CONSTRAINT_ME_AREAS_NOT_IN_AREA)
                     .build();
         }
 

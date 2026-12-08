@@ -26,6 +26,8 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class LinkMeCoherenceCheckServiceImpl implements LinkMeCoherenceCheckService {
+    private static final String ERROR_LINKS_ME_AREAS_NOT_IN_AREAS_OR_AREAS_ME = "Areas {0} in LINKS_ME file is (are) not present in either AREAS or AREAS_ME trajectory";
+    private static final String ERROR_LINKS_ME_AREAS_NOT_IN_AREAS_ME = "Areas {0} in LINKS_ME file is (are) not present in AREAS_ME trajectory";
 
     private final LinkMeRepository linkMeRepository;
     private final TrajectoryRepository trajectoryRepository;
@@ -74,7 +76,7 @@ public class LinkMeCoherenceCheckServiceImpl implements LinkMeCoherenceCheckServ
             String missingAreasStr = String.join(", ", missingNodeFromAreas);
             log.error("Missing areas in nodeFrom: {}", missingAreasStr);
             throw BusinessException.builder()
-                    .message("Areas {0} in LINKS_ME file is (are) not present in either AREAS or AREAS_ME trajectory")
+                    .message(ERROR_LINKS_ME_AREAS_NOT_IN_AREAS_OR_AREAS_ME)
                     .errorMessageArguments(List.of(missingAreasStr))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -86,7 +88,7 @@ public class LinkMeCoherenceCheckServiceImpl implements LinkMeCoherenceCheckServ
             String missingAreasStr = String.join(", ", missingNodeToAreas);
             log.error("Missing areas in nodeTo: {}", missingAreasStr);
             throw BusinessException.builder()
-                    .message("Areas {0} in LINKS_ME file is (are) not present in AREAS_ME trajectory")
+                    .message(ERROR_LINKS_ME_AREAS_NOT_IN_AREAS_ME)
                     .errorMessageArguments(List.of(missingAreasStr))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
