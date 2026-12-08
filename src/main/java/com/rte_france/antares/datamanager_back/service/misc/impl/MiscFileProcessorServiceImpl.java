@@ -52,7 +52,7 @@ public class MiscFileProcessorServiceImpl implements MiscFileProcessorService {
     private static final String ERROR_TRAJECTORY_FILE_NAME_PREFIX = "The trajectory file name must start with {0}";
     private static final String ERROR_INSTALLED_MISC_MISSING_HEADER = "Missing header in InstalledMisc file for trajectory ";
     private static final String ERROR_INSTALLED_MISC_INVALID_HEADER = "InstalledMisc header is invalid";
-    private static final String ERROR_MISC_HORIZON_NOT_FOUND = "Horizon '{0}' does not exist in the Misc trajectory {1}";
+    private static final String ERROR_MISC_HORIZON_NOT_FOUND = "Horizon ''{0}'' does not exist in the Misc trajectory {1}";
     private static final String ERROR_MISC_NO_AREA_FOUND = "No area found in Misc trajectory ";
     private static final String ERROR_MISC_VALUES_NOT_NUMERIC = "Values for node/group/cluster {0} are not numeric in Misc trajectory {1}";
     private static final String ERROR_LOAD_FACTOR_FILE_MISSING_AREA = "Load factor file {0} is missing area {1} for group {2}";
