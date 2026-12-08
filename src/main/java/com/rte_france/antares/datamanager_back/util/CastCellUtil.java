@@ -10,8 +10,8 @@ import java.util.List;
 @Slf4j
 @UtilityClass
 public class CastCellUtil {
-    private static final String ERROR_CELL_VALUE_NOT_NUMERIC = "The value '{0}' in column '{1}' at row {2} is not numeric";
-    private static final String ERROR_INVALID_BIG_DECIMAL_VALUE_AT_ROW = "Invalid BigDecimal value for column '{0}' at row {1}: {2}";
+    private static final String ERROR_CELL_VALUE_NOT_NUMERIC = "The value ''{0}'' in column ''{1}'' at row {2} is not numeric";
+    private static final String ERROR_INVALID_BIG_DECIMAL_VALUE_AT_ROW = "Invalid BigDecimal value for column ''{0}'' at row {1}: {2}";
 
     public static Integer castInt(Object cellValue) {
         if (cellValue == null) return null;
