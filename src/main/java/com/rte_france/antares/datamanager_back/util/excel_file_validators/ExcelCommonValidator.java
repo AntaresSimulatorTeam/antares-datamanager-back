@@ -26,7 +26,20 @@ import static com.rte_france.antares.datamanager_back.util.DecimalUtils.isDouble
 @Slf4j
 @UtilityClass
 public class ExcelCommonValidator {
-
+    private static final String ERROR_READING_FILE_WITH_ARG = "Error reading file {0}: ";
+    private static final String ERROR_FILE_MISSING_EXPECTED_SHEET = "File {0} does not contain the expected sheet: {1}";
+    private static final String ERROR_FILE_MISSING_VALID_HEADER_ROW = "File {0} does not contain a valid header row.";
+    private static final String ERROR_INVALID_COLUMN_NAMES_FOR_HORIZON = "Invalid column(s) name(s): {0} for horizon {1} in {2} trajectory";
+    private static final String ERROR_COLUMNS_NOT_FOUND_FOR_HORIZON = "Columns: {0} not found for horizon {1} in {2} trajectory";
+    private static final String ERROR_EMPTY_VALUES_FOUND_FOR_HORIZON = "Empty values found for {0}(s): {1} for horizon {2} in {3} trajectory";
+    private static final String ERROR_WAITING_FOR_BOOLEAN_VALUE_IN_COLUMNS = "Waiting for boolean value(s) in column(s) {0} in {1} trajectory";
+    private static final String ERROR_WAITING_FOR_STRING_VALUE_FOR_HORIZON = "Waiting for String value for {0}: {2} in {3} trajectory for horizon {1}";
+    private static final String ERROR_COLUMN_NOT_FOUND_FOR_HORIZON_IN_TRAJECTORY = "Column {0} not found for horizon {1} in trajectory: {2}";
+    private static final String ERROR_DUPLICATE_NAME_FOR_HORIZON_IN_TRAJECTORY = "Duplicate value in column 'Name' for horizon {0} in {1} trajectory. Values: {2} are considered identical";
+    private static final String ERROR_DUPLICATE_VALUE_FOR_TRAJECTORY = "Duplicate value for {0}(s): {1} for {2} trajectory";
+    private static final String ERROR_MISSING_HEADER_ROW_IN_TRAJECTORY = "Missing header row in ";
+    private static final String ERROR_CLUSTER_VALUES_NOT_NUMERIC_IN_TRAJECTORY = "Values for cluster {0} are not numeric in ";
+    private static final String ERROR_UNABLE_TO_READ_FILE_FOR_TRAJECTORY = "Unable to read file for ";
 
     public static final String AREAS = "areas";
     private static final Set<String> TRUE_VALUES= Set.of("true", "vrai", "oui", "yes", "1");
@@ -55,7 +68,7 @@ public class ExcelCommonValidator {
 
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Error reading file {0}: " + path.getFileName())
+                    .message(ERROR_READING_FILE_WITH_ARG + path.getFileName())
                     .cause(e.getCause())
                     .build();
         }
@@ -65,7 +78,7 @@ public class ExcelCommonValidator {
         Sheet sheet = workbook.getSheet(horizon);
         if (sheet == null) {
             throw BusinessException.builder()
-                    .message("File {0} does not contain the expected sheet: {1}")
+                    .message(ERROR_FILE_MISSING_EXPECTED_SHEET)
                     .errorMessageArguments(List.of(path.getFileName().toString(), horizon))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -77,7 +90,7 @@ public class ExcelCommonValidator {
         Row headerRow = sheet.getRow(0);
         if (headerRow == null) {
             throw BusinessException.builder()
-                    .message("File {0} does not contain a valid header row.")
+                    .message(ERROR_FILE_MISSING_VALID_HEADER_ROW)
                     .errorMessageArguments(List.of(path.getFileName().toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -113,15 +126,15 @@ public class ExcelCommonValidator {
 
         if (!wrongColumnName.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Invalid column(s) name(s): " + String.join(", ", wrongColumnName) +
-                            " for horizon {0} in {1} trajectory")
+                    .errorMessageArguments(List.of(String.join(", ", wrongColumnName)))
+                    .message(ERROR_INVALID_COLUMN_NAMES_FOR_HORIZON)
                     .errorMessageArguments(List.of(horizon, trajectoryType))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         } else if (!missingColumns.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Columns: " + String.join(", ", missingColumns) +
-                            " not found for horizon {0} in {1} trajectory")
+                    .errorMessageArguments(List.of(String.join(", ", missingColumns)))
+                    .message(ERROR_COLUMNS_NOT_FOUND_FOR_HORIZON)
                     .errorMessageArguments(List.of(horizon, trajectoryType))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -193,7 +206,7 @@ public class ExcelCommonValidator {
             String identifiersMessage = String.join(", ", emptyRowIdentifiers);
 
             throw BusinessException.builder()
-                    .message("Empty values found for {0}(s): {1} for horizon {2} in {3} trajectory")
+                    .message(ERROR_EMPTY_VALUES_FOUND_FOR_HORIZON)
                     .errorMessageArguments(List.of(
                             trajectoryType.toLowerCase(),
                             identifiersMessage,
@@ -264,7 +277,7 @@ public class ExcelCommonValidator {
                 .toList();
         if (!invalidIdentifiers.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Waiting for boolean value(s) in column(s) {0} in {1} trajectory")
+                    .message(ERROR_WAITING_FOR_BOOLEAN_VALUE_IN_COLUMNS)
                     .errorMessageArguments(List.of(
                             String.join(", ", booleanColumns),
                             trajectoryType))
@@ -316,7 +329,7 @@ public class ExcelCommonValidator {
 
         if (!invalidCells.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Waiting for String value for {0}: {2} in {3} trajectory for horizon {1}")
+                    .message(ERROR_WAITING_FOR_STRING_VALUE_FOR_HORIZON)
                     .errorMessageArguments(List.of(columnName, horizon, String.join(", ", invalidCells),trajectoryType))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -383,7 +396,7 @@ public class ExcelCommonValidator {
                 .filter(i -> columnName.equalsIgnoreCase(headerRow.getCell(i).getStringCellValue()))
                 .findFirst()
                 .orElseThrow(() -> BusinessException.builder()
-                        .message("Column {0} not found for horizon {1} in trajectory: {2}")
+                        .message(ERROR_COLUMN_NOT_FOUND_FOR_HORIZON_IN_TRAJECTORY)
                         .errorMessageArguments(List.of(columnName, horizon, trajectoryType))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build());
@@ -417,7 +430,7 @@ public class ExcelCommonValidator {
         if (!symmetricDuplicates.isEmpty()) {
             String duplicatesList = String.join(", ", symmetricDuplicates);
             throw BusinessException.builder()
-                    .message("Duplicate value in column 'Name' for horizon {0} in {1} trajectory. Values: {2} are considered identical")
+                    .message(ERROR_DUPLICATE_NAME_FOR_HORIZON_IN_TRAJECTORY)
                     .errorMessageArguments(List.of(horizon, trajectoryType, duplicatesList))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -426,7 +439,7 @@ public class ExcelCommonValidator {
         if (!identicalDuplicates.isEmpty()) {
             String duplicatesList = String.join(", ", identicalDuplicates);
             throw BusinessException.builder()
-                    .message("Duplicate value for {0}(s): {1} for {2} trajectory")
+                    .message(ERROR_DUPLICATE_VALUE_FOR_TRAJECTORY)
                     .errorMessageArguments(List.of(trajectoryType.toLowerCase(), duplicatesList, trajectoryType))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -476,7 +489,7 @@ public class ExcelCommonValidator {
             String headerLine = reader.readLine();
             if (headerLine == null) {
                 throw BusinessException.builder()
-                        .message("Missing header row in " + trajectoryLabel + trajectoryName)
+                        .message(ERROR_MISSING_HEADER_ROW_IN_TRAJECTORY + trajectoryLabel + trajectoryName)
                         .build();
             }
 
@@ -496,8 +509,8 @@ public class ExcelCommonValidator {
                     if (!isDouble(valueStr)) {
                         String clusterName = headers[colIndex].trim();
                         throw BusinessException.builder()
-                                .message("Values for cluster " + clusterName
-                                        + " are not numeric in " + trajectoryLabel + trajectoryName)
+                                .errorMessageArguments(List.of(clusterName))
+                                .message(ERROR_CLUSTER_VALUES_NOT_NUMERIC_IN_TRAJECTORY + trajectoryLabel + trajectoryName)
                                 .build();
                     }
                 }
@@ -505,7 +518,7 @@ public class ExcelCommonValidator {
 
         } catch (IOException e) {
             throw BusinessException.builder()
-                    .message("Unable to read file for " + trajectoryLabel + trajectoryName)
+                    .message(ERROR_UNABLE_TO_READ_FILE_FOR_TRAJECTORY + trajectoryLabel + trajectoryName)
                     .build();
         }
     }

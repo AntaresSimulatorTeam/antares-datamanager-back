@@ -25,6 +25,12 @@ import static com.rte_france.antares.datamanager_back.util.excel_file_validators
 @Slf4j
 @UtilityClass
 public class LinksValidator {
+    private static final String ERROR_COULD_NOT_CHECK_COLUMNS_IN_FILE = "Could not check columns in file: {0}";
+    private static final String ERROR_LINK_WAITING_FOR_NUMERIC_VALUES = "Waiting for Numeric Value(s) in column(s) {0} for link(s) {1} in LINK trajectory";
+    private static final String ERROR_LINK_WAITING_FOR_POSITIVE_VALUES = "Waiting for Positive Value(s) in column(s) {0} for link(s) {1} in LINK trajectory";
+    private static final String ERROR_COULD_NOT_CHECK_COLUMNS_IN_FILE_DOUBLE_SPACE = "Could not check columns in file:  {0}";
+    private static final String ERROR_COULD_NOT_CHECK_LINKS_IN_FILE = "Could not check links in file: {0}";
+    private static final String ERROR_WAITING_FOR_BOOLEAN_VALUE_IN_COLUMNS = "Waiting for boolean value(s) in column(s) {0} in {1} trajectory";
 
     /**
      * @param path     trajectory to be added to the database
@@ -62,7 +68,7 @@ public class LinksValidator {
             }
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Could not check columns in file: {0}")
+                    .message(ERROR_COULD_NOT_CHECK_COLUMNS_IN_FILE)
                     // .antaresErrorCode(antaresErrorCode.DASHBOARD_ERROR_001)
                     .errorMessageArguments(List.of(path.getFileName().toString()))
                     .cause(e.getCause())
@@ -225,7 +231,7 @@ private static void processColumn(Sheet sheet, int nameColumnIndex, int columnIn
                 .collect(Collectors.joining(", "));
 
         throw BusinessException.builder()
-                .message("Waiting for Numeric Value(s) in column(s) {0} for link(s) {1} in LINK trajectory")
+                .message(ERROR_LINK_WAITING_FOR_NUMERIC_VALUES)
                 .errorMessageArguments(List.of(columnNames, linkNames))
                 .httpStatus(HttpStatus.BAD_REQUEST)
                 .build();
@@ -243,7 +249,7 @@ private static void processColumn(Sheet sheet, int nameColumnIndex, int columnIn
                 .collect(Collectors.joining(", "));
 
         throw BusinessException.builder()
-                .message("Waiting for Positive Value(s) in column(s) {0} for link(s) {1} in LINK trajectory")
+                .message(ERROR_LINK_WAITING_FOR_POSITIVE_VALUES)
                 .errorMessageArguments(List.of(columnNames, linkNames))
                 .httpStatus(HttpStatus.BAD_REQUEST)
                 .build();
@@ -311,7 +317,7 @@ private static void processColumn(Sheet sheet, int nameColumnIndex, int columnIn
 
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Could not check columns in file:  {0}")
+                    .message(ERROR_COULD_NOT_CHECK_COLUMNS_IN_FILE_DOUBLE_SPACE)
                     .errorMessageArguments(List.of(path.getFileName().toString()))
                     .cause(e.getCause())
                     .build();
@@ -358,7 +364,7 @@ private static void processColumn(Sheet sheet, int nameColumnIndex, int columnIn
             });
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Could not check links in file: {0}")
+                    .message(ERROR_COULD_NOT_CHECK_LINKS_IN_FILE)
                     .errorMessageArguments(List.of(path.getFileName().toString()))
                     .cause(e.getCause())
                     .build();
@@ -390,7 +396,7 @@ private static void processColumn(Sheet sheet, int nameColumnIndex, int columnIn
 
                 if (!ExcelCommonValidator.isValidBoolean(paramCell)) {
                     throw BusinessException.builder()
-                            .message("Waiting for boolean value(s) in column(s) {0} in {1} trajectory")
+                            .message(ERROR_WAITING_FOR_BOOLEAN_VALUE_IN_COLUMNS)
                             .errorMessageArguments(List.of(parameterName, TrajectoryType.LINK.name()))
                             .httpStatus(HttpStatus.BAD_REQUEST)
                             .build();
