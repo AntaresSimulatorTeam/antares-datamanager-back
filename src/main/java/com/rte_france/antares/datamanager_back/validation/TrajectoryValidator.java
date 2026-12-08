@@ -5,6 +5,7 @@ import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -14,6 +15,8 @@ import static com.rte_france.antares.datamanager_back.util.TrajectoryPrefixes.*;
 
 @Component
 public class TrajectoryValidator {
+    private static final String ERROR_TRAJECTORY_NAME_MAX_LENGTH_EXCLUDING_PREFIX = "Trajectory name cannot exceed {0} characters excluding its prefix{1}";
+    private static final String ERROR_TRAJECTORY_NAME_CANNOT_BE_ONLY_SPACES = "The name of the trajectory cannot contain only spaces";
 
     public static final int DEFAULT_MAX_LENGTH = 60;
 
@@ -48,8 +51,8 @@ public class TrajectoryValidator {
         if (nameWithoutPrefix.length() > maxLength) {
             throw BusinessException.builder()
                     .antaresErrorCode(AntaresErrorCode.INVALID_TRAJECTORY_NAME)
-                    .message("Trajectory name cannot exceed " + maxLength + " characters excluding its prefix"
-                            + (matchedPrefix == null ? "" : " '" + matchedPrefix + "'"))
+                    .errorMessageArguments(List.of(Integer.toString(maxLength), (matchedPrefix == null ? "" : " '" + matchedPrefix + "'")))
+                    .message(ERROR_TRAJECTORY_NAME_MAX_LENGTH_EXCLUDING_PREFIX)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -57,7 +60,7 @@ public class TrajectoryValidator {
         if (nameWithoutPrefix.trim().isEmpty()) {
             throw BusinessException.builder()
                     .antaresErrorCode(AntaresErrorCode.INVALID_TRAJECTORY_NAME)
-                    .message("The name of the trajectory cannot contain only spaces")
+                    .message(ERROR_TRAJECTORY_NAME_CANNOT_BE_ONLY_SPACES)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }

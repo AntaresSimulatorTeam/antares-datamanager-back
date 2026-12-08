@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
 
 import java.util.Locale;
 import java.util.stream.Stream;
@@ -48,7 +49,11 @@ class TrajectoryValidatorTest {
         String longName = "a".repeat(61);
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> validator.validate(longName, 60));
-        assertEquals("Trajectory name cannot exceed 60 characters excluding its prefix", exception.getMessage());
+        assertAll(
+                () -> assertEquals("Trajectory name cannot exceed {0} characters excluding its prefix{1}", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("60")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
     }
 
     @Test
@@ -78,7 +83,11 @@ class TrajectoryValidatorTest {
         String longName = "a".repeat(31);
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> validator.validate(longName, 30));
-        assertEquals("Trajectory name cannot exceed 30 characters excluding its prefix", exception.getMessage());
+        assertAll(
+                () -> assertEquals("Trajectory name cannot exceed {0} characters excluding its prefix{1}", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("30")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
     }
 
     static Stream<String> trajectoryPrefixes() {
@@ -97,8 +106,12 @@ class TrajectoryValidatorTest {
         assertDoesNotThrow(() -> validator.validate(prefix + "a".repeat(60), 60));
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> validator.validate(prefix + "a".repeat(61), 60));
-        assertEquals("Trajectory name cannot exceed 60 characters excluding its prefix '" + prefix + "'",
-                exception.getMessage());
+        assertAll(
+                () -> assertEquals("Trajectory name cannot exceed {0} characters excluding its prefix{1}", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("60")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains(" '" + prefix + "'")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
     }
 
     @ParameterizedTest

@@ -25,6 +25,12 @@ import static com.rte_france.antares.datamanager_back.util.excel_file_validators
 
 
 public class AreasValidator {
+    private static final String ERROR_SHEET_NOT_FOUND_IN_FILE = "Sheet {0} not found in file: {1}";
+    private static final String ERROR_READING_FILE_DOUBLE_SPACE = "Error reading file:  {0}";
+    private static final String ERROR_DUPLICATE_VALUE_FOR_TRAJECTORY = "Duplicate value for {0}(s): {1} for {2} trajectory";
+    private static final String ERROR_WAITING_FOR_NUMERIC_VALUES_IN_COLUMNS = "Waiting for Numeric values in {0} columns for area(s) {1}";
+    private static final String ERROR_WAITING_FOR_POSITIVE_NUMERIC_VALUES_IN_COLUMNS = "Waiting for positive Numeric values in {0} columns for area(s) {1}";
+    private static final String ERROR_VALUE_TOO_LONG_IN_TRAJECTORY = "Value too long for {0}(s) : {1} in {2} trajectory";
 
     private static final int AREAS_MAX_LENGTH = 20;
     private static final int AREAS_ME_MAX_LENGTH = 60;
@@ -39,7 +45,7 @@ public class AreasValidator {
             Sheet sheet = workbook.getSheet(horizon);
             if (sheet == null) {
                 throw BusinessException.builder()
-                        .message("Sheet {0} not found in file: {1}")
+                        .message(ERROR_SHEET_NOT_FOUND_IN_FILE)
                         .errorMessageArguments(List.of(horizon, path.getFileName().toString()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -51,7 +57,7 @@ public class AreasValidator {
             checkForDuplicateAreas(sheet, horizon);
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Error reading file:  {0}")
+                    .message(ERROR_READING_FILE_DOUBLE_SPACE)
                     .errorMessageArguments(List.of(path.getFileName().toString()))
                     .cause(e.getCause())
                     .build();
@@ -81,7 +87,7 @@ public class AreasValidator {
 
         if (!duplicates.isEmpty()) {
             throw BusinessException.builder()
-                    .message("Duplicate value for {0}(s): {1} for {2} trajectory")
+                    .message(ERROR_DUPLICATE_VALUE_FOR_TRAJECTORY)
                     .errorMessageArguments(List.of(TrajectoryType.AREA.name().toLowerCase(), String.join(", ", duplicates), TrajectoryType.AREA.name()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -137,8 +143,8 @@ public class AreasValidator {
             }
         }
 
-        throwExceptionIfErrors(invalidColumns, invalidAreas, "Waiting for Numeric values in {0} columns for area(s) {1}");
-        throwExceptionIfErrors(negativeValueColumns, negativeValueAreas, "Waiting for positive Numeric values in {0} columns for area(s) {1}");
+        throwExceptionIfErrors(invalidColumns, invalidAreas, ERROR_WAITING_FOR_NUMERIC_VALUES_IN_COLUMNS);
+        throwExceptionIfErrors(negativeValueColumns, negativeValueAreas, ERROR_WAITING_FOR_POSITIVE_NUMERIC_VALUES_IN_COLUMNS);
     }
 
     private static boolean isCellNotNumeric(Cell cell) {
@@ -192,7 +198,7 @@ public class AreasValidator {
         if (!invalidRows.isEmpty()) {
             var invalidRowsJoin = String.join(", ", invalidRows);
             throw BusinessException.builder()
-                    .message("Value too long for {0}(s) : {1} in {2} trajectory")
+                    .message(ERROR_VALUE_TOO_LONG_IN_TRAJECTORY)
                     .errorMessageArguments(List.of(columnName, invalidRowsJoin, TrajectoryType.AREA.name()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
