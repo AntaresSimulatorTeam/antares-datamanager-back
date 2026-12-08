@@ -48,7 +48,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
     private static final String ERROR_RES_TECHNOLOGY_DISTRIBUTION_IMPORT_FAILED = "Could not import RES technology distribution trajectory";
     private static final String ERROR_RES_ZONAL_DISTRIBUTION_IMPORT_FAILED = "Could not import RES zonal distribution trajectory";
     private static final String ERROR_RES_LOAD_FACTOR_FOLDER_NOT_FOUND = "Trajectory folder not found for load factor res trajectory: ";
-    private static final String ERROR_LOAD_FACTOR_MISC_MISSING_REQUIRED_TECHNOLOGIES = "Missing required technologies for load factor misc trajectory '{0}'. " +
+    private static final String ERROR_LOAD_FACTOR_MISC_MISSING_REQUIRED_TECHNOLOGIES = "Missing required technologies for load factor misc trajectory ''{0}''. " +
             "The following technologies are required with at least one subdirectory containing CSV files: {1}";
     private static final String ERROR_RES_NO_TECHNOLOGY_FOLDER_FOUND = "No technology folder found for: ";
     private static final String ERROR_RES_INVALID_TRAJECTORY_PATH = "Invalid trajectory path: ";
