@@ -39,6 +39,18 @@ import java.util.stream.IntStream;
 @Service
 @RequiredArgsConstructor
 public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssemblerService {
+    private static final String ERROR_STS_MISSING_ALLOW_OVERFLOW = "Allow_overflow is missing for STS area {0}, cluster {1}";
+    private static final String ERROR_STS_GENERATE_CONSTRAINTS_SERIES_INTERRUPTED = "Interrupted while generating STS constraints series files";
+    private static final String ERROR_STS_GENERATE_CONSTRAINTS_SERIES_FAILED = "Failed to generate STS constraints series files";
+    private static final String ERROR_STS_LIST_SERIES_FILES_FAILED = "Failed to list STS series files";
+    private static final String ERROR_STS_INVALID_OR_AMBIGUOUS_REQUIRED_SERIES_FILE = "Invalid or ambiguous required STS series file {0} in {1}";
+    private static final String ERROR_STS_INVALID_OR_AMBIGUOUS_OPTIONAL_SERIES_FILE = "Invalid or ambiguous optional STS series file {0} in {1}";
+    private static final String ERROR_STS_REQUIRED_SERIES_FILE_NOT_FOUND = "Required STS series file not found: {0}";
+    private static final String ERROR_STS_GENERATE_SERIES_INTERRUPTED = "Interrupted while generating STS series files";
+    private static final String ERROR_STS_GENERATE_SERIES_FAILED = "Failed to generate STS series files";
+    private static final String ERROR_STS_SERIES_DETAIL = "{0} for series in {1} for STS {2}";
+    private static final String ERROR_STS_CONSTRAINT_INVALID_HOURS_NOT_SET = "Invalid hours for constraint {0}: occurrence/start/end must be set";
+    private static final String ERROR_STS_CONSTRAINT_START_AFTER_END = "Invalid hours for constraint {0}: start must be <= end";
 
     private static final int MAX_CONCURRENT_SERIES_FILES = 4;
     private static final int MAX_CONCURRENT_CONSTRAINTS_FILES = 4;
@@ -188,7 +200,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
         for (StStorageEntity sts : entities) {
             if (sts.getAllowOverflow() == null) {
                 throw BusinessException.builder()
-                        .message("Allow_overflow is missing for STS area {0}, cluster {1}")
+                        .message(ERROR_STS_MISSING_ALLOW_OVERFLOW)
                         .errorMessageArguments(Arrays.asList(sts.getArea(), sts.getName()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -266,7 +278,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                 futures.forEach(future -> future.cancel(true));
                 Thread.currentThread().interrupt();
                 throw TechnicalException.builder()
-                        .message("Interrupted while generating STS constraints series files")
+                        .message(ERROR_STS_GENERATE_CONSTRAINTS_SERIES_INTERRUPTED)
                         .cause(e)
                         .build();
             } catch (ExecutionException e) {
@@ -278,7 +290,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                     throw cause;
                 }
                 throw TechnicalException.builder()
-                        .message("Failed to generate STS constraints series files")
+                        .message(ERROR_STS_GENERATE_CONSTRAINTS_SERIES_FAILED)
                         .cause(e.getCause())
                         .build();
             }
@@ -465,11 +477,14 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
         try (var paths = Files.list(directory)) {
             matches = paths.filter(path -> path.getFileName().toString().equalsIgnoreCase(file.fileName())).toList();
         } catch (IOException e) {
-            throw TechnicalException.builder().message("Failed to list STS series files").cause(e).build();
+            throw TechnicalException.builder()
+                    .message(ERROR_STS_LIST_SERIES_FILES_FAILED)
+                    .cause(e)
+                    .build();
         }
         if (matches.size() > 1 || (matches.size() == 1 && !Files.isRegularFile(matches.getFirst()))) {
             throw BusinessException.builder()
-                    .message("Invalid or ambiguous " + (required ? "required" : "optional") + " STS series file {0} in {1}")
+                    .message(required ? ERROR_STS_INVALID_OR_AMBIGUOUS_REQUIRED_SERIES_FILE : ERROR_STS_INVALID_OR_AMBIGUOUS_OPTIONAL_SERIES_FILE)
                     .errorMessageArguments(List.of(file.fileName(), directory.toString()))
                     .httpStatus(HttpStatus.BAD_REQUEST).build();
         }
@@ -492,7 +507,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
         for (Path path : jobs.keySet()) {
             if (!Files.exists(path)) {
                 throw BusinessException.builder()
-                        .message("Required STS series file not found: {0}")
+                        .message(ERROR_STS_REQUIRED_SERIES_FILE_NOT_FOUND)
                         .errorMessageArguments(List.of(path.toString()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
@@ -520,7 +535,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                 futures.forEach(future -> future.cancel(true));
                 Thread.currentThread().interrupt();
                 throw TechnicalException.builder()
-                        .message("Interrupted while generating STS series files")
+                        .message(ERROR_STS_GENERATE_SERIES_INTERRUPTED)
                         .cause(e)
                         .build();
             } catch (ExecutionException e) {
@@ -532,7 +547,7 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
                     throw cause;
                 }
                 throw TechnicalException.builder()
-                        .message("Failed to generate STS series files")
+                        .message(ERROR_STS_GENERATE_SERIES_FAILED)
                         .cause(e.getCause())
                         .build();
             }
@@ -609,8 +624,8 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
         } catch (BusinessException e) {
             String seriesPath = extractSeriesDisplayPath(inputPath);
             throw BusinessException.builder()
-                    .message(e.getMessage() + " for series in " + seriesPath + " for STS " + groupe)
-                    .errorMessageArguments(e.getErrorMessageArguments())
+                    .message(ERROR_STS_SERIES_DETAIL)
+                    .errorMessageArguments(List.of(e.getMessage(), seriesPath, groupe))
                     .httpStatus(e.getHttpStatus())
                     .build();
         } catch (Exception e) {
@@ -707,14 +722,14 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
         for (var hour : param.getHours()) {
             if (hour.getOccurrence() == null || hour.getStartHour() == null || hour.getEndHour() == null) {
                 throw BusinessException.builder()
-                        .message("Invalid hours for constraint {0}: occurrence/start/end must be set")
+                        .message(ERROR_STS_CONSTRAINT_INVALID_HOURS_NOT_SET)
                         .errorMessageArguments(List.of(param.getName()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
             if (hour.getStartHour() > hour.getEndHour()) {
                 throw BusinessException.builder()
-                        .message("Invalid hours for constraint {0}: start must be <= end")
+                        .message(ERROR_STS_CONSTRAINT_START_AFTER_END)
                         .errorMessageArguments(List.of(param.getName()))
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
