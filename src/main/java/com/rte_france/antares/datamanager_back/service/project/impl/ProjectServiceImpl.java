@@ -33,6 +33,14 @@ import static java.util.Objects.isNull;
 @Service
 @RequiredArgsConstructor
 public class ProjectServiceImpl implements ProjectService {
+    private static final String ERROR_PINNED_PROJECT_NOT_FOUND = "Pinned project not found for user: {0}, project ID: {1}";
+    private static final String ERROR_USER_ID_MISMATCH_AUTHENTICATED_USER = "User ID does not match the authenticated user's ID.";
+    private static final String ERROR_PROJECT_ALREADY_PINNED = "Project already pinned";
+    private static final String ERROR_PROJECT_CONTAINS_STUDIES_CANNOT_DELETE = "Project contains studies and cannot be deleted";
+    private static final String ERROR_MAX_PINNED_PROJECTS_REACHED = "Maximum number of pinned projects reached.";
+    private static final String ERROR_PROJECT_NAME_REQUIRED = "Project name is required.";
+    private static final String ERROR_PROJECT_NAME_ALREADY_EXISTS = "A project with the same name already exists.";
+    private static final String ERROR_PROJECT_MAX_TAGS_EXCEEDED = "A project cannot have more than 6 tags.";
 
     private final PinnedProjectRepository pinnedProjectRepository;
     private final ProjectRepository projectRepository;
@@ -100,7 +108,7 @@ public class ProjectServiceImpl implements ProjectService {
 
         if (!pinnedProjectRepository.existsById(pinnedProjectEntityId)) {
             throw BusinessException.builder()
-                    .message("Pinned project not found for user: {0}, project ID: {1}")
+                    .message(ERROR_PINNED_PROJECT_NOT_FOUND)
                     .errorMessageArguments(List.of(userId, projectId.toString()))
                     .httpStatus(HttpStatus.NOT_FOUND)
                     .build();
@@ -124,7 +132,7 @@ public class ProjectServiceImpl implements ProjectService {
 
         if (!userId.equals(nni)) {
             throw BusinessException.builder()
-                    .message("User ID does not match the authenticated user's ID.")
+                    .message(ERROR_USER_ID_MISMATCH_AUTHENTICATED_USER)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -138,7 +146,7 @@ public class ProjectServiceImpl implements ProjectService {
 
         pinnedProjectRepository.findById(pinnedProjectEntityId).ifPresent(pinnedProject -> {
             throw BusinessException.builder()
-                    .message("Project already pinned")
+                    .message(ERROR_PROJECT_ALREADY_PINNED)
                     .httpStatus(HttpStatus.CONFLICT)
                     .build();
         });
@@ -170,7 +178,7 @@ public class ProjectServiceImpl implements ProjectService {
 
         if (project.getStudies() != null && !project.getStudies().isEmpty()) {
             throw BusinessException.builder()
-                    .message("Project contains studies and cannot be deleted")
+                    .message(ERROR_PROJECT_CONTAINS_STUDIES_CANNOT_DELETE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -182,7 +190,7 @@ public class ProjectServiceImpl implements ProjectService {
         List<PinnedProjectEntity> pinnedProjects = pinnedProjectRepository.findByIdNni(userId);
         if (pinnedProjects.size() >= 3) {
             throw BusinessException.builder()
-                    .message("Maximum number of pinned projects reached.")
+                    .message(ERROR_MAX_PINNED_PROJECTS_REACHED)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -192,21 +200,21 @@ public class ProjectServiceImpl implements ProjectService {
     public ProjectEntity createProject(ProjectInputDto projectInputDto) {
         if (StringUtils.isBlank(projectInputDto.getName())) {
             throw BusinessException.builder()
-                    .message("Project name is required.")
+                    .message(ERROR_PROJECT_NAME_REQUIRED)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
 
         if (projectRepository.findByName(projectInputDto.getName()).isPresent()) {
             throw BusinessException.builder()
-                    .message("A project with the same name already exists.")
+                    .message(ERROR_PROJECT_NAME_ALREADY_EXISTS)
                     .httpStatus(HttpStatus.CONFLICT)
                     .build();
         }
 
         if (projectInputDto.getTags() != null && projectInputDto.getTags().size() > 6) {
             throw BusinessException.builder()
-                    .message("A project cannot have more than 6 tags.")
+                    .message(ERROR_PROJECT_MAX_TAGS_EXCEEDED)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -230,13 +238,13 @@ public class ProjectServiceImpl implements ProjectService {
                         .build());
         if (projectInputDto.getTags() != null && projectInputDto.getTags().size() > 6) {
             throw BusinessException.builder()
-                    .message("A project cannot have more than 6 tags.")
+                    .message(ERROR_PROJECT_MAX_TAGS_EXCEEDED)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
         if (projectInputDto.getName() != null && !projectInputDto.getName().equals(projectToUpdate.getName()) && projectRepository.findByName(projectInputDto.getName()).isPresent()) {
             throw BusinessException.builder()
-                    .message("A project with the same name already exists.")
+                    .message(ERROR_PROJECT_NAME_ALREADY_EXISTS)
                     .httpStatus(HttpStatus.CONFLICT)
                     .build();
         }

@@ -34,6 +34,11 @@ import static com.rte_france.antares.datamanager_back.util.DecimalUtils.parseDou
  */
 @Component
 public class NuclearTimeSeriesReader {
+    private static final String ERROR_EXCEL_FILE_HAS_NO_SHEETS = "Excel file has no sheets";
+    private static final String ERROR_HORIZON_DOES_NOT_EXIST_IN_FILE = "Horizon {0} does not exist in file: {1}";
+    private static final String ERROR_EXCEL_SHEET_IS_EMPTY = "Excel sheet is empty";
+    private static final String ERROR_FILE_NOT_FOUND = "File not found: {0}";
+
     private static final int MAX_ROWS_PER_YEAR = 8784;
     private static final String COLUMN_PREFIX = "Column";
 
@@ -68,7 +73,9 @@ public class NuclearTimeSeriesReader {
     private InputStream openSheetInputStream(XSSFReader reader, String horizon, Path xlsxPath) throws IOException, OpenXML4JException {
         XSSFReader.SheetIterator it = (XSSFReader.SheetIterator) reader.getSheetsData();
         if (!it.hasNext()) {
-            throw TechnicalException.builder().message("Excel file has no sheets").build();
+            throw TechnicalException.builder()
+                    .message(ERROR_EXCEL_FILE_HAS_NO_SHEETS)
+                    .build();
         }
         InputStream first = null;
         while (it.hasNext()) {
@@ -85,7 +92,7 @@ public class NuclearTimeSeriesReader {
         if (first != null && horizon.isBlank()) return first;
 
         throw BusinessException.builder()
-                .message("Horizon {0} does not exist in file: {1}")
+                .message(ERROR_HORIZON_DOES_NOT_EXIST_IN_FILE)
                 .errorMessageArguments(List.of(horizon, xlsxPath.getFileName().toString()))
                 .httpStatus(HttpStatus.BAD_REQUEST)
                 .build();
@@ -192,7 +199,9 @@ public class NuclearTimeSeriesReader {
 
         private TimeSeriesMatrix toMatrix() {
             if (!headerProcessed) {
-                throw TechnicalException.builder().message("Excel sheet is empty").build();
+                throw TechnicalException.builder()
+                        .message(ERROR_EXCEL_SHEET_IS_EMPTY)
+                        .build();
             }
             List<TimeSeriesMatrixColumn> columns = new ArrayList<>(headerNames.size());
             for (int i = 0; i < headerNames.size(); i++) {
@@ -209,7 +218,7 @@ public class NuclearTimeSeriesReader {
         if (!Files.exists(xlsxPath)) {
             throw TechnicalException.builder()
                     .errorMessageArguments(List.of(xlsxPath.toString()))
-                    .message("File not found: {0}")
+                    .message(ERROR_FILE_NOT_FOUND)
                     .build();
         }
     }
