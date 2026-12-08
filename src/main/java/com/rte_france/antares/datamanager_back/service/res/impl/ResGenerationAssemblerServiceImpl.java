@@ -41,13 +41,13 @@ import static com.rte_france.antares.datamanager_back.service.res.impl.ResDomain
 @Service
 @RequiredArgsConstructor
 public class ResGenerationAssemblerServiceImpl implements ResGenerationAssemblerService {
-    private static final String ERROR_RES_NO_LOAD_FACTOR_SERIES_FOR_AREA_AND_GROUP = "No load-factor series found for area '{0}', group '{1}{2}{3}'. Link a load-factor trajectory that contains a series file for this area and group.";
+    private static final String ERROR_RES_NO_LOAD_FACTOR_SERIES_FOR_AREA_AND_GROUP = "No load-factor series found for area ''{0}'', group ''{1}{2}{3}''. Link a load-factor trajectory that contains a series file for this area and group.";
     private static final String ERROR_RES_GENERATE_ARROW_FILE_FAILED = "Could not generate RES arrow file from ";
     private static final String ERROR_RES_ZONAL_DISTRIBUTION_INVALID_SUM = "Invalid zonal distribution for RES group {0}: PECD zone coeffs sum to {1}, but must be equal to 100%. Check the zonal distribution file for this group and correct the zone percentages so they total 100%.";
     private static final String ERROR_RES_TECHNOLOGY_DISTRIBUTION_INVALID_SUM = "Invalid technology distribution for RES group {0}, cluster {1}, zone {2}: technology coeffs sum to {3}, but must be equal to 100%. Check the technology distribution file for this zone and correct the technology percentages so they total 100%.";
     private static final String ERROR_RES_FR_AGGREGATION_INVALID_OR_MISSING_ZONE = "Invalid or missing zone for FR aggregation (group: {0}, cluster: {1}, tech: {2})";
     private static final String ERROR_RES_FR_AGGREGATION_INVALID_OR_MISSING_GROUP = "Invalid or missing group for FR aggregation (zone: {0}, cluster: {1}, tech: {2})";
-    private static final String ERROR_RES_NO_LOAD_FACTOR_SERIES_FOR_FR_ZONE_AND_TECH = "No load-factor series found for FR zone '{0}{1}{2}', technology '{3}'. The load-factor trajectory must include a series file for this zone and technology.";
+    private static final String ERROR_RES_NO_LOAD_FACTOR_SERIES_FOR_FR_ZONE_AND_TECH = "No load-factor series found for FR zone ''{0}{1}{2}'', technology ''{3}''. The load-factor trajectory must include a series file for this zone and technology.";
     private static final String ERROR_RES_MISSING_FR_AGGREGATION_DATA = "Missing FR aggregation data for RES group {0}, cluster {1}";
     private static final String ERROR_RES_MISSING_FR_TECHNOLOGY_MAPPING = "Missing FR technology mapping for zone {0}{1}{2}, cluster {3}";
     private static final String ERROR_RES_LIST_LOAD_TRAJECTORY_FILES_FAILED = "Could not list RES load trajectory files for ";
@@ -55,7 +55,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
     private static final String ERROR_RES_INVALID_FR_ZONE_KEY = "Invalid FR zone key: ";
     private static final String ERROR_RES_MISSING_WEIGHT = "Missing RES {0} weight for {1}/{2}";
     private static final String ERROR_RES_NEGATIVE_WEIGHT_FORBIDDEN = "Negative RES {0} weight is forbidden for {1}/{2}";
-    private static final String ERROR_RES_MULTIPLE_LOAD_FACTOR_SERIES = "Multiple load-factor series found for area '{0}', group '{1}{2}{3}'. Two trajectories linked to this area, group and cluster both contain a series for it: trajectory '{4}' and trajectory '{5}'. Only one trajectory should provide a load-factor series per area, RES group and cluster. (conflicting file: '{6}')";
+    private static final String ERROR_RES_MULTIPLE_LOAD_FACTOR_SERIES = "Multiple load-factor series found for area ''{0}'', group ''{1}{2}{3}''. Two trajectories linked to this area, group and cluster both contain a series for it: trajectory ''{4}'' and trajectory ''{5}''. Only one trajectory should provide a load-factor series per area, RES group and cluster. (conflicting file: ''{6}'')";
 
     private static final String IN_RES_GROUP_SUFFIX = " in RES group ";
     // The sum must be exactly 100%, this is just for absorbing float noise
