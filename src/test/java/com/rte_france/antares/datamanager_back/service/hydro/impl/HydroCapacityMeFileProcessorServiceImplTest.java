@@ -149,7 +149,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
                 () -> hydroMeFileProcessorService.processHydroCapacityMeFile(testTrajectoryName, testHorizon, 1));
         
         assertTrue(exception.getMessage().contains("Missing horizon"));
-        assertTrue(exception.getMessage().contains("2021"));
+        assertTrue(exception.getErrorMessageArguments().contains("2021"));
     }
 
     @Test
@@ -614,7 +614,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, 
                 () -> hydroMeFileProcessorService.processHydroCapacityMeFile(testName, testHorizon, 1));
         
-        assertTrue(exception.getMessage().contains("Missing") && exception.getMessage().contains("Generating Pmax daily ts"));
+        assertTrue(exception.getMessage().contains("Missing") && exception.getErrorMessageArguments().contains("Generating Pmax daily ts"));
     }
 
     @Test
@@ -648,7 +648,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, 
                 () -> hydroMeFileProcessorService.processHydroCapacityMeFile(testName, testHorizon, 1));
         
-        assertTrue(exception.getMessage().contains("Missing") && exception.getMessage().contains("Pumping Pmax daily ts"));
+        assertTrue(exception.getMessage().contains("Missing") && exception.getErrorMessageArguments().contains("Pumping Pmax daily ts"));
     }
 
     @Test
@@ -685,7 +685,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, 
                 () -> hydroMeFileProcessorService.processHydroCapacityMeFile(testName, testHorizon, 1));
         
-        assertTrue(exception.getMessage().contains("Missing") && exception.getMessage().contains("Generating Pmax"));
+        assertTrue(exception.getMessage().contains("Missing") && exception.getErrorMessageArguments().contains("Generating Pmax daily ts"));
     }
 
     @Test
@@ -722,7 +722,7 @@ class HydroCapacityMeFileProcessorServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, 
                 () -> hydroMeFileProcessorService.processHydroCapacityMeFile(testName, testHorizon, 1));
         
-        assertTrue(exception.getMessage().contains("Missing") && exception.getMessage().contains("Pumping Pmax"));
+        assertTrue(exception.getMessage().contains("Missing") && exception.getErrorMessageArguments().contains("Pumping Pmax"));
     }
 
     @Test
