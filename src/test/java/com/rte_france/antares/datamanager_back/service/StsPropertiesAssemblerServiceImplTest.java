@@ -37,6 +37,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1629,14 +1631,64 @@ class StsPropertiesAssemblerServiceImplTest {
                 .build();
     }
 
+    private StStorageEntity storageWithRequiredSeriesFiles() throws Exception {
+        for (StsTsFile file : StsTsFile.requiredFiles()) {
+            Files.createFile(file.resolve(tempDir));
+        }
+        return StStorageEntity.builder().tsPath(tempDir.toString()).build();
+    }
+
     @Test
-    void assembleStsProperties_ShouldThrowTechnicalExceptionWhenInterrupted() throws Exception {
-        StudyEntity study = studyWithConstraintsFile();
+    void createMatrixStsTsFiles_ShouldThrowTechnicalExceptionWhenListingSeriesDirectoryFails() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+
+        try (var filesMock = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            filesMock.when(() -> Files.list(tempDir)).thenThrow(new IOException("list failed"));
+
+            assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
+                    .isInstanceOf(TechnicalException.class);
+        }
+    }
+
+    @Test
+    void createMatrixStsTsFiles_ShouldThrowBusinessExceptionWhenSaveSeriesMatrixFailsWithUncheckedIOException() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+        when(antaresDataManagerProperties.getStsTsOutputDirectory()).thenReturn("output");
+        when(nasFileService.getWriter()).thenReturn(timeSeriesWriter);
+        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
+                .thenReturn(mock(TimeSeriesMatrix.class));
+        when(timeSeriesWriter.writeToByteArray(any()))
+                .thenThrow(new UncheckedIOException(new IOException("unchecked write error")));
+
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("unchecked write error");
+    }
+
+    @Test
+    void createMatrixStsTsFiles_ShouldThrowBusinessExceptionWhenSaveSeriesMatrixFailsWithIOException() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+        when(antaresDataManagerProperties.getStsTsOutputDirectory()).thenReturn("output");
+        when(nasFileService.getWriter()).thenReturn(timeSeriesWriter);
+        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
+                .thenReturn(mock(TimeSeriesMatrix.class));
+        when(timeSeriesWriter.writeToByteArray(any())).thenReturn(new byte[]{1});
+        when(nasFileService.saveMatrixBytesToNas(any(), any(), eq("output")))
+                .thenThrow(new IOException("nas write error"));
+
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("nas write error");
+    }
+
+    @Test
+    void createMatrixStsTsFiles_ShouldThrowTechnicalExceptionWhenInterrupted() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
         Thread.currentThread().interrupt();
         try {
-            assertThatThrownBy(() -> stsPropertiesAssemblerService.assembleStsProperties(study))
+            assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
                     .isInstanceOf(TechnicalException.class)
-                    .hasMessage("Interrupted while generating STS constraints series files");
+                    .hasMessage("Interrupted while generating STS series files");
             assertTrue(Thread.currentThread().isInterrupted());
         } finally {
             Thread.interrupted();
@@ -1644,46 +1696,37 @@ class StsPropertiesAssemblerServiceImplTest {
     }
 
     @Test
-    void assembleStsProperties_ShouldRethrowRuntimeExceptionFromConstraintsWorker() throws Exception {
-        StudyEntity study = studyWithConstraintsFile();
-        when(timeSeriesReader.readSelectedColumnsFromXlsx(any(Path.class), any(), any()))
+    void createMatrixStsTsFiles_ShouldRethrowRuntimeExceptionFromSeriesWorker() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
                 .thenThrow(new IllegalStateException("boom"));
 
-        assertThatThrownBy(() -> stsPropertiesAssemblerService.assembleStsProperties(study))
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("boom");
     }
 
     @Test
-    void assembleStsProperties_ShouldRethrowErrorFromConstraintsWorker() throws Exception {
-        StudyEntity study = studyWithConstraintsFile();
-        when(timeSeriesReader.readSelectedColumnsFromXlsx(any(Path.class), any(), any()))
+    void createMatrixStsTsFiles_ShouldRethrowErrorFromSeriesWorker() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
                 .thenThrow(new AssertionError("fatal"));
 
-        assertThatThrownBy(() -> stsPropertiesAssemblerService.assembleStsProperties(study))
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
                 .isInstanceOf(AssertionError.class)
                 .hasMessage("fatal");
     }
 
     @Test
-    void assembleStsProperties_ShouldThrowTechnicalExceptionWhenWorkerFailsWithCheckedException() throws Exception {
-        StudyEntity study = studyWithConstraintsFile();
-        when(timeSeriesReader.readSelectedColumnsFromXlsx(any(Path.class), any(), any()))
+    void createMatrixStsTsFiles_ShouldThrowTechnicalExceptionWhenWorkerFailsWithCheckedException() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
                 .thenAnswer(invocation -> {
                     throw new Exception("checked");
                 });
 
-        assertThatThrownBy(() -> stsPropertiesAssemblerService.assembleStsProperties(study))
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
                 .isInstanceOf(TechnicalException.class)
-                .hasMessage("Failed to generate STS constraints series files");
-    }
-
-    private StudyEntity studyWithConstraintsFile() throws Exception {
-        Path stsDir = tempDir.resolve("trajectories").resolve("sts");
-        Files.createDirectories(stsDir);
-        Files.createFile(stsDir.resolve("Additional-constraints.xlsx"));
-        TrajectoryEntity trajectory = TrajectoryEntity.builder().type(TrajectoryType.STS.name()).area("FR")
-                .stStorageEntities(List.of(constrainedStorage(41, "FR", "S1", "daily_fr"))).build();
-        return StudyEntity.builder().horizon("2029-2030").trajectories(Set.of(trajectory)).build();
+                .hasMessage("Failed to generate STS series files");
     }
 }
