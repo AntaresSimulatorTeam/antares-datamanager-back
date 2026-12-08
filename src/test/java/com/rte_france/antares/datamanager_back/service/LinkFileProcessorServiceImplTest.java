@@ -630,7 +630,8 @@ class LinkFileProcessorServiceImplTest {
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 linkFileProcessorService.saveTrajectory(trajectory, List.of(), Set.of()));
 
-        assertEquals("Trajectory name cannot exceed 60 characters excluding its prefix 'links_'", exception.getMessage());
+        assertEquals("Trajectory name cannot exceed {0} characters excluding its prefix{1}", exception.getMessage());
+        assertEquals(List.of("60", " 'links_'"), exception.getErrorMessageArguments());
     }
 
     @Test
