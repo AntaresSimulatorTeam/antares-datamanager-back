@@ -47,6 +47,11 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class StudyGeneratorServiceImpl implements StudyGeneratorService {
+    private static final String ERROR_GENERATING_JSON_FILE_SPACE_COLON = "Error when generating JSON file : ";
+    private static final String ERROR_STUDY_NOT_FOUND_WITH_ID_COLON = "Study not found with ID: ";
+    private static final String ERROR_NO_TRAJECTORIES_FOUND_FOR_STUDY_CANNOT_BUILD_AREAS_LINKS = "No trajectories found for study id={0}; cannot build areas/links";
+    private static final String ERROR_UNHANDLED_TRAJECTORY_FOR_GENERATION_COLON = "Unhandled trajectory for generation: ";
+    private static final String ERROR_CALL_GENERATE_STUDY_FROM_GENERATOR = "Error while call Generate study from generator {0}: {1}";
 
     private final NasFileService nasFileService;
 
@@ -98,7 +103,7 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
         } catch (IOException e) {
             log.error("Error when generating study {} : {}", studyId, e.getMessage());
             throw TechnicalException.builder()
-                    .message("Error when generating JSON file : " + e)
+                    .message(ERROR_GENERATING_JSON_FILE_SPACE_COLON + e)
                     .cause(e)
                     .build();
         }
@@ -109,7 +114,9 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
         Optional<StudyEntity> studyEntity = studyRepository.findById(studyId);
         if (studyEntity.isEmpty()) {
             log.error("Study not found with ID: {}", studyId);
-            throw TechnicalException.builder().message("Study not found with ID: " + studyId).build();
+            throw TechnicalException.builder()
+                    .message(ERROR_STUDY_NOT_FOUND_WITH_ID_COLON + studyId)
+                    .build();
         }
 
         StudyEntity study = studyEntity.get();
@@ -118,7 +125,8 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
 
         if (trajectories == null || trajectories.isEmpty()) {
             throw BusinessException.builder()
-                    .message("No trajectories found for study id=" + studyId + "; cannot build areas/links")
+                    .errorMessageArguments(List.of(Integer.toString(studyId)))
+                    .message(ERROR_NO_TRAJECTORIES_FOUND_FOR_STUDY_CANNOT_BUILD_AREAS_LINKS)
                     .build();
         }
 
@@ -200,7 +208,9 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
                         singleTrajectoryByType.put(trajectoryType, trajectory);
                 default -> {
                     log.error("Unhandled trajectory type {} for trajectory {}", trajectoryType, trajectory.getFileName());
-                    throw TechnicalException.builder().message("Unhandled trajectory for generation: " + trajectoryType).build();
+                    throw TechnicalException.builder()
+                            .message(ERROR_UNHANDLED_TRAJECTORY_FOR_GENERATION_COLON + trajectoryType)
+                            .build();
                 }
             }
         }
@@ -574,7 +584,8 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
         } catch (RuntimeException ex) {
             log.error("Erreur lors de l'appel au générateur pour l'étude {} : {}", studyId, ex.getMessage());
             throw TechnicalException.builder()
-                    .message("Error while call Generate study from generator " + studyId + ": " + ex.getMessage())
+                    .errorMessageArguments(List.of(Integer.toString(studyId),  ex.getMessage()))
+                    .message(ERROR_CALL_GENERATE_STUDY_FROM_GENERATOR)
                     .cause(ex)
                     .build();
         }

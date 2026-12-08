@@ -45,6 +45,16 @@ import static com.rte_france.antares.datamanager_back.mapper.StudyMapper.toStudy
 @Service
 @RequiredArgsConstructor
 public class StudyServiceImpl implements StudyService {
+    private static final String ERROR_STUDY_NOT_FOUND_WITH_ID = "Study not found with ID: {0}";
+    private static final String ERROR_STUDY_NOT_FOUND = "Study {0} not found";
+    private static final String ERROR_CHECKING_TRAJECTORY_COHERENCE_DURING_DUPLICATION = "Error checking trajectory coherence for type {0} during duplication";
+    private static final String ERROR_STUDY_NAME_ALREADY_EXISTS_FOR_PROJECT = "A study with the same name already exists for the given project.";
+    private static final String ERROR_PROJECT_NOT_FOUND_WITH_NAME = "Project not found with name: {0}";
+    private static final String ERROR_TAGS_LIST_MAX_SIZE = "Tags list must not exceed 6 items.";
+    private static final String ERROR_HORIZON_OUT_OF_RANGE = "Horizon must be between 2000 and 9999";
+    private static final String ERROR_HORIZON_INVALID_YEAR = "Horizon must be a valid year.";
+    private static final String ERROR_STUDY_UPDATE_ONLY_IN_PROGRESS = "Only studies with status IN_PROGRESS can be updated.";
+    private static final String ERROR_STUDY_NAME_ALREADY_EXISTS_FOR_TARGET_PROJECT = "A study with the same name already exists for the target project.";
 
     private final StudyRepository studyRepository;
     private final ProjectRepository projectRepository;
@@ -150,7 +160,7 @@ public class StudyServiceImpl implements StudyService {
     protected void markStudyAsGenerating(Integer studyId) {
         StudyEntity study = studyRepository.findById(studyId)
             .orElseThrow(() -> BusinessException.builder()
-                .message("Study not found with ID: {0}")
+                .message(ERROR_STUDY_NOT_FOUND_WITH_ID)
                 .errorMessageArguments(List.of(studyId.toString()))
                 .httpStatus(HttpStatus.NOT_FOUND)
                 .build());
@@ -214,7 +224,7 @@ public class StudyServiceImpl implements StudyService {
     private StudyEntity loadStudyToDuplicateOrThrow(StudyDTO studyDTO) {
         return studyRepository.findById(studyDTO.getId()).orElseThrow(() ->
                 BusinessException.builder()
-                        .message("Study {0} not found")
+                        .message(ERROR_STUDY_NOT_FOUND)
                         .errorMessageArguments(List.of(studyDTO.getName()))
                         .httpStatus(HttpStatus.NOT_FOUND)
                         .build()
@@ -324,7 +334,7 @@ public class StudyServiceImpl implements StudyService {
             } catch (IOException e) {
                 log.error("Error checking trajectory coherence for type {} during duplication: {}", trajectoryType, e.getMessage(), e);
                 throw TechnicalException.builder()
-                        .message("Error checking trajectory coherence for type {0} during duplication")
+                        .message(ERROR_CHECKING_TRAJECTORY_COHERENCE_DURING_DUPLICATION)
                         .errorMessageArguments(List.of(trajectoryType))
                         .cause(e)
                         .build();
@@ -348,14 +358,14 @@ public class StudyServiceImpl implements StudyService {
 
         if (studyExists(studyDTO.getName(), studyDTO.getProject())) {
             throw BusinessException.builder()
-                    .message("A study with the same name already exists for the given project.")
+                    .message(ERROR_STUDY_NAME_ALREADY_EXISTS_FOR_PROJECT)
                     .httpStatus(HttpStatus.CONFLICT)
                     .build();
         }
 
         ProjectEntity projectEntity = projectRepository.findByName(studyDTO.getProject())
                 .orElseThrow(() -> BusinessException.builder()
-                        .message("Project not found with name: {0}")
+                        .message(ERROR_PROJECT_NOT_FOUND_WITH_NAME)
                         .errorMessageArguments(List.of(studyDTO.getProject()))
                         .httpStatus(HttpStatus.NOT_FOUND)
                         .build());
@@ -434,7 +444,7 @@ public class StudyServiceImpl implements StudyService {
                 },
                 () -> {
                     throw BusinessException.builder()
-                            .message("Study not found with ID: {0}")
+                            .message(ERROR_STUDY_NOT_FOUND_WITH_ID)
                             .errorMessageArguments(List.of(studyId.toString()))
                             .httpStatus(HttpStatus.NOT_FOUND)
                             .build();
@@ -445,7 +455,7 @@ public class StudyServiceImpl implements StudyService {
     private static void validateTags(StudyDTO studyDTO) {
         if (studyDTO.getTags() != null && studyDTO.getTags().size() > 6) {
             throw BusinessException.builder()
-                    .message("Tags list must not exceed 6 items.")
+                    .message(ERROR_TAGS_LIST_MAX_SIZE)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -461,13 +471,13 @@ public class StudyServiceImpl implements StudyService {
             int horizonYear = Integer.parseInt(studyDTO.getHorizon());
             if (horizonYear < HORIZON_LOWER_BOUND || horizonYear > HORIZON_UPPER_BOUND) {
                 throw BusinessException.builder()
-                        .message("Horizon must be between 2000 and 9999")
+                        .message(ERROR_HORIZON_OUT_OF_RANGE)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
         } catch (NumberFormatException e) {
             throw BusinessException.builder()
-                    .message("Horizon must be a valid year.")
+                    .message(ERROR_HORIZON_INVALID_YEAR)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -501,7 +511,7 @@ public class StudyServiceImpl implements StudyService {
         if (StudyStatus.GENERATED.equals(study.getStatus())
                 || StudyStatus.GENERATION_IN_PROGRESS.equals(study.getStatus())) {
             throw BusinessException.builder()
-                    .message("Only studies with status IN_PROGRESS can be updated.")
+                    .message(ERROR_STUDY_UPDATE_ONLY_IN_PROGRESS)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -510,14 +520,14 @@ public class StudyServiceImpl implements StudyService {
     private void updateProjectIfPresent(StudyEntity study, StudyDTO dto) {
         var newProject = projectRepository.findByName(dto.getProject())
                 .orElseThrow(() -> BusinessException.builder()
-                        .message("Project not found with name: {0}")
+                        .message(ERROR_PROJECT_NOT_FOUND_WITH_NAME)
                         .errorMessageArguments(List.of(dto.getProject()))
                         .httpStatus(HttpStatus.NOT_FOUND)
                         .build());
         var newStudyName = dto.getName() + "_" + (Integer.parseInt(dto.getHorizon()));
         if (!Objects.equals(study.getProject().getId(), newProject.getId()) && studyExists(newStudyName, newProject.getName())) {
             throw BusinessException.builder()
-                    .message("A study with the same name already exists for the target project.")
+                    .message(ERROR_STUDY_NAME_ALREADY_EXISTS_FOR_TARGET_PROJECT)
                     .httpStatus(HttpStatus.CONFLICT)
                     .build();
         }
@@ -533,7 +543,7 @@ public class StudyServiceImpl implements StudyService {
         var studyNewName = studyDTO.getName() + "_" + (Integer.parseInt(studyDTO.getHorizon()));
         if (!Objects.equals(study.getName(), studyNewName) && studyExists(studyNewName, study.getProject().getName())) {
             throw BusinessException.builder()
-                    .message("A study with the same name already exists for the target project.")
+                    .message(ERROR_STUDY_NAME_ALREADY_EXISTS_FOR_TARGET_PROJECT)
                     .httpStatus(HttpStatus.CONFLICT)
                     .build();
         }
