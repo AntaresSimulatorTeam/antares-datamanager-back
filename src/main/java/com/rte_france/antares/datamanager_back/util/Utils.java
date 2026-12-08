@@ -12,6 +12,7 @@ import com.rte_france.antares.datamanager_back.repository.model.ThermalCostTypeE
 import com.rte_france.antares.datamanager_back.repository.model.ThermalCostsRateEntity;
 import com.rte_france.antares.datamanager_back.repository.model.ThermalModulationParameterEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
+import com.rte_france.antares.datamanager_back.repository.model.TrajectoryFileEntity;
 import com.rte_france.antares.datamanager_back.service.res.ResRowProcessingContext;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.experimental.UtilityClass;
@@ -101,6 +102,75 @@ public class Utils {
         }
     }
 
+    /**
+     * Builds the trajectory file entry of a main workbook, including its SHA-256 content checksum.
+     */
+    public static TrajectoryFileEntity buildTrajectoryFileWithChecksum(Path file) throws IOException {
+        return toTrajectoryFileEntity(file, getFileChecksum(file.toString()));
+    }
+
+    /**
+     * Builds a trajectory file entry without checksum: only its size and last modification date are compared.
+     */
+    public static TrajectoryFileEntity buildTrajectoryFile(Path file) throws IOException {
+        return toTrajectoryFileEntity(file, null);
+    }
+
+    private static TrajectoryFileEntity toTrajectoryFileEntity(Path file, @Nullable String checksum) throws IOException {
+        Path absolute = file.toAbsolutePath().normalize();
+        // Truncated to seconds so that values read back from the database compare equal.
+        LocalDateTime lastModified = LocalDateTime.ofInstant(Files.getLastModifiedTime(absolute).toInstant(), ZoneId.systemDefault())
+                .truncatedTo(ChronoUnit.SECONDS);
+        return TrajectoryFileEntity.builder()
+                .fileName(absolute.getFileName().toString())
+                .filePath(absolute.toString())
+                .fileSize(Files.size(absolute))
+                .lastModificationDate(lastModified)
+                .checksum(checksum)
+                .build();
+    }
+
+    /**
+     * Adds the file named {@code fileName} (case-insensitive) found in {@code directory} to {@code files}, if it exists.
+     */
+    public static void addExistingTrajectoryFile(Map<Path, TrajectoryFileEntity> files, Path directory, String fileName) throws IOException {
+        if (!Files.isDirectory(directory)) return;
+        List<Path> matches;
+        try (Stream<Path> entries = Files.list(directory)) {
+            matches = entries.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().equalsIgnoreCase(fileName))
+                    .toList();
+        }
+        for (Path match : matches) {
+            Path key = match.toAbsolutePath().normalize();
+            if (!files.containsKey(key)) {
+                files.put(key, buildTrajectoryFile(key));
+            }
+        }
+    }
+
+    /**
+     * Tells whether an import is identical to an already stored trajectory: same main workbook checksum and same
+     * size and last modification date for every other file.
+     */
+    public static boolean isUnchangedTrajectory(List<TrajectoryFileEntity> currentFiles, @Nullable TrajectoryEntity existing) {
+        if (existing == null) return false;
+        String currentChecksum = currentFiles.stream()
+                .map(TrajectoryFileEntity::getChecksum)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        return currentChecksum != null
+                && currentChecksum.equals(existing.getChecksum())
+                && auxiliaryFileSignatures(currentFiles).equals(auxiliaryFileSignatures(existing.getTrajectoryFileEntities()));
+    }
+
+    private static Set<String> auxiliaryFileSignatures(@Nullable List<TrajectoryFileEntity> files) {
+        return Optional.ofNullable(files).orElse(List.of()).stream()
+                .filter(file -> file.getChecksum() == null)
+                .map(file -> file.getFilePath() + "|" + file.getFileSize() + "|" + file.getLastModificationDate())
+                .collect(Collectors.toSet());
+    }
 
     public static boolean isSameFileWithSameContent(Path path, TrajectoryEntity trajectoryEntity) throws IOException {
         return getFileNameWithoutExtensionAndWithoutPrefix(path.getFileName().toString(), trajectoryEntity.getType()).equals(trajectoryEntity.getFileName())
@@ -120,8 +190,7 @@ public class Utils {
                         .toInstant()
                         .atZone(ZoneId.systemDefault())
                         .toLocalDateTime()
-                        .truncatedTo(ChronoUnit.SECONDS)))
-                ;
+                        .truncatedTo(ChronoUnit.SECONDS)));
     }
 
     public static List<String> getValidLoadFileNamesWithHorizon(Path dir, String area, String expectedHorizon, List<String> areaLoadAlreadyChosen, List<String> areaWithStudy) throws IOException {
