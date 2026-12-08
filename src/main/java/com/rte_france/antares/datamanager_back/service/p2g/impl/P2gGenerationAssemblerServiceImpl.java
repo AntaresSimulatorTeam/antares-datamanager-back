@@ -46,6 +46,14 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssemblerService {
+    private static final String ERROR_P2G_MARKET_BID_MODULATION_TRAJECTORY_REQUIRED = "P2G market bid modulation trajectory must be linked to the study when a P2G capacity/cost trajectory is present.";
+    private static final String ERROR_P2G_DUPLICATE_COST_ENTRY = "Duplicate P2G cost entry found for type {0} in trajectory {1}";
+    private static final String ERROR_P2G_MISSING_PARAMETERS_ROW = "Missing P2G parameters row for trajectory {0}";
+    private static final String ERROR_P2G_MISSING_COST_ENTRY = "Missing P2G cost entry for type {0} in trajectory {1}";
+    private static final String ERROR_P2G_ASSERVI_MISSING_RES_DATA = "P2G asservi is defined for area {0} but RES data is missing for: {1} at this area. " +
+            "Check that both a load-factor trajectory and an installed power trajectory are linked for these technologies.";
+    private static final String ERROR_P2G_MARKET_MODULATION_COLUMN_NOT_FOUND = "Column {0} not found in file {1} for P2G market modulation trajectory {2}";
+    private static final String ERROR_P2G_MARKET_MODULATION_READ_SAVE_FAILED = "Failed to read and save P2G market modulation matrix for file {0} in trajectory {1}";
 
     private static final String TYPE_BASE = "Base";
     private static final String TYPE_MARGINAL = "Marginal";
@@ -91,7 +99,7 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
     public P2gGenerationDTO assembleP2g(StudyEntity study, TrajectoryEntity capacityCostTrajectory, TrajectoryEntity marketModulationTrajectory) {
         if (marketModulationTrajectory == null) {
             throw BusinessException.builder()
-                    .message("P2G market bid modulation trajectory must be linked to the study when a P2G capacity/cost trajectory is present.")
+                    .message(ERROR_P2G_MARKET_BID_MODULATION_TRAJECTORY_REQUIRED)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -151,7 +159,7 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
                 .collect(Collectors.toMap(P2GCostEntity::getType, Function.identity(), (first, duplicate) -> {
                     throw TechnicalException.builder()
                             .errorMessageArguments(List.of(first.getType(), trajectoryName))
-                            .message("Duplicate P2G cost entry found for type {0} in trajectory {1}")
+                            .message(ERROR_P2G_DUPLICATE_COST_ENTRY)
                             .build();
                 }));
 
@@ -198,7 +206,7 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
         P2GParametersEntity entity = parameters.stream().findFirst()
                 .orElseThrow(() -> TechnicalException.builder()
                         .errorMessageArguments(List.of(trajectoryName))
-                        .message("Missing P2G parameters row for trajectory {0}")
+                        .message(ERROR_P2G_MISSING_PARAMETERS_ROW)
                         .build());
         return new P2gClusterGenerationDTO.AsserviParameters(entity.getFcElectrolyseur(), entity.getFacteurSurdimensionEnr(), entity.getPartPvMix());
     }
@@ -208,7 +216,7 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
         if (cost == null) {
             throw TechnicalException.builder()
                     .errorMessageArguments(List.of(type, trajectoryName))
-                    .message("Missing P2G cost entry for type {0} in trajectory {1}")
+                    .message(ERROR_P2G_MISSING_COST_ENTRY)
                     .build();
         }
         return cost;
@@ -243,9 +251,7 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
         if (!missing.isEmpty()) {
             throw BusinessException.builder()
                     .errorMessageArguments(List.of(area, String.join(", ", missing)))
-                    .message("P2G asservi is defined for area {0} but RES data is missing for: {1} at this area. "
-                            + "Check that both a load-factor trajectory and an installed power trajectory are linked "
-                            + "for these technologies.")
+                    .message(ERROR_P2G_ASSERVI_MISSING_RES_DATA)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
@@ -266,7 +272,7 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
             if (matrix.columns().isEmpty()) {
                 throw BusinessException.builder()
                         .errorMessageArguments(List.of(String.join(", ", columns), fileName, folderName))
-                        .message("Column {0} not found in file {1} for P2G market modulation trajectory {2}")
+                        .message(ERROR_P2G_MARKET_MODULATION_COLUMN_NOT_FOUND)
                         .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
@@ -274,7 +280,7 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
         } catch (IOException e) {
             throw TechnicalException.builder()
                     .errorMessageArguments(List.of(fileName, folderName))
-                    .message("Failed to read and save P2G market modulation matrix for file {0} in trajectory {1}")
+                    .message(ERROR_P2G_MARKET_MODULATION_READ_SAVE_FAILED)
                     .cause(e)
                     .build();
         }

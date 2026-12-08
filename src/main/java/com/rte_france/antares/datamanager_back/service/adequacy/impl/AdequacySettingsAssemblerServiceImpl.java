@@ -24,6 +24,7 @@ import java.util.Optional;
 @Slf4j
 @Service
 public class AdequacySettingsAssemblerServiceImpl implements AdequacySettingsAssemblerService {
+    private static final String ERROR_AREA_NOT_IN_ADEQUACY_CONFIG = "Area: {0} is not present in the list of areas for adequacy configuration , trajectory : {1}";
 
     @ExecutionTime("ADEQUACY_PATCH")
     @Override
@@ -67,7 +68,7 @@ public class AdequacySettingsAssemblerServiceImpl implements AdequacySettingsAss
         AreaKey key = AreaKey.of(entityName);
         if (!adequacyModeByArea.containsKey(key)) {
             throw BusinessException.builder()
-                    .message("Area: {0} is not present in the list of areas for adequacy configuration , trajectory : {1}")
+                    .message(ERROR_AREA_NOT_IN_ADEQUACY_CONFIG)
                     .errorMessageArguments(List.of(entityName, adequacyTrajectory.getFileName()))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();

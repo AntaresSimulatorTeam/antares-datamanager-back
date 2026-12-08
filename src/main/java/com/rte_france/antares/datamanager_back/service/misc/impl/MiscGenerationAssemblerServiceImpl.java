@@ -30,6 +30,8 @@ import java.util.stream.Stream;
 @Slf4j
 @Service
 public class MiscGenerationAssemblerServiceImpl implements MiscGenerationAssemblerService {
+    private static final String ERROR_FAILED_TO_READ_MATRIX_FILE = "Failed to read matrix file: ";
+    private static final String ERROR_MISC_LOAD_FACTOR_DIFFERENT_ROW_COUNTS = "Cannot aggregate MISC load factor series with different row counts for area ";
 
     private final AntaresDataManagerProperties antaresDataManagerProperties;
     private final NasFileService nasFileService;
@@ -214,7 +216,7 @@ public class MiscGenerationAssemblerServiceImpl implements MiscGenerationAssembl
             return readMatrix(path, horizon);
         } catch (IOException e) {
             throw TechnicalException.builder()
-                    .message("Failed to read matrix file: " + path)
+                    .message(ERROR_FAILED_TO_READ_MATRIX_FILE + path)
                     .cause(e)
                     .build();
         }
@@ -246,7 +248,7 @@ public class MiscGenerationAssemblerServiceImpl implements MiscGenerationAssembl
     private void validateAndSumArrays(double[] existing, double[] values, double capacity, AreaKey area) {
         if (existing.length != values.length) {
             throw TechnicalException.builder()
-                    .message("Cannot aggregate MISC load factor series with different row counts for area " + area.value())
+                    .message(ERROR_MISC_LOAD_FACTOR_DIFFERENT_ROW_COUNTS + area.value())
                     .build();
         }
         for (int i = 0; i < existing.length; i++) {
