@@ -5,6 +5,7 @@ import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.dto.UserInfoDto;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.AreaRepository;
+import com.rte_france.antares.datamanager_back.repository.DsrRepository;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.dsr.impl.DsrFileProcessorServiceImpl;
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -43,6 +45,7 @@ class DsrFileProcessorServiceImplTest {
     private TrajectoryRepository trajectoryRepository;
     private UserService userService;
     private AreaRepository areaRepository;
+    private DsrRepository dsrRepository;
     private DsrFileProcessorServiceImpl service;
 
     private static final String FILE_NAME_DSR_CLUSTER = "cluster_DSR_test.xlsx";
@@ -59,13 +62,15 @@ class DsrFileProcessorServiceImplTest {
         trajectoryRepository = mock(TrajectoryRepository.class);
         userService = mock(UserService.class);
         areaRepository = mock(AreaRepository.class);
+        dsrRepository = mock(DsrRepository.class);
 
         // Construct service with current constructor
         service = new DsrFileProcessorServiceImpl(
                 properties,
                 trajectoryRepository,
                 userService,
-                areaRepository
+                areaRepository,
+                dsrRepository
         );
 
         when(properties.getNasDirectory()).thenReturn(tempDir.toString());
@@ -77,6 +82,8 @@ class DsrFileProcessorServiceImplTest {
                 .thenReturn(List.of(new com.rte_france.antares.datamanager_back.repository.model.AreaEntity() {{
                     setName("FR");
                 }}));
+        when(dsrRepository.findAllDsrClusterEntitiesByStudyId(anyInt()))
+                .thenAnswer(inv -> new ArrayList<>());
     }
 
     private void placeInCluster(Path source, String targetFileName) throws IOException {
@@ -125,7 +132,7 @@ class DsrFileProcessorServiceImplTest {
             setNni("TESTNNI");
         }});
         when(trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
-                any(String.class), any(String.class), any(String.class), any(String.class), any(String.class)))
+                any(), any(), any(), any(), isNull()))
                 .thenReturn(Optional.empty());
         when(trajectoryRepository.save(any())).thenAnswer((Answer<TrajectoryEntity>) inv -> inv.getArgument(0));
 
@@ -281,7 +288,7 @@ class DsrFileProcessorServiceImplTest {
         placeInCluster(xlsx, FILE_NAME_DSR_CLUSTER);
 
         when(trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
-                any(String.class), any(String.class), any(String.class), any(String.class), any(String.class)))
+                any(), any(), any(), any(), isNull()))
                 .thenReturn(Optional.empty());
         when(trajectoryRepository.save(any())).thenAnswer((Answer<TrajectoryEntity>) inv -> inv.getArgument(0));
         when(userService.getCurrentUserDetails()).thenReturn(null);
