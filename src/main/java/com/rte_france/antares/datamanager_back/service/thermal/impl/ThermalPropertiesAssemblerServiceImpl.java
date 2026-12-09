@@ -525,7 +525,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
         // efficiency (convert to percentage)
         firstNonNullDouble(thermalCommonParameters, p ->
                 p.getEfficiencyDefault() == null ? null : p.getEfficiencyDefault() * 100
-        ).ifPresent(efficiency -> builder.efficiency(round(efficiency)));
+        ).ifPresent(efficiency -> builder.efficiency(efficiency));
 
         // variable_o_m_cost
         firstNonNullDouble(thermalCommonParameters, ThermalCommonParameterEntity::getOmCost)
@@ -571,8 +571,8 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                 .map(ThermalSpecificParametersEntity::getEfficiency)
                 .filter(Objects::nonNull)
                 .findFirst()
-                //round takes 3 digits after the decimal point, efficiency is multiply by 100 to get the percentage and round to 3 digits after the decimal point
-                .ifPresent(efficiency -> builder.efficiency(round(efficiency.movePointRight(2).doubleValue())));
+                //round takes 3 digits after the decimal point, efficiency is multiply by 100 to get the percentage
+                .ifPresent(efficiency -> builder.efficiency(efficiency.movePointRight(2).doubleValue()));
 
         //FO duration
         thermalSpecificParameters.stream()
