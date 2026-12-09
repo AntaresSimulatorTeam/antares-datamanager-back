@@ -165,6 +165,59 @@ public class Utils {
                 && auxiliaryFileSignatures(currentFiles).equals(auxiliaryFileSignatures(existing.getTrajectoryFileEntities()));
     }
 
+    /**
+     * Returns the names of the stored trajectory files that are missing or differ from their stored state:
+     * size and last modification date, plus the content checksum when one was stored.
+     */
+    public static List<String> findModifiedTrajectoryFiles(@Nullable List<TrajectoryFileEntity> storedFiles) throws IOException {
+        List<String> modified = new ArrayList<>();
+        for (TrajectoryFileEntity stored : Optional.ofNullable(storedFiles).orElse(List.of())) {
+            Path path = Path.of(stored.getFilePath());
+            if (!Files.isRegularFile(path)) {
+                modified.add(stored.getFileName());
+                continue;
+            }
+            TrajectoryFileEntity current = toTrajectoryFileEntity(path, stored.getChecksum() != null ? getFileChecksum(path.toString()) : null);
+            boolean same = Objects.equals(current.getFileSize(), stored.getFileSize())
+                    && Objects.equals(current.getLastModificationDate(), stored.getLastModificationDate())
+                    && (stored.getChecksum() == null || stored.getChecksum().equals(current.getChecksum()));
+            if (!same) {
+                modified.add(stored.getFileName());
+            }
+        }
+        return modified;
+    }
+
+    /**
+     * Returns the names of files that are present in the directories of the stored trajectory files, match one of
+     * {@code expectedFileNames} (case-insensitive) and were not part of the stored trajectory.
+     */
+    public static List<String> findAddedTrajectoryFiles(@Nullable List<TrajectoryFileEntity> storedFiles,
+                                                        Collection<String> expectedFileNames) throws IOException {
+        List<Path> storedPaths = Optional.ofNullable(storedFiles).orElse(List.of()).stream()
+                .map(file -> Path.of(file.getFilePath()).toAbsolutePath().normalize())
+                .toList();
+        Set<Path> directories = storedPaths.stream()
+                .map(Path::getParent)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<String> expected = expectedFileNames.stream()
+                .map(name -> name.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        List<String> added = new ArrayList<>();
+        for (Path directory : directories) {
+            if (!Files.isDirectory(directory)) continue;
+            try (Stream<Path> entries = Files.list(directory)) {
+                entries.filter(Files::isRegularFile)
+                        .filter(path -> expected.contains(path.getFileName().toString().toLowerCase(Locale.ROOT)))
+                        .filter(path -> !storedPaths.contains(path.toAbsolutePath().normalize()))
+                        .map(path -> path.getFileName().toString())
+                        .forEach(added::add);
+            }
+        }
+        return added;
+    }
+
     private static Set<String> auxiliaryFileSignatures(@Nullable List<TrajectoryFileEntity> files) {
         return Optional.ofNullable(files).orElse(List.of()).stream()
                 .filter(file -> file.getChecksum() == null)
