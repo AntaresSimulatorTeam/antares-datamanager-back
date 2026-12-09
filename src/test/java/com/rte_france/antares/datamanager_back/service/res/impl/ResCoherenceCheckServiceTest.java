@@ -2141,6 +2141,31 @@ public class ResCoherenceCheckServiceTest {
              }
 
              @Test
+             @DisplayName("should not require LF file for an area IP cluster set to zero by a technology IP")
+             void shouldNotRequireLfFileForAreaIpClusterSetToZeroByTechnologyIp() {
+                 // Arrange - the technology IP replaces the area IP for its group, as at generation
+                 when(antaresDataManagerProperties.getNasDirectory()).thenReturn("/tmp/nas");
+                 when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
+
+                 TrajectoryEntity areaIp = createIPTrajectoryWithData("FR", null, "wind", "C1");
+                 areaIp.getResClusterCapacityEntities().getFirst().setCapacityByYear(BigDecimal.TEN);
+                 List<TrajectoryEntity> attachedIps = List.of(areaIp);
+
+                 TrajectoryEntity technologyIp = createIPTrajectoryWithData("FR", "wind", "wind", "C1");
+                 technologyIp.setHorizon("2030");
+                 technologyIp.getResClusterCapacityEntities().getFirst().setCapacityByYear(BigDecimal.ZERO);
+
+                 List<TrajectoryEntity> lfTrajectories = new ArrayList<>();
+                 lfTrajectories.add(createLFTrajectory("FR", "wind"));
+                 lfTrajectories.add(createLFTrajectory("OTHERS", "wind"));
+
+                 // Act & Assert
+                 assertDoesNotThrow(() -> resCoherenceCheckService.validateIPLFFilesCoherence(
+                         attachedIps, technologyIp, lfTrajectories
+                 ));
+             }
+
+             @Test
              @DisplayName("should still require LF file for an IP cluster with positive capacity")
              void shouldRequireLfFileForIpClusterWithPositiveCapacity() {
                  // Arrange
@@ -3026,6 +3051,31 @@ public class ResCoherenceCheckServiceTest {
 
             // Act & Assert
             assertDoesNotThrow(() -> resCoherenceCheckService.validateLFDTCoherence(studyId, ipBeingImported));
+        }
+
+        @Test
+        @DisplayName("should not require LF files when a technology IP sets to zero a cluster of the area IP")
+        void shouldNotRequireLfDtFilesWhenTechnologyIpSetsAreaIpClusterToZero() {
+            // Arrange - the technology IP replaces the area IP for its group, as at generation
+            stubAttachedIp("FR", "wind", "C1", BigDecimal.TEN);
+            arrangeLfAndDtWithMissingFiles(100.0);
+            TrajectoryEntity technologyIpBeingImported = createIpBeingImported(BigDecimal.ZERO);
+
+            // Act & Assert
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateLFDTCoherence(studyId, technologyIpBeingImported));
+        }
+
+        @Test
+        @DisplayName("should require LF files when a technology IP gives capacity to a cluster at zero in the area IP")
+        void shouldRequireLfDtFilesWhenTechnologyIpGivesCapacityToAreaIpClusterAtZero() {
+            // Arrange
+            stubAttachedIp("FR", "wind", "C1", BigDecimal.ZERO);
+            arrangeLfAndDtWithMissingFiles(100.0);
+            TrajectoryEntity technologyIpBeingImported = createIpBeingImported(BigDecimal.TEN);
+
+            // Act & Assert
+            assertThrows(BusinessException.class,
+                    () -> resCoherenceCheckService.validateLFDTCoherence(studyId, technologyIpBeingImported));
         }
     }
 

@@ -12,6 +12,7 @@ import com.rte_france.antares.datamanager_back.repository.model.ResClusterCapaci
 import com.rte_france.antares.datamanager_back.repository.model.ResTechnologyDistributionEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.common.DefaultConfigService;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -21,7 +22,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -300,21 +303,20 @@ public class ResCoherenceCheckService {
      * Format: "area/groupe/cluster"
      */
     private Set<String> extractIPKeysForDT(List<TrajectoryEntity> ipTrajectories, String area, Set<String> availableTechnologies, String importedTechnology) {
-        return getResClusterCapacityEntityStream(ipTrajectories, area, availableTechnologies, importedTechnology)
+        return getResClusterCapacityEntityStream(ipTrajectories.stream().flatMap(ResCoherenceCheckService::capacitiesOf), area, availableTechnologies, importedTechnology)
                 .map(entity -> formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster()))
                 .collect(Collectors.toSet());
     }
 
     private Set<String> extractIPKeysForIP(List<TrajectoryEntity> ipTrajectories, String area, Set<String> availableTechnologies, String importedTechnology) {
-        return getResClusterCapacityEntityStream(ipTrajectories, area, availableTechnologies, importedTechnology)
+        return getResClusterCapacityEntityStream(effectiveCapacities(ipTrajectories), area, availableTechnologies, importedTechnology)
                 .filter(entity -> ResDomainRules.isSeriesExpected(entity.getCapacityByYear()))
                 .map(entity -> entity.getArea() + "/" + entity.getGroupe() + "/" + (entity.getCluster() != null ? entity.getCluster() : "") + "/" + (entity.getPecdZone() != null ? entity.getPecdZone() : ""))
                 .collect(Collectors.toSet());
     }
 
-    private static Stream<ResClusterCapacityEntity> getResClusterCapacityEntityStream(List<TrajectoryEntity> ipTrajectories, String area, Set<String> availableTechnologies, String importedTechnology) {
-        return ipTrajectories.stream()
-                .flatMap(trajectory -> trajectory.getResClusterCapacityEntities() != null ? trajectory.getResClusterCapacityEntities().stream() : Stream.empty())
+    private static Stream<ResClusterCapacityEntity> getResClusterCapacityEntityStream(Stream<ResClusterCapacityEntity> capacities, String area, Set<String> availableTechnologies, String importedTechnology) {
+        return capacities
                 .filter(entity -> {
                     boolean areaMatches = AreaNaming.sameArea(entity.getArea(), area) || isOthers(area);
                     if (!areaMatches) return false;
@@ -749,7 +751,7 @@ public class ResCoherenceCheckService {
               final Set<String> commonLFTechnologies = lfTechnologiesWithSpecificArea;
               bdLfTrajectories = bdLfTrajectories.stream()
                       .filter(t -> isBlankOrEmpty(t.getTechnology()) || commonLFTechnologies.contains(t.getTechnology()))
-                      .collect(Collectors.toList());
+                      .toList();
           }
 
          // Extraire les clés DT complètes (area/groupe/cluster/pecdZone/pecdTechnology) filtrées par area et technologies disponibles
@@ -835,11 +837,30 @@ public class ResCoherenceCheckService {
      * Extrait les clés (area/groupe/cluster) des clusters d'IP avec une capacité > 0.
      */
     private Set<String> clustersExpectingSeries(List<TrajectoryEntity> ipTrajectories) {
-        return ipTrajectories.stream()
-                .flatMap(trajectory -> trajectory.getResClusterCapacityEntities() != null ? trajectory.getResClusterCapacityEntities().stream() : Stream.empty())
+        return effectiveCapacities(ipTrajectories)
                 .filter(entity -> ResDomainRules.isSeriesExpected(entity.getCapacityByYear()))
                 .map(entity -> formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster()))
                 .collect(Collectors.toSet());
+    }
+
+    private static Stream<ResClusterCapacityEntity> capacitiesOf(TrajectoryEntity ipTrajectory) {
+        return ipTrajectory.getResClusterCapacityEntities() != null ? ipTrajectory.getResClusterCapacityEntities().stream() : Stream.empty();
+    }
+
+    // une IP par techno remplace l'IP de la zone pour son groupe
+    private static Stream<ResClusterCapacityEntity> effectiveCapacities(List<TrajectoryEntity> ipTrajectories) {
+        Map<Boolean, List<TrajectoryEntity>> byTechnology = ipTrajectories.stream()
+                .collect(Collectors.partitioningBy(ResDomainRules::isTechnologyTrajectory));
+        return ResDomainRules.mergeCapacities(capacitiesByArea(byTechnology.get(false)), capacitiesByArea(byTechnology.get(true)))
+                .values().stream()
+                .flatMap(List::stream);
+    }
+
+    private static Map<AreaKey, List<ResClusterCapacityEntity>> capacitiesByArea(List<TrajectoryEntity> ipTrajectories) {
+        return ipTrajectories.stream()
+                .flatMap(ResCoherenceCheckService::capacitiesOf)
+                .filter(entity -> entity.getArea() != null && !entity.getArea().isBlank())
+                .collect(Collectors.groupingBy(entity -> AreaKey.of(entity.getArea()), LinkedHashMap::new, Collectors.toList()));
     }
 
     /**

@@ -1,10 +1,19 @@
 package com.rte_france.antares.datamanager_back.service.res.impl;
 
+import com.rte_france.antares.datamanager_back.repository.model.ResClusterCapacityEntity;
+import com.rte_france.antares.datamanager_back.repository.model.ResGroupEnum;
+import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.util.AreaNaming;
+import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Utils and business constants for RES.
@@ -31,6 +40,59 @@ final class ResDomainRules {
     // A cluster with IP capacity = 0 or techno distribution = 0% is not required to have TS
     static boolean isSeriesExpected(Number capacityOrShare) {
         return capacityOrShare == null || capacityOrShare.doubleValue() > 0d;
+    }
+
+    // An IP trajectory imported for one technology ("FR > solar_pv")
+    static boolean isTechnologyTrajectory(TrajectoryEntity trajectory) {
+        return trajectory.getTechnology() != null && !trajectory.getTechnology().isBlank();
+    }
+
+    /**
+     * Merges IP capacities with priorities
+     * 1. a techno trajectory replaces
+     * 2. the area trajectory
+     *
+     * @param areaOnly       capacities of IP trajectories without technology, by area
+     * @param technoSpecific capacities of IP trajectories with a technology, by area
+     * @return the capacities kept, by area
+     */
+    static Map<AreaKey, List<ResClusterCapacityEntity>> mergeCapacities(
+            Map<AreaKey, List<ResClusterCapacityEntity>> areaOnly,
+            Map<AreaKey, List<ResClusterCapacityEntity>> technoSpecific
+    ) {
+        if (technoSpecific.isEmpty()) return areaOnly;
+        if (areaOnly.isEmpty()) return technoSpecific;
+
+        var merged = new LinkedHashMap<>(technoSpecific);
+
+        areaOnly.forEach((area, areaEntities) -> {
+            if (!merged.containsKey(area)) {
+                merged.put(area, areaEntities);
+            } else {
+                var technoGroups = merged.get(area).stream()
+                        .map(e -> groupKey(e.getGroupe()))
+                        .collect(Collectors.toSet());
+
+                var combined = new ArrayList<>(merged.get(area));
+                areaEntities.stream()
+                        .filter(e -> !technoGroups.contains(groupKey(e.getGroupe())))
+                        .forEach(combined::add);
+                merged.put(area, combined);
+            }
+        });
+
+        return merged;
+    }
+
+    /**
+     * Key to compare two RES groups ("Wind Onshore" and "wind_onshore" are the same group).
+     *
+     * @param group the group name; null gives an empty key
+     * @return the normalized group, or the lower-case name if the group is unknown
+     */
+    static String groupKey(String group) {
+        return ResGroupEnum.findNormalized(group)
+                .orElseGet(() -> group == null ? "" : group.trim().toLowerCase(Locale.ROOT));
     }
 
     static String extractBaseArea(String token) {
