@@ -715,7 +715,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
                 .filter(Objects::nonNull)
                 .forEach(trajectory -> routeTrajectoryData(trajectory, areaCapacities, technoCapacities, technologies, zonals));
 
-        return new TrajectoryCollections(mergeCapacities(areaCapacities, technoCapacities), technologies, zonals);
+        return new TrajectoryCollections(ResDomainRules.mergeCapacities(areaCapacities, technoCapacities), technologies, zonals);
     }
 
     private void routeTrajectoryData(
@@ -726,7 +726,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             Map<AreaKey, List<ResZonalDistributionEntity>> zonals
     ) {
         var type = TrajectoryType.valueOf(trajectory.getType());
-        boolean isTechno = trajectory.getTechnology() != null && !trajectory.getTechnology().isBlank();
+        boolean isTechno = ResDomainRules.isTechnologyTrajectory(trajectory);
 
         switch (type) {
             case RES_CAPACITY -> extractCapacities(trajectory, isTechno ? technoCapacities : areaCapacities);
@@ -734,42 +734,6 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             case RES_ZONAL_DISTRIBUTION -> extractZonals(trajectory, zonals);
             default -> { /* ignore */ }
         }
-    }
-
-    /**
-     * Produces the final capacity map with area-techno and area logic:
-     *   Start with area-techno capacities
-     *   Then for each area that also has area capacity, add only the groups not already in area-techno
-     * @param areaOnly
-     * @param technoSpecific
-     * @return the final capacity entities for each area
-     */
-    private Map<AreaKey, List<ResClusterCapacityEntity>> mergeCapacities(
-            Map<AreaKey, List<ResClusterCapacityEntity>> areaOnly,
-            Map<AreaKey, List<ResClusterCapacityEntity>> technoSpecific
-    ) {
-        if (technoSpecific.isEmpty()) return areaOnly;
-        if (areaOnly.isEmpty()) return technoSpecific;
-
-        var merged = new LinkedHashMap<>(technoSpecific);
-
-        areaOnly.forEach((area, areaEntities) -> {
-            if (!merged.containsKey(area)) {
-                merged.put(area, areaEntities);
-            } else {
-                var technoGroups = merged.get(area).stream()
-                        .map(e -> normalizeGroup(e.getGroupe()))
-                        .collect(Collectors.toSet());
-
-                var combined = new ArrayList<>(merged.get(area));
-                areaEntities.stream()
-                        .filter(e -> !technoGroups.contains(normalizeGroup(e.getGroupe())))
-                        .forEach(combined::add);
-                merged.put(area, combined);
-            }
-        });
-
-        return merged;
     }
 
     private void extractCapacities(
