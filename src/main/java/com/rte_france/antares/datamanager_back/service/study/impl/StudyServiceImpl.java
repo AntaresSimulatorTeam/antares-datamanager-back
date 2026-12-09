@@ -131,17 +131,13 @@ public class StudyServiceImpl implements StudyService {
     @ExecutionTime("GENERATION_STUDY")
     public void generateStudy(Integer studyId) throws TechnicalException, BusinessException {
         log.info("Generating study with ID: {}", studyId);
-        // Transaction 1 (courte): Marquer comme en génération
         markStudyAsGenerating(studyId);
         
-        // Génération SANS transaction (peut prendre 5+ min)
         try {
             studyGeneratorService.buildJsonForStudyGeneration(studyId);
             studyGeneratorService.callGenerateStudyService(studyId);
-            // Transaction 2 (courte): Marquer comme généré
             updateStudyStatusAsGenerated(studyId);
         } catch (Exception e) {
-            // Transaction 3 (courte): Marquer comme erreur
             markStudyAsError(studyId);
             throw e;
         }
