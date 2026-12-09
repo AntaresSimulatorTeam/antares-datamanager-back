@@ -263,6 +263,7 @@ class ResFileProcessorServiceImplTest {
             assertEquals(BP_23_REF, result.getFileName());
             assertEquals(1, result.getResClusterCapacityEntities().size());
             verify(trajectoryRepository).save(any(TrajectoryEntity.class));
+            verify(resCoherenceCheckService).validateLFDTCoherence(STUDY_ID, result);
         }
 
         @Test

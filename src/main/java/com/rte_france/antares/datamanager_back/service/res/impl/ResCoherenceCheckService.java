@@ -63,6 +63,10 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class ResCoherenceCheckService {
     private static final String KEY_FORMAT = "%s/%s/%s";
+    private static final Set<String> LF_DT_CHECKED_TYPES = Set.of(
+            TrajectoryType.RES_LOAD.name(),
+            TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(),
+            TrajectoryType.RES_CAPACITY.name());
     private final TrajectoryRepository trajectoryRepository;
     private final DefaultConfigService defaultConfigService;
     private final AntaresDataManagerProperties antaresDataManagerProperties;
@@ -303,6 +307,7 @@ public class ResCoherenceCheckService {
 
     private Set<String> extractIPKeysForIP(List<TrajectoryEntity> ipTrajectories, String area, Set<String> availableTechnologies, String importedTechnology) {
         return getResClusterCapacityEntityStream(ipTrajectories, area, availableTechnologies, importedTechnology)
+                .filter(entity -> ResDomainRules.isSeriesExpected(entity.getCapacityByYear()))
                 .map(entity -> entity.getArea() + "/" + entity.getGroupe() + "/" + (entity.getCluster() != null ? entity.getCluster() : "") + "/" + (entity.getPecdZone() != null ? entity.getPecdZone() : ""))
                 .collect(Collectors.toSet());
     }
@@ -612,35 +617,28 @@ public class ResCoherenceCheckService {
 
         List<TrajectoryEntity> bdLfTrajectories = trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_LOAD.name(), studyId);
         List<TrajectoryEntity> bdDtTrajectories = trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(), studyId);
+        List<TrajectoryEntity> ipTrajectories = new ArrayList<>(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_CAPACITY.name(), studyId));
         log.info("Trajectoires chargées - LF: {}, DT: {}", bdLfTrajectories.size(), bdDtTrajectories.size());
 
         String trajectoryType = trajectoryBeingImported.getType();
         log.info("Type de trajectoire importée: {}, Area: {}", trajectoryType, trajectoryBeingImported.getArea());
 
         // Validation conditionnelle basée sur le type de trajectoire à importer
-        if (TrajectoryType.RES_LOAD.name().equals(trajectoryType)) {
-            // Import d'une LF : vérifier les combinaisons LF et DT
-            if (!validateLFCoherence(bdLfTrajectories, trajectoryBeingImported) || !validateTDCoherence(bdDtTrajectories, trajectoryBeingImported)) {
-                log.info("Prérequis LF/DT non satisfaits, validation clés skippée");
-                return;
-            }
-            // Si les combinaisons sont complètes et qu'il y a des DT, valider les fichiers
-            if (!bdDtTrajectories.isEmpty()) {
-                log.info("Lancement validation fichiers LF/DT...");
-                validateLFDTFilesCoherence(bdLfTrajectories, trajectoryBeingImported, bdDtTrajectories);
-            }
-        } else if (TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name().equals(trajectoryType)) {
-            // Import d'une DT : vérifier les combinaisons DT et LF
-            if (!validateTDCoherence(bdDtTrajectories, trajectoryBeingImported) || !validateLFCoherence(bdLfTrajectories, trajectoryBeingImported)) {
-                log.info("Prérequis LF/DT non satisfaits, validation clés skippée");
-                return;
-            }
-            // Si les combinaisons sont complètes et qu'il y a des LF, valider les fichiers
-            if (!bdLfTrajectories.isEmpty()) {
-                log.info("Lancement validation fichiers LF/DT...");
-                validateLFDTFilesCoherence(bdLfTrajectories, trajectoryBeingImported, bdDtTrajectories);
-            }
+        if (!LF_DT_CHECKED_TYPES.contains(trajectoryType)) {
+            return;
         }
+        // Une IP décide quels clusters ont besoin d'une TS: on revalide tout
+        if (TrajectoryType.RES_CAPACITY.name().equals(trajectoryType)) {
+            ipTrajectories.add(trajectoryBeingImported);
+        }
+        // Vérifier les combinaisons LF et DT
+        if (!validateLFCoherence(bdLfTrajectories, trajectoryBeingImported) || !validateTDCoherence(bdDtTrajectories, trajectoryBeingImported)) {
+            log.info("Prérequis LF/DT non satisfaits, validation clés skippée");
+            return;
+        }
+        // Toutes les trajectoires LF et DT nécessaires sont là : on vérifie que chaque ligne de DT a son fichier LF sur le NAS
+        log.info("Lancement validation fichiers LF/DT...");
+        validateLFDTFilesCoherence(bdLfTrajectories, trajectoryBeingImported, bdDtTrajectories, ipTrajectories);
     }
 
 
@@ -678,8 +676,10 @@ public class ResCoherenceCheckService {
      * la présence des fichiers nommés <cluster>_<zone PECD>_<techno PECD>_<horizon>.csv
      * <p>
      * Chemin du fichier: \RES\load factor\<trajectoryFileName>\<groupe>\<cluster>\<cluster>_<zone PECD>_<techno PECD>_<horizon>.csv
+     * <p>
+     * Seules les lignes de DT avec un pourcentage > 0 sur un cluster d'IP avec une capacité > 0 doivent avoir une TS.
      */
-     public void validateLFDTFilesCoherence(List<TrajectoryEntity> bdLfTrajectories, TrajectoryEntity trajectoryBeingImported, List<TrajectoryEntity> bdDtTrajectories) {
+     public void validateLFDTFilesCoherence(List<TrajectoryEntity> bdLfTrajectories, TrajectoryEntity trajectoryBeingImported, List<TrajectoryEntity> bdDtTrajectories, List<TrajectoryEntity> ipTrajectories) {
          String area = null;
          String horizon = null;
          List<TrajectoryEntity> allDtTrajectories = new ArrayList<>(bdDtTrajectories);
@@ -689,11 +689,8 @@ public class ResCoherenceCheckService {
          if (trajectoryBeingImported != null) {
              area = trajectoryBeingImported.getArea();
              horizon = trajectoryBeingImported.getHorizon();
-             if (TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name().equals(trajectoryBeingImported.getType())) {
-                 allDtTrajectories.add(trajectoryBeingImported);
-             }
-             bdLfTrajectories.add(trajectoryBeingImported);
-             importedTechnology= trajectoryBeingImported.getTechnology();
+             addImportedTrajectory(trajectoryBeingImported, bdLfTrajectories, allDtTrajectories);
+             importedTechnology = trajectoryBeingImported.getTechnology();
          } else if (!allDtTrajectories.isEmpty()) {
              area = allDtTrajectories.getFirst().getArea();
              horizon = allDtTrajectories.getFirst().getHorizon();
@@ -756,7 +753,7 @@ public class ResCoherenceCheckService {
           }
 
          // Extraire les clés DT complètes (area/groupe/cluster/pecdZone/pecdTechnology) filtrées par area et technologies disponibles
-         Set<String> dtKeysWithPecd = extractDTKeysWithPecd(allDtTrajectories, area, availableDTTechnologies, importedTechnology);
+         Set<String> dtKeysWithPecd = extractDTKeysWithPecd(allDtTrajectories, area, availableDTTechnologies, importedTechnology, clustersExpectingSeries(ipTrajectories));
 
         // Pour chaque clé DT, vérifier que le fichier existe dans le répertoire NAS pour au moins une LF
         Set<String> missingFiles = missingLDFTFiles(dtKeysWithPecd, bdLfTrajectories, horizon);
@@ -769,6 +766,15 @@ public class ResCoherenceCheckService {
         }
 
         log.info("Validation des fichiers Load Factor pour Distribution Technology réussie");
+    }
+
+    private static void addImportedTrajectory(TrajectoryEntity imported, List<TrajectoryEntity> lfTrajectories, List<TrajectoryEntity> dtTrajectories) {
+        if (TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name().equals(imported.getType())) {
+            dtTrajectories.add(imported);
+        }
+        if (!TrajectoryType.RES_CAPACITY.name().equals(imported.getType())) {
+            lfTrajectories.add(imported);
+        }
     }
 
     private Set<String> missingLDFTFiles( Set<String> dtKeysWithPecd, List<TrajectoryEntity> bdLfTrajectories, String horizon) {
@@ -801,9 +807,10 @@ public class ResCoherenceCheckService {
     /**
      * Extrait les clés uniques (area/groupe/cluster/pecdZone/pecdTechnology) de tous les DT.
      * Retourne les clés filtrées par area et technologies disponibles.
+     * Seules les lignes avec un % > 0 sur un cluster avec une capacité > 0 doivent avoir une TS.
      * Format: "area/groupe/cluster/pecdZone/pecdTechnology"
      */
-    private Set<String> extractDTKeysWithPecd(List<TrajectoryEntity> dtTrajectories, String area, Set<String> availableTechnologies, String importedTechnology) {
+    private Set<String> extractDTKeysWithPecd(List<TrajectoryEntity> dtTrajectories, String area, Set<String> availableTechnologies, String importedTechnology, Set<String> clustersExpectingSeries) {
         return dtTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResTechnologyDistributionCapacityEntities() != null ? trajectory.getResTechnologyDistributionCapacityEntities().stream() : Stream.empty())
                 .filter(entity -> {
@@ -817,7 +824,21 @@ public class ResCoherenceCheckService {
 
                     // If importedTechnology is not null, match it and check if it's available
                     return importedTechnology.equals(entity.getGroupe()) && availableTechnologies.contains(entity.getGroupe());
-                })                .map(entity -> entity.getArea() + "/" + entity.getGroupe() + "/" + (entity.getCluster() != null ? entity.getCluster() : "") + "/" + (entity.getPecdZone() != null ? entity.getPecdZone() : "") + "/" + (entity.getPecdTechnology() != null ? entity.getPecdTechnology() : ""))
+                })
+                .filter(entity -> ResDomainRules.isSeriesExpected(entity.getCapacityByYear()))
+                .filter(entity -> clustersExpectingSeries.contains(formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster())))
+                .map(entity -> entity.getArea() + "/" + entity.getGroupe() + "/" + (entity.getCluster() != null ? entity.getCluster() : "") + "/" + (entity.getPecdZone() != null ? entity.getPecdZone() : "") + "/" + (entity.getPecdTechnology() != null ? entity.getPecdTechnology() : ""))
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * Extrait les clés (area/groupe/cluster) des clusters d'IP avec une capacité > 0.
+     */
+    private Set<String> clustersExpectingSeries(List<TrajectoryEntity> ipTrajectories) {
+        return ipTrajectories.stream()
+                .flatMap(trajectory -> trajectory.getResClusterCapacityEntities() != null ? trajectory.getResClusterCapacityEntities().stream() : Stream.empty())
+                .filter(entity -> ResDomainRules.isSeriesExpected(entity.getCapacityByYear()))
+                .map(entity -> formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster()))
                 .collect(Collectors.toSet());
     }
 

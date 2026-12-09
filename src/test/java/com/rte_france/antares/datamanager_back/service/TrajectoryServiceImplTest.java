@@ -4448,6 +4448,32 @@ class TrajectoryServiceImplTest {
     }
 
     @Test
+    void linkTrajectoryToStudy_shouldValidateLFDTCoherence_whenTrajectoryTypeIsRES_CAPACITY() throws IOException {
+        // Given
+        Integer trajectoryId = 11;
+        Integer studyId = 1;
+        String userNni = "user";
+
+        StudyEntity study = StudyEntity.builder().id(studyId).studyTrajectoryEntities(Collections.emptySet()).build();
+        TrajectoryEntity trajectory = TrajectoryEntity.builder()
+                .id(trajectoryId)
+                .type(TrajectoryType.RES_CAPACITY.name())
+                .build();
+
+        when(userService.getCurrentUserDetails()).thenReturn(UserInfoDto.builder().nni(userNni).build());
+        when(studyRepository.findById(studyId)).thenReturn(Optional.of(study));
+        when(trajectoryRepository.findById(trajectoryId)).thenReturn(Optional.of(trajectory));
+        when(studyTrajectoryRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(warningRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // When
+        trajectoryService.linkTrajectoryToStudy(trajectoryId, studyId, TrajectoryType.RES_CAPACITY);
+
+        // Then
+        verify(resCoherenceCheckService, times(1)).validateLFDTCoherence(studyId, trajectory);
+    }
+
+    @Test
     void linkTrajectoryToStudy_shouldValidateIPTDCoherence_whenTrajectoryTypeIsRES_TECHNOLOGY_DISTRIBUTION() throws IOException {
         // Given
         Integer trajectoryId = 2;

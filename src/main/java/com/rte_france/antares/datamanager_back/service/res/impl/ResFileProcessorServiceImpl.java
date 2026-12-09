@@ -109,6 +109,9 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
            // Valider la cohérence IP/LF (Scénario 13) AVANT le save (contrôle des fichiers dans le NAS)
            resCoherenceCheckService.validateIPLoadFactorCoherence(studyId, trajectory);
 
+           // Valider la cohérence LF/DT : la capacité de l'IP décide quels clusters ont besoin d'une TS
+           resCoherenceCheckService.validateLFDTCoherence(studyId, trajectory);
+
            // Sauvegarder uniquement si validation OK
            return trajectoryRepository.save(trajectory);
      }

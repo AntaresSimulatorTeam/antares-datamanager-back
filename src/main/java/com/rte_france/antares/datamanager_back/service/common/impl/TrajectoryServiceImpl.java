@@ -1580,6 +1580,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
             case "RES_CAPACITY" -> {
                 resCoherenceCheckService.validateIPTDCoherence(studyId, trajectory);
                 resCoherenceCheckService.validateIPLoadFactorCoherence(studyId, trajectory);
+                resCoherenceCheckService.validateLFDTCoherence(studyId, trajectory);
             }
             case "RES_LOAD" -> {
                 resCoherenceCheckService.validateIPLoadFactorCoherence(studyId, trajectory);
