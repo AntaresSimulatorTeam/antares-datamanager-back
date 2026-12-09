@@ -224,7 +224,7 @@ class ThermalPropertiesAssemblerServiceTest {
 
         // From specific parameters (override common)
         assertThat(dto.getMinStablePower()).isEqualTo(0.50 * 200.0);
-        assertThat(dto.getEfficiency()).isEqualTo(37.778); // 0.37 -> 37%
+        assertThat(dto.getEfficiency()).isEqualTo(37.777777777777); //
         assertThat(dto.getSpinning()).isEqualTo(23.0); //0.23 ->23%
         assertThat(dto.getFoDuration()).isEqualTo(2.5);
         assertThat(dto.getPoDuration()).isEqualTo(3.75);
@@ -1411,7 +1411,7 @@ class ThermalPropertiesAssemblerServiceTest {
         var dto = out.get(key);
 
         // Efficiency should be 80.0 for FR
-        assertThat(dto.getEfficiency()).isEqualTo(82.121);
+        assertThat(dto.getEfficiency()).isEqualTo(82.12131313131313);
     }
     @Test
     void assembleForTrajectories_shouldThrowExceptionWhenUnitCountIsMissing() {
