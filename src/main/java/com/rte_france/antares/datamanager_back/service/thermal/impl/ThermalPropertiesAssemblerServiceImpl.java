@@ -402,12 +402,12 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
     ) {
         ThermalClusterGenerationDto.ThermalClusterGenerationDtoBuilder thermalClusterGenerationDtoBuilder = ThermalClusterGenerationDto.builder();
 
-        buildFromClusterCapacity(thermalClusterCapacities, thermalClusterGenerationDtoBuilder);
+        Double nominalCapacity = buildFromClusterCapacity(thermalClusterCapacities, thermalClusterGenerationDtoBuilder);
         buildFromCommonParameters(thermalCommonParameters, thermalClusterGenerationDtoBuilder);
         buildFromSpecificParameters(thermalCommonParameters, thermalSpecificParameters, thermalClusterGenerationDtoBuilder);
 
         ThermalClusterGenerationDto dto = computeCostsForGenerationDto(thermalClusterCapacities, thermalSpecificParameters,
-                economicTrajectory, economicCostTrajectory, thermalClusterGenerationDtoBuilder, thermalCommonParameters);
+                economicTrajectory, economicCostTrajectory, thermalClusterGenerationDtoBuilder, thermalCommonParameters, nominalCapacity);
 
         return dto;
     }
@@ -417,20 +417,21 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                                                                      ThermalEconomicEnerContentEntity economicTrajectory,
                                                                      TrajectoryEntity economicCostTrajectory,
                                                                      ThermalClusterGenerationDto.ThermalClusterGenerationDtoBuilder thermalClusterGenerationDtoBuilder,
-                                                                     List<ThermalCommonParameterEntity> commonParams) {
+                                                                     List<ThermalCommonParameterEntity> commonParams,
+                                                                     Double nominalCapacity) {
         ThermalClusterGenerationDto dto = thermalClusterGenerationDtoBuilder.build();
 
         thermalCostAssembler.computeCo2(dto, commonParams, economicTrajectory, economicCostTrajectory);
 
         thermalCostAssembler.computeStartupAndMarginalCost(dto, commonParams, specificParams,
-                thermalClusterCapacities, economicCostTrajectory);
+                thermalClusterCapacities, economicCostTrajectory, nominalCapacity);
 
         thermalCostAssembler.computeMarketBidCost(dto, commonParams, specificParams);
         return dto;
     }
 
 
-    private void buildFromClusterCapacity(List<ThermalClusterCapacityEntity> thermalClusterCapacities, ThermalClusterGenerationDto.ThermalClusterGenerationDtoBuilder builder) {
+    private Double buildFromClusterCapacity(List<ThermalClusterCapacityEntity> thermalClusterCapacities, ThermalClusterGenerationDto.ThermalClusterGenerationDtoBuilder builder) {
         log.info("Building cluster properties from {} thermal capacities", thermalClusterCapacities.size());
         // max POWER capacity
         OptionalDouble maxPowerOpt = thermalClusterCapacities.stream()
@@ -451,14 +452,14 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                 .max();
 
         // nominal capacity (max POWER / unitCount) ---
+        Double nominalCapacity = null;
         if (maxPowerOpt.isPresent()) {
             double maxPower = maxPowerOpt.getAsDouble();
 
             validatedUnitCountMax(thermalClusterCapacities, unitCountOpt);
 
-            double nominalCapacity = maxPower / unitCountOpt.getAsDouble();
-            nominalCapacity = Math.round(nominalCapacity * 10.0) / 10.0;
-            builder.nominalCapacity(nominalCapacity);
+            nominalCapacity = maxPower / unitCountOpt.getAsDouble();
+            builder.nominalCapacity(Math.round(nominalCapacity * 10.0) / 10.0);
         }
         // enabled
         boolean enabled = maxPowerOpt.isPresent()
@@ -480,6 +481,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                 .flatMap(Optional::stream)
                 .findFirst()
                 .ifPresent(builder::group);
+        return nominalCapacity;
     }
 
     private static void validatedUnitCountMax(List<ThermalClusterCapacityEntity> thermalClusterCapacities, OptionalDouble unitCountOpt) {
