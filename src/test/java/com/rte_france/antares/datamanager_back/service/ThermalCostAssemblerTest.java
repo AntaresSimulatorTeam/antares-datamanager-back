@@ -82,7 +82,7 @@ class ThermalCostAssemblerTest {
 
 
         // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), trajectory);
+        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), trajectory, null);
 
         // then
         ThermalCostTypeEntity co2Type = new ThermalCostTypeEntity();
@@ -93,11 +93,25 @@ class ThermalCostAssemblerTest {
         co2CostEntity.setTrajectory(trajectory);
 
         trajectory.setThermalCosts(List.of(costEntity, co2CostEntity));
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), trajectory);
+        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), trajectory, null);
 
         assertThat(dto.getMarginalCost()).isNotNull();
         //(fuelCost / efficiency) + (co2Cost * co2Value) + omCost;
         assertThat(dto.getMarginalCost()).isEqualByComparingTo(BigDecimal.valueOf(1256.9));
+    }
+
+    @Test
+    void computeStartupAndMarginalCost_withoutRawCapacityDoesNotUseDtoCapacity() {
+        var dto = ThermalClusterGenerationDto.builder().efficiency(100.0).nominalCapacity(100.0).build();
+        var commonParam = ThermalCommonParameterEntity.builder()
+                .fuel("gas")
+                .startUpFixCost(10.0)
+                .build();
+
+        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(), List.of(), null, null);
+
+        assertThat(dto.getMarginalCost()).isNotNull();
+        assertThat(dto.getStartupCost()).isNull();
     }
 
     @Test
@@ -134,7 +148,7 @@ class ThermalCostAssemblerTest {
 
         // when
         thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam),
-                List.of(specificParam), List.of(), null);
+                List.of(specificParam), List.of(), null, 100.0);
 
         // then
         // (startup_fuel * 1/3.6 * efficiency * marginal_cost + startup_fix_cost)*nominal capacity = 7944
@@ -180,7 +194,7 @@ class ThermalCostAssemblerTest {
         ThermalSpecificParametersEntity specificParam = new ThermalSpecificParametersEntity();
 
         thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam2),
-                List.of(specificParam), List.of(), costTrajectory);
+                List.of(specificParam), List.of(), costTrajectory, 100.0);
         // Expected marginal cost: 10.2333 / (100/100) + 2.0 * 0.037 + 0.5 = 10.2333 + 0.074 + 0.5 = 10.8073 -> rounded to 10.807
         assertThat(dto.getMarginalCost()).isEqualByComparingTo(BigDecimal.valueOf(10.8133));
 
@@ -197,7 +211,7 @@ class ThermalCostAssemblerTest {
         economicTrajectory.setThermalEconomicEnerContents(List.of(enerContent));
         enerContent.setTrajectory(economicTrajectory);
 
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam2), List.of(specificParam), List.of(), costTrajectory);
+        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam2), List.of(specificParam), List.of(), costTrajectory, 100.0);
 
         assertThat(dto.getStartupCost()).isEqualTo(4000);
 
@@ -224,7 +238,7 @@ class ThermalCostAssemblerTest {
         commonParam.setFuel("gas");
 
         // when - economicCostTrajectory is null, so it will fallback
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(), List.of(), null);
+        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(), List.of(), null, 100.0);
 
         // then
         // marginalCost should be omCost (15.0) instead of 0.0
@@ -292,7 +306,7 @@ class ThermalCostAssemblerTest {
         specificParam.setCluster("Cluster1");
 
         // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), null);
+        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), null, 1.0);
 
         // then
         // startupCost = (startupFuel * 1/3.6 * efficiency * marginalCost + startupFixCost) * nominalCapacity
@@ -334,7 +348,7 @@ class ThermalCostAssemblerTest {
         enerContent.setUnit("mwht/gj");
 
         // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(),null);
+        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), null, 100.0);
 
         // then
         // startupCost = (startupFuel *1/3.6 * efficiency * marginalCost + startupFixCost) * nominalCapacity
@@ -342,7 +356,7 @@ class ThermalCostAssemblerTest {
         // efficiency = 1.0 (100%)
         // marginalCost = 1.0
         // startupFixCost = 100.0 (from commonParam)
-        // nominalCapacity = 100.0 (from dto)
+        // nominalCapacity = 100.0
         // startupCost = (200.0 * 1/3.6 * 1.0 * 60.0 + 100.0) * 100.0 = 343333
         assertThat(dto.getStartupCost()).isEqualTo(343300.0);
     }
@@ -378,7 +392,7 @@ class ThermalCostAssemblerTest {
         dto.setNominalCapacity(100.0);
 
         // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(spec1, spec2), List.of(), null);
+        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(spec1, spec2), List.of(), null, 100.0);
 
         // then
         // Should pick spec1 because the commonParam.name is Cluster1
@@ -387,7 +401,7 @@ class ThermalCostAssemblerTest {
         // when
         refCommon.setName("Cluster2");
         dto.setMarginalCost(null);
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(spec1, spec2), List.of(),  null);
+        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(spec1, spec2), List.of(), null, 100.0);
 
         // then
         // Should pick spec2 because the commonParam.name is Cluster2
@@ -415,7 +429,7 @@ class ThermalCostAssemblerTest {
 
         // when
         thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(), List.of(spec1), List.of(capacity)
-              , null);
+              , null, 200.0);
 
         // then
         assertThat(dto.getStartupCost()).isZero(); // because marginalCost is null, startupCost is not even computed if marginal cost is null
@@ -483,7 +497,8 @@ class ThermalCostAssemblerTest {
                 List.of(commonParam),
                 List.of(specificParam),
                 List.of(),
-                costTrajectory
+                costTrajectory,
+                452.6
         );
         thermalCostAssembler.computeMarketBidCost(dto, List.of(commonParam), List.of(specificParam));
 

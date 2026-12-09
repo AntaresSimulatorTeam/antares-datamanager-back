@@ -781,6 +781,59 @@ class ThermalPropertiesAssemblerServiceTest {
     }
 
     @Test
+    void assembleForTrajectory_usesUnroundedNominalCapacityForStartupCost() {
+        var capacityTrajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_CAPACITY.name())
+                .thermalClusterCapacities(List.of(
+                        cap(gasRef, CategoryEnum.NUMBER, 2.0, true).toBuilder().area("FR").build(),
+                        cap(gasRef, CategoryEnum.NUMBER, 3.0, true).toBuilder().area("FR").build(),
+                        cap(gasRef, CategoryEnum.POWER, 400.0, true).toBuilder().area("FR").build(),
+                        cap(gasRef, CategoryEnum.POWER, 500.0, true).toBuilder().area("FR").build()
+                ))
+                .build();
+        var commonParam = params(gasRef, 0.4, 3, 2, 0.5, 0.0);
+        commonParam.setFuel("GAS");
+        commonParam.setStartUpFixCost(10.1);
+        var commonTrajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_TECHNICAL_COMMON_PARAMETER.name())
+                .thermalCommonParameters(List.of(commonParam))
+                .build();
+        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
+
+        var study = StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTrajectory)).build();
+        var dto = service.assembleThermalForTrajectories(study).get(AreaClusterRefKey.of("FR", gasRef));
+
+        assertThat(dto.getNominalCapacity()).isEqualTo(166.7);
+        assertThat(dto.getMinStablePower()).isEqualTo(66.68);
+        assertThat(dto.getStartupCost()).isCloseTo(10.0 * (500.0 / 3.0), within(1e-10));
+    }
+
+    @Test
+    void assembleForTrajectory_withoutPowerDoesNotComputeStartupCost() {
+        var capacityTrajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_CAPACITY.name())
+                .thermalClusterCapacities(List.of(
+                        cap(gasRef, CategoryEnum.NUMBER, 3.0, true).toBuilder().area("FR").build()
+                ))
+                .build();
+        var commonParam = params(gasRef, 0.4, 3, 2, 0.5, 0.0);
+        commonParam.setFuel("GAS");
+        commonParam.setStartUpFixCost(10.0);
+        var commonTrajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_TECHNICAL_COMMON_PARAMETER.name())
+                .thermalCommonParameters(List.of(commonParam))
+                .build();
+        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
+
+        var study = StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTrajectory)).build();
+        var dto = service.assembleThermalForTrajectories(study).get(AreaClusterRefKey.of("FR", gasRef));
+
+        assertThat(dto.getNominalCapacity()).isNull();
+        assertThat(dto.getStartupCost()).isNull();
+        assertThat(dto.getMarginalCost()).isNotNull();
+    }
+
+    @Test
     void assembleForTrajectory_computesStartupCost() {
         // given
         var capacityTrajectory = TrajectoryEntity.builder()

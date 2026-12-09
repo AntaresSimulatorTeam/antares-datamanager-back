@@ -150,6 +150,7 @@ public class ThermalCostAssembler {
      *                                  information about fuel capacities for different thermal clusters.
      * @param economicCostTrajectory A trajectory entity containing economic cost data that may
      *                                be used for the computation of fallback costs or adjustments.
+     * @param nominalCapacity Unrounded nominal capacity computed from the thermal cluster capacities.
      *  This method handles the absence of common parameters by defaulting to the fuels specified in the
      *  thermal cluster capacities. It then calculates the startup cost based on the fuel capacity, energy
      *  values, efficiencies, and any fixed startup costs defined in the common parameters.
@@ -161,7 +162,8 @@ public class ThermalCostAssembler {
             List<ThermalCommonParameterEntity> commonParams,
             List<ThermalSpecificParametersEntity> specificParams,
             List<ThermalClusterCapacityEntity> thermalClusterCapacities,
-            TrajectoryEntity economicCostTrajectory
+            TrajectoryEntity economicCostTrajectory,
+            Double nominalCapacity
     ) {
         // Retrieve the set of fuels used in the thermal cluster capacities, filtering out null values
         Set<String> capacityFuels = thermalClusterCapacities.stream()
@@ -193,7 +195,8 @@ public class ThermalCostAssembler {
                                 entry.getValue(),
                                 specificParams,
                                 thermalClusterCapacities,
-                                economicCostTrajectory
+                                economicCostTrajectory,
+                                nominalCapacity
                         )
                 );
     }
@@ -204,7 +207,8 @@ public class ThermalCostAssembler {
             String fuel,
             List<ThermalSpecificParametersEntity> specificParams,
             List<ThermalClusterCapacityEntity> thermalClusterCapacities,
-            TrajectoryEntity economicCostTrajectory
+            TrajectoryEntity economicCostTrajectory,
+            Double nominalCapacity
     ) {
         ThermalCostEntity thermalCostEntity = findThermalCostForFuel(economicCostTrajectory, fuel);
 
@@ -227,7 +231,7 @@ public class ThermalCostAssembler {
         dto.setMarginalCostSource(source);
         dto.setMarginalCost(marginalCost);
 
-        updateStartupCost(dto, commonParam, startupFuel, efficiency, marginalCostResult);
+        updateStartupCost(dto, commonParam, startupFuel, efficiency, marginalCostResult, nominalCapacity);
 
 
     }
@@ -285,7 +289,8 @@ public class ThermalCostAssembler {
             ThermalCommonParameterEntity commonParam,
             Double startupFuel,
             Double efficiency,
-            MarginalCostResult marginalCostValue
+            MarginalCostResult marginalCostValue,
+            Double nominalCapacity
     ) {
         if (marginalCostValue == null) {
             return;
@@ -295,7 +300,7 @@ public class ThermalCostAssembler {
                 ? commonParam.getStartUpFixCost() : 0.0;
         // Formula: (startup_fuel * 1/MWH_TO_GJ * efficiency * marginal_cost) + startup_fix_cost, then multiplied by nominal capacity
 
-        if (dto.getNominalCapacity() == null) {
+        if (nominalCapacity == null) {
             return;
         }
 
@@ -309,8 +314,8 @@ public class ThermalCostAssembler {
 
 
         long startupCostInt = Math.round(startupCost);
-        log.info("Calculating startup cost for thermal cluster with nominal capacity: {} MWh, startup fuel: {} GJ, efficiency: {}, marginal cost: {}, startup fix cost: {}, startupCostInt: {}", dto.getNominalCapacity(), startupFuel, efficiency, marginalCostValue, startupFixCost, startupCostInt);
-        dto.setStartupCost(startupCostInt * dto.getNominalCapacity());
+        log.info("Calculating startup cost for thermal cluster with nominal capacity: {} MWh, startup fuel: {} GJ, efficiency: {}, marginal cost: {}, startup fix cost: {}, startupCostInt: {}", nominalCapacity, startupFuel, efficiency, marginalCostValue, startupFixCost, startupCostInt);
+        dto.setStartupCost(startupCostInt * nominalCapacity);
     }
 
     private static double getMarginalCostAdjustment(ThermalCommonParameterEntity commonParam, MarginalCostResult marginalCostValue) {
