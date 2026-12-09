@@ -1,6 +1,9 @@
 package com.rte_france.antares.datamanager_back.service.sts.impl;
 
 import static com.rte_france.antares.datamanager_back.util.AreaNaming.isOthers;
+import static com.rte_france.antares.datamanager_back.util.Utils.findAddedTrajectoryFiles;
+import static com.rte_france.antares.datamanager_back.util.Utils.findModifiedTrajectoryFiles;
+import static com.rte_france.antares.datamanager_back.util.Utils.getFileNameWithoutExtensionAndWithoutPrefix;
 import com.rte_france.antares.datamanager_back.configuration.AntaresDataManagerProperties;
 import com.rte_france.antares.datamanager_back.util.AreaNaming;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
@@ -74,6 +77,27 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
 
         if (stsTrajectories.isEmpty()) {
             return Collections.emptyMap();
+        }
+
+        List<String> modifiedTrajectories = new ArrayList<>();
+        for (TrajectoryEntity trajectory : stsTrajectories) {
+            List<String> modifiedFiles;
+            try {
+                modifiedFiles = findChangedStsTrajectoryFiles(trajectory);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Could not check STS trajectory " + trajectory.getFileName(), e);
+            }
+            if (!modifiedFiles.isEmpty()) {
+                modifiedTrajectories.add(trajectory.getFileName() + " (technology " + trajectory.getTechnology()
+                        + ", area " + trajectory.getArea() + ", files: " + String.join(", ", modifiedFiles) + ")");
+            }
+        }
+        if (!modifiedTrajectories.isEmpty()) {
+            throw BusinessException.builder()
+                    .message("STS trajectories have been modified since their import: {0}. Re-import them before generating the study.")
+                    .errorMessageArguments(List.of(String.join("; ", modifiedTrajectories)))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
         }
 
         return assembleStsTrajectories(studyEntity, stsTrajectories, false);
@@ -224,6 +248,26 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
 
         return studyHorizon.split("-")[1];
     }
+    /**
+     * Lists the stored files of an STS trajectory that were modified or removed since the import, followed by the
+     * expected files that were added since then.
+     */
+    private List<String> findChangedStsTrajectoryFiles(TrajectoryEntity trajectory) throws IOException {
+        List<TrajectoryFileEntity> storedFiles = Optional.ofNullable(trajectory.getTrajectoryFileEntities()).orElse(List.of());
+        List<String> changed = new ArrayList<>(findModifiedTrajectoryFiles(storedFiles));
+        Set<String> expectedNames = new HashSet<>();
+        StsTsFile.requiredFiles().forEach(file -> expectedNames.add(file.fileName()));
+        StsTsFile.optionalFiles().forEach(file -> expectedNames.add(file.fileName()));
+        expectedNames.add(StsTsFile.ADDITIONAL_CONSTRAINTS.fileName());
+        storedFiles.stream()
+                .filter(file -> file.getChecksum() != null)
+                .findFirst()
+                .map(cluster -> getFileNameWithoutExtensionAndWithoutPrefix(cluster.getFileName(), TrajectoryType.STS.name()) + ".xlsx")
+                .ifPresent(expectedNames::add);
+        findAddedTrajectoryFiles(storedFiles, expectedNames).forEach(name -> changed.add(name + " (added)"));
+        return changed;
+    }
+
     private boolean isStsTrajectoryWithEntities(TrajectoryEntity trajectory) {
         return trajectory != null
                 && (TrajectoryType.STS.name().equals(trajectory.getType())
