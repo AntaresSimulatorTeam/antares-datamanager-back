@@ -247,6 +247,25 @@ class ResGenerationAssemblerServiceImplTest {
         }
 
         @Test
+        void shouldNotRequireSeriesWhenCapacityIsZero() {
+            StudyEntity study = createStudy(createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("DE", "wind onshore", 0)));
+
+            var payload = assertDoesNotThrow(() -> getGroupPayload(service.assembleResProperties(study), "DE", "wind onshore"));
+
+            assertEquals(new ResClusterGenerationDto(new ResClusterPropertiesDto(0.0, "wind_onshore"), List.of(), null), payload);
+            verifyNoInteractions(nasFileService);
+        }
+
+        @Test
+        void shouldStillFailWhenCapacityIsPositiveAndSeriesIsMissing() {
+            StudyEntity study = createStudy(createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("DE", "wind onshore", 100)));
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+
+            assertTrue(ex.getMessage().contains("No load-factor series found"));
+        }
+
+        @Test
         void shouldSkipMalformedGlobalFrSeriesAndProcessValidOnes() throws IOException {
             // FR instead of FR01, FR02, ..
             preparePhysicalFile(DEFAULT_TRAJECTORY, "wind_offshore/wind_offshore/wind_offshore_FR_2030_2031.csv");
@@ -422,6 +441,55 @@ class ResGenerationAssemblerServiceImplTest {
             assertNotNull(dto.frAggregation());
             assertFalse(dto.frAggregation().techWeightsByZone().containsKey("FR01"));
             assertTrue(dto.frAggregation().techWeightsByZone().containsKey("FR02"));
+        }
+    }
+
+    @Nested
+    class FrenchAggregationWithoutExpectedSeries {
+        @Test
+        void shouldNotRequireSeriesWhenCapacityIsZero() {
+            StudyEntity study = createStudy(
+                    createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 0)),
+                    createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", 100)),
+                    createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION, createTech("FR", "solar pv", "FR01", "utility", 100.0))
+            );
+
+            var dto = assertDoesNotThrow(() -> getGroupPayload(service.assembleResProperties(study), "FR", "solar pv"));
+
+            assertTrue(dto.frAggregation().seriesByZoneAndTech().isEmpty());
+            verifyNoInteractions(nasFileService);
+        }
+
+        @Test
+        void shouldNotRequireSeriesForTechnologyAtZeroPercent() throws IOException {
+            preparePhysicalFile(DEFAULT_TRAJECTORY, "solar_pv/solar_pv/solar_pv_FR01_utility_2030_2031.csv");
+            when(nasFileService.readAndSaveMatrixToNas(any(), eq(OUTPUT_DIR), any(), anyBoolean())).thenReturn("fr_solar.arrow");
+
+            StudyEntity study = createStudy(
+                    createTrajectory(TrajectoryType.RES_LOAD, DEFAULT_TRAJECTORY),
+                    createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 1000)),
+                    createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", 100)),
+                    createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION, createTech("FR", "solar pv", "FR01", "utility", 100.0)),
+                    createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION, createTech("FR", "solar pv", "FR01", "rooftop", 0.0))
+            );
+
+            var aggregation = assertDoesNotThrow(() -> getGroupPayload(service.assembleResProperties(study), "FR", "solar pv")).frAggregation();
+
+            assertEquals(0.0, aggregation.techWeightsByZone().get("FR01").get("rooftop"));
+            assertEquals(Map.of("utility", "fr_solar.arrow"), aggregation.seriesByZoneAndTech().get("FR01"));
+        }
+
+        @Test
+        void shouldStillFailWhenPositiveTechnologyHasNoSeries() {
+            StudyEntity study = createStudy(
+                    createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 1000)),
+                    createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", 100)),
+                    createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION, createTech("FR", "solar pv", "FR01", "utility", 100.0))
+            );
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+
+            assertTrue(ex.getMessage().contains("No load-factor series found"));
         }
     }
 

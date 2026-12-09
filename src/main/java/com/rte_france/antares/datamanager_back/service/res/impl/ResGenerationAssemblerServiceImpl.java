@@ -194,10 +194,12 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
                     groupKey, clusterName, installedPower, context.techDistributions(), context.zonalDistributions(), context.frLookup()
             );
             return new ResClusterGenerationDto(clusterProperties, Collections.emptyList(), frAggregation);
-        } else {
-            var seriesPath = resolveIndexedSingleSeries(context.area(), groupKey, clusterName, context.nonFrLookup());
-            return new ResClusterGenerationDto(clusterProperties, List.of(seriesPath), null);
         }
+        if (!ResDomainRules.isSeriesExpected(installedPower)) {
+            return new ResClusterGenerationDto(clusterProperties, Collections.emptyList(), null);
+        }
+        var seriesPath = resolveIndexedSingleSeries(context.area(), groupKey, clusterName, context.nonFrLookup());
+        return new ResClusterGenerationDto(clusterProperties, List.of(seriesPath), null);
     }
 
     private ResFrAggregationDto buildFrAggregation(
@@ -218,7 +220,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
         technologyDistributions.stream()
                 .filter(entity -> normalizedGroup.equals(normalizeGroup(entity.getGroupe())))
                 .filter(entity -> cluster.equalsIgnoreCase(entity.getCluster()))
-                .forEach(entity -> processTechnologyEntity(entity, normalizedGroup, cluster, accumulator, frLookup));
+                .forEach(entity -> processTechnologyEntity(entity, normalizedGroup, cluster, installedPower, accumulator, frLookup));
 
         if (installedPower > 0d) {
             validateTechnologyCoefficientSums(normalizedGroup, cluster, accumulator.techWeightsByZone());
@@ -284,6 +286,7 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
             ResTechnologyDistributionEntity entity,
             String normalizedGroup,
             String cluster,
+            double installedPower,
             FrAggregationAccumulator accumulator,
             SeriesLookup<String> frLookup
     ) {
@@ -298,6 +301,11 @@ public class ResGenerationAssemblerServiceImpl implements ResGenerationAssembler
         var weight = normalizeWeight(entity.getCapacityByYear(), "technology", zone, entity.getPecdTechnology());
 
         accumulator.techWeightsByZone().computeIfAbsent(zone, k -> new LinkedHashMap<>()).put(technology, weight);
+
+        // series are not needed for a cluster with IP = 0 or a technology at 0%
+        if (!ResDomainRules.isSeriesExpected(installedPower) || !ResDomainRules.isSeriesExpected(weight)) {
+            return;
+        }
 
         var arrowPath = resolveIndexedFrSeries(zone, normalizedGroup, cluster, technology, frLookup);
         accumulator.seriesByZoneAndTech().computeIfAbsent(zone, k -> new LinkedHashMap<>()).put(technology, arrowPath);

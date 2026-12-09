@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -579,6 +580,44 @@ public class ResCoherenceCheckServiceTest {
         entity.setCluster(cluster);
         trajectory.getResClusterCapacityEntities().add(entity);
         return trajectory;
+    }
+
+    private void stubAttachedIp(String area, String groupe, String cluster, BigDecimal capacity) {
+        TrajectoryEntity ip = createIPTrajectoryWithData(area, null, groupe, cluster);
+        ip.getResClusterCapacityEntities().getFirst().setCapacityByYear(capacity);
+        when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_CAPACITY.name(), studyId)).thenReturn(List.of(ip));
+    }
+
+    private TrajectoryEntity arrangeLfAndDtWithMissingFiles(double dtShare) {
+        when(antaresDataManagerProperties.getNasDirectory()).thenReturn("/tmp/nas");
+        when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
+
+        List<TrajectoryEntity> lfTrajectories = new ArrayList<>();
+        TrajectoryEntity lf = createLFTrajectory("FR", "wind");
+        lf.setFileName("test_lf");
+        lf.setHorizon("2030");
+        lfTrajectories.add(lf);
+        lfTrajectories.add(createLFTrajectory("FR", null));
+        lfTrajectories.add(createLFTrajectory("OTHERS", null));
+        lfTrajectories.add(createLFTrajectory("OTHERS", "wind"));
+
+        TrajectoryEntity dtWithoutTech = createTDTrajectoryWithData("FR", null, "wind", "C1");
+        TrajectoryEntity dtBeingImported = createTDTrajectoryWithData("FR", "wind", "wind", "C1");
+        dtBeingImported.setHorizon("2030");
+        dtWithoutTech.getResTechnologyDistributionCapacityEntities().getFirst().setCapacityByYear(dtShare);
+        dtBeingImported.getResTechnologyDistributionCapacityEntities().getFirst().setCapacityByYear(dtShare);
+
+        when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_LOAD.name(), studyId)).thenReturn(lfTrajectories);
+        when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(), studyId))
+                .thenReturn(new ArrayList<>(List.of(dtWithoutTech, dtBeingImported)));
+        return dtBeingImported;
+    }
+
+    private TrajectoryEntity createIpBeingImported(BigDecimal capacity) {
+        TrajectoryEntity ip = createIPTrajectoryWithData("FR", "wind", "wind", "C1");
+        ip.setHorizon("2030");
+        ip.getResClusterCapacityEntities().getFirst().setCapacityByYear(capacity);
+        return ip;
     }
 
     private TrajectoryEntity createTDTrajectory(String area, String technology) {
@@ -2081,6 +2120,49 @@ public class ResCoherenceCheckServiceTest {
              }
 
              @Test
+             @DisplayName("should not require LF file for an IP cluster with zero capacity")
+             void shouldNotRequireLfFileForIpClusterWithZeroCapacity() {
+                 // Arrange
+                 when(antaresDataManagerProperties.getNasDirectory()).thenReturn("/tmp/nas");
+                 when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
+
+                 TrajectoryEntity ipTrajectory = createIPTrajectoryWithData("FR", "wind", "wind", "C1");
+                 ipTrajectory.setHorizon("2030");
+                 ipTrajectory.getResClusterCapacityEntities().getFirst().setCapacityByYear(BigDecimal.ZERO);
+
+                 List<TrajectoryEntity> lfTrajectories = new ArrayList<>();
+                 lfTrajectories.add(createLFTrajectory("FR", "wind"));
+                 lfTrajectories.add(createLFTrajectory("OTHERS", "wind"));
+
+                 // Act & Assert - same scenario as the missing-file one, but nothing is expected for a zero capacity
+                 assertDoesNotThrow(() -> resCoherenceCheckService.validateIPLFFilesCoherence(
+                         List.of(ipTrajectory), ipTrajectory, lfTrajectories
+                 ));
+             }
+
+             @Test
+             @DisplayName("should still require LF file for an IP cluster with positive capacity")
+             void shouldRequireLfFileForIpClusterWithPositiveCapacity() {
+                 // Arrange
+                 when(antaresDataManagerProperties.getNasDirectory()).thenReturn("/tmp/nas");
+                 when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
+
+                 TrajectoryEntity ipTrajectory = createIPTrajectoryWithData("FR", "wind", "wind", "C1");
+                 ipTrajectory.setHorizon("2030");
+                 ipTrajectory.getResClusterCapacityEntities().getFirst().setCapacityByYear(BigDecimal.TEN);
+                 List<TrajectoryEntity> ipTrajectories = List.of(ipTrajectory);
+
+                 List<TrajectoryEntity> lfTrajectories = new ArrayList<>();
+                 lfTrajectories.add(createLFTrajectory("FR", "wind"));
+                 lfTrajectories.add(createLFTrajectory("OTHERS", "wind"));
+
+                 // Act & Assert
+                 assertThrows(BusinessException.class, () -> resCoherenceCheckService.validateIPLFFilesCoherence(
+                         ipTrajectories, ipTrajectory, lfTrajectories
+                 ));
+             }
+
+             @Test
              @DisplayName("should extract correct available technologies from LF trajectories")
              void shouldExtractCorrectAvailableTechnologies() {
                  // Arrange
@@ -2504,6 +2586,7 @@ public class ResCoherenceCheckServiceTest {
            @DisplayName("should succeed with complete combinations and file validation (file exists)")
            void shouldSucceedWithCompleteAndFileExists() {
                // Arrange
+               stubAttachedIp("FR", "wind", "C1", BigDecimal.TEN);
                when(antaresDataManagerProperties.getNasDirectory()).thenReturn("/tmp/nas");
                when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
 
@@ -2537,6 +2620,7 @@ public class ResCoherenceCheckServiceTest {
            @DisplayName("should fail validation when DT files missing from LF")
            void shouldFailWhenDTFilesMissing() {
                // Arrange
+               stubAttachedIp("FR", "wind", "C1", BigDecimal.TEN);
                when(antaresDataManagerProperties.getNasDirectory()).thenReturn("/tmp/nas");
                when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
 
@@ -2631,6 +2715,7 @@ public class ResCoherenceCheckServiceTest {
            @DisplayName("should validate with multiple DT technologies in file validation")
            void shouldValidateMultipleDTTechnologies() {
                // Arrange
+               stubAttachedIp("FR", "wind", "C1", BigDecimal.TEN);
                when(antaresDataManagerProperties.getNasDirectory()).thenReturn("/tmp/nas");
                when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
 
@@ -2713,6 +2798,7 @@ public class ResCoherenceCheckServiceTest {
            @DisplayName("should extract DT keys with PECD info correctly")
            void shouldExtractDTKeysWithPECDCorrectly() {
                // Arrange
+               stubAttachedIp("FR", "wind", "C1", BigDecimal.TEN);
                when(antaresDataManagerProperties.getNasDirectory()).thenReturn("/tmp/nas");
                when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
 
@@ -2794,6 +2880,7 @@ public class ResCoherenceCheckServiceTest {
            @DisplayName("should throw exception with proper error message for missing files")
            void shouldThrowExceptionWithProperErrorMessage() {
                // Arrange
+               stubAttachedIp("FR", "wind", "C1", BigDecimal.TEN);
                when(antaresDataManagerProperties.getNasDirectory()).thenReturn("/tmp/nas");
                when(antaresDataManagerProperties.getTrajectoryFilePath()).thenReturn("trajectories");
 
@@ -2872,6 +2959,73 @@ public class ResCoherenceCheckServiceTest {
 
             // Act & Assert
             assertDoesNotThrow(() -> resCoherenceCheckService.validateLFDTCoherence(studyId, lfBeingImported));
+        }
+
+        @Test
+        @DisplayName("should not require LF file for a DT row at 0%")
+        void shouldNotRequireLfFileForDtRowAtZeroPercent() {
+            // Arrange
+            stubAttachedIp("FR", "wind", "C1", BigDecimal.TEN);
+            TrajectoryEntity dtBeingImported = arrangeLfAndDtWithMissingFiles(0.0);
+
+            // Act & Assert
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateLFDTCoherence(studyId, dtBeingImported));
+        }
+
+        @Test
+        @DisplayName("should not require LF file for a DT row of a cluster with zero capacity")
+        void shouldNotRequireLfFileForDtRowOfClusterWithZeroCapacity() {
+            // Arrange
+            stubAttachedIp("FR", "wind", "C1", BigDecimal.ZERO);
+            TrajectoryEntity dtBeingImported = arrangeLfAndDtWithMissingFiles(100.0);
+
+            // Act & Assert
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateLFDTCoherence(studyId, dtBeingImported));
+        }
+
+        @Test
+        @DisplayName("should not require LF file for a DT row when no IP is attached")
+        void shouldNotRequireLfFileForDtRowWhenNoIpIsAttached() {
+            // Arrange
+            TrajectoryEntity dtBeingImported = arrangeLfAndDtWithMissingFiles(100.0);
+
+            // Act & Assert
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateLFDTCoherence(studyId, dtBeingImported));
+        }
+
+        @Test
+        @DisplayName("should require LF file for a DT row above 0% of a cluster with positive capacity")
+        void shouldRequireLfFileForPositiveDtRowOfClusterWithPositiveCapacity() {
+            // Arrange
+            stubAttachedIp("FR", "wind", "C1", BigDecimal.TEN);
+            TrajectoryEntity dtBeingImported = arrangeLfAndDtWithMissingFiles(100.0);
+
+            // Act & Assert
+            assertThrows(BusinessException.class,
+                    () -> resCoherenceCheckService.validateLFDTCoherence(studyId, dtBeingImported));
+        }
+
+        @Test
+        @DisplayName("should recheck LF/DT files when an IP with positive capacity is imported last")
+        void shouldRecheckLfDtFilesWhenIpWithPositiveCapacityIsImportedLast() {
+            // Arrange
+            arrangeLfAndDtWithMissingFiles(100.0);
+            TrajectoryEntity ipBeingImported = createIpBeingImported(BigDecimal.TEN);
+
+            // Act & Assert
+            assertThrows(BusinessException.class,
+                    () -> resCoherenceCheckService.validateLFDTCoherence(studyId, ipBeingImported));
+        }
+
+        @Test
+        @DisplayName("should not require LF files when an IP with zero capacity is imported last")
+        void shouldNotRequireLfDtFilesWhenIpWithZeroCapacityIsImportedLast() {
+            // Arrange
+            arrangeLfAndDtWithMissingFiles(100.0);
+            TrajectoryEntity ipBeingImported = createIpBeingImported(BigDecimal.ZERO);
+
+            // Act & Assert
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateLFDTCoherence(studyId, ipBeingImported));
         }
     }
 

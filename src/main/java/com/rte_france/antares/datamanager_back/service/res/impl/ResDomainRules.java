@@ -28,6 +28,11 @@ final class ResDomainRules {
         return AreaNaming.containsArea(ZONAL_AREAS, area);
     }
 
+    // A cluster with IP capacity = 0 or techno distribution = 0% is not required to have TS
+    static boolean isSeriesExpected(Number capacityOrShare) {
+        return capacityOrShare == null || capacityOrShare.doubleValue() > 0d;
+    }
+
     static String extractBaseArea(String token) {
         int i = token.length() - 1;
 
