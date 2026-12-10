@@ -127,7 +127,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
     private final ThermalControlService thermalControlService;
 
     private final ThermalSpecificFileProcessorService thermalSpecificProcessorService;
-    
+
     private final ThermalEconomicCostAndRateService thermalEconomicCostAndRateService;
 
     private final LoadFileProcessorService loadFileProcessorService;
@@ -698,6 +698,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
                 TrajectoryType.NUCLEAR_FR_TS_ERP,
                 TrajectoryType.NUCLEAR_FR_TS_LONG_TERM,
                 TrajectoryType.NUCLEAR_FR_TS_SMR,
+                TrajectoryType.P2G_CAPACITY_COST,
                 TrajectoryType.SETTINGS,
                 TrajectoryType.FLOWBASED,
                 TrajectoryType.SCENARIO_BUILDER,
@@ -774,7 +775,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
                 hydroCoherenceCheckService.validateHydroTechnicalParametersCoherence(studyId, trajectory, hydroType);
             }
         }
-        
+
         if (TrajectoryType.LOAD_ME.name().equals(trajectoryType)) {
             validateLoadMeAreasAgainstAreaMe(trajectory, studyId);
         }
@@ -1188,7 +1189,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
-        
+
         loadMeTrajectory.setLoadEntities(loadEntities);
         return trajectoryRepository.save(loadMeTrajectory);
     }
@@ -1276,7 +1277,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
                     .build();
         }
 
-        // Filter load me file against area me name 
+        // Filter load me file against area me name
         Map<String, String> loadFiles = loadsFileWithAreas.entrySet().stream()
                 .filter(entry -> AreaNaming.hasArea(areaMeNames, entry.getValue()))
                 .collect(Collectors.toMap(
@@ -1292,7 +1293,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
-        
+
         return loadFiles;
     }
 
@@ -1455,12 +1456,12 @@ public class TrajectoryServiceImpl implements TrajectoryService {
      */
     private boolean isValidTrajectoryFile(Path path, TrajectoryType trajectoryType) {
         String fileName = path.getFileName().toString().toLowerCase();
-        
+
         // Reject temporary Excel files (locked files starting with ~$)
         if (fileName.startsWith("~$")) {
             return false;
         }
-        
+
         boolean isXlsx = fileName.endsWith(".xlsx");
 
         return switch (trajectoryType) {
