@@ -296,6 +296,41 @@ class TrajectoryServiceImplTest {
     }
 
     @Test
+    void linkTrajectoryToStudy_replacesPreviousP2gCapacityCostVersion() throws IOException {
+        Integer studyId = 10;
+        var oldTrajectory = TrajectoryEntity.builder()
+                .id(1)
+                .type(TrajectoryType.P2G_CAPACITY_COST.name())
+                .build();
+        var existingLink = StudyTrajectoryEntity.builder()
+                .trajectory(oldTrajectory)
+                .build();
+        var study = StudyEntity.builder()
+                .id(studyId)
+                .studyTrajectoryEntities(new HashSet<>(Set.of(existingLink)))
+                .build();
+        var newTrajectory = TrajectoryEntity.builder()
+                .id(2)
+                .type(TrajectoryType.P2G_CAPACITY_COST.name())
+                .warningMessages(new HashSet<>())
+                .build();
+        when(studyRepository.findById(studyId)).thenReturn(Optional.of(study));
+        when(trajectoryRepository.findById(2)).thenReturn(Optional.of(newTrajectory));
+        when(userService.getCurrentUserDetails()).thenReturn(UserInfoDto.builder().nni("user").build());
+        when(studyTrajectoryRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TrajectoryEntity result = trajectoryService.linkTrajectoryToStudy(
+                2, studyId, TrajectoryType.P2G_CAPACITY_COST);
+
+        assertSame(newTrajectory, result);
+        verify(studyTrajectoryRepository).delete(existingLink);
+        var linkCaptor = ArgumentCaptor.forClass(StudyTrajectoryEntity.class);
+        verify(studyTrajectoryRepository).save(linkCaptor.capture());
+        assertEquals(2, linkCaptor.getValue().getId().getTrajectoryId());
+        assertEquals(studyId, linkCaptor.getValue().getId().getScenarioId());
+    }
+
+    @Test
     void linkTrajectoryToStudy_validatesSavedFlowbasedBeforeReplacing() throws IOException {
         var nodes = List.of(FlowbasedVirtualNodesEntity.builder().name("z_Nos_nl").build());
         var areas = List.of(FlowbasedAreaEntity.builder().area("FR").build());

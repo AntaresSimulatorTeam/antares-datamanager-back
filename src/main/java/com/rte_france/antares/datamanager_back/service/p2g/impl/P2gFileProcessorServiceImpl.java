@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -102,6 +103,7 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
     );
 
     @Override
+    @Transactional(rollbackFor = IOException.class)
     public TrajectoryEntity processCapacityP2gFile(
             String trajectoryToUse,
             String horizon,
@@ -138,8 +140,15 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
                     .build();
         }
 
+
         // Sauvegarder uniquement si validation OK
-        return trajectoryRepository.save(trajectory);
+        TrajectoryEntity savedTrajectory = trajectoryRepository.save(trajectory);
+        trajectoryService.linkTrajectoryToStudy(
+                savedTrajectory.getId(),
+                studyId,
+                TrajectoryType.P2G_CAPACITY_COST
+        );
+        return savedTrajectory;
     }
 
     private void processCapacityAndParameters(Workbook workbook, TrajectoryEntity trajectory, String trajectoryToUse, String horizon, Integer studyId) {
@@ -495,4 +504,3 @@ public class P2gFileProcessorServiceImpl implements P2gFileProcessorService {
     }
     
 }
-
