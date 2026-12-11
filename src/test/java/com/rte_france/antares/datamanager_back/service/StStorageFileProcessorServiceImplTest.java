@@ -1462,6 +1462,10 @@ class StStorageFileProcessorServiceImplTest {
 
         assertThat(trajectory.getStStorageEntities()).extracting(StStorageEntity::getArea)
                 .containsExactlyInAnyOrder("FR", "DE");
+        verify(trajectoryRepository).findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
+                anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(trajectoryRepository).save(any());
+        verifyNoMoreInteractions(trajectoryRepository);
     }
 
     private com.rte_france.antares.datamanager_back.repository.model.AreaEntity area(String name) {
