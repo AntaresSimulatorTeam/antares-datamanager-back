@@ -1450,102 +1450,22 @@ class StStorageFileProcessorServiceImplTest {
     }
 
     @Test
-    void shouldSkipExistingAreasWhenAreaParamIsOthers() throws IOException {
-        String horizon = "2029-2030";
-        String technology = "EV";
-        String trajectoryToUse = "cluster_ev_test";
-
-        Path xlsx = createWorkbookWithAreas(horizon.split("-")[1], "FR", "DE");
-        placeInClusters(xlsx, technology, trajectoryToUse + ".xlsx");
-
-        when(areaRepository.findAllByStudyId(anyInt(), eq(TrajectoryType.AREA.toString())))
-                .thenReturn(List.of(area("FR"), area("DE")));
-        when(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(1, TrajectoryType.STS.name(), technology))
-                .thenReturn(List.of("fr"));
-        when(userService.getCurrentUserDetails()).thenReturn(new UserInfoDto() {{
-            setNni("TEST_NNI");
-        }});
-        when(trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
-                anyString(), anyString(), anyString(), anyString(), anyString()))
-                .thenReturn(Optional.empty());
-        when(trajectoryRepository.save(any())).thenAnswer((Answer<TrajectoryEntity>) inv -> inv.getArgument(0));
-
-        TrajectoryEntity trajectory = service.processStStorageFile(trajectoryToUse, horizon, 1, false, "OTHERS", technology);
-
-        assertThat(trajectory.getStStorageEntities()).hasSize(1);
-        assertThat(trajectory.getStStorageEntities()).singleElement()
-                .satisfies(storage -> {
-                    assertThat(storage.getArea()).isEqualTo("DE");
-                    assertThat(storage.getName()).isEqualTo("cluster2");
-                });
-    }
-
-    @Test
-    void shouldCreateNewOthersVersionWhenASkippedAreaIsNoLongerCovered() throws IOException {
-        TrajectoryEntity first = importOthersEvWithFrCovered();
-        when(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(1, TrajectoryType.STS.name(), "EV"))
-                .thenReturn(List.of());
-
-        TrajectoryEntity second = service.processStStorageFile("cluster_ev_test", "2029-2030", 1, false, "OTHERS", "EV");
-
-        assertThat(second.getVersion()).isEqualTo(first.getVersion() + 1);
-        assertThat(second.getStStorageEntities()).extracting(StStorageEntity::getArea).containsExactlyInAnyOrder("FR", "DE");
-    }
-
-    @Test
-    void shouldRejectUnchangedOthersImportWhenNoNewAreaIsAvailable() throws IOException {
-        importOthersEvWithFrCovered();
-
-        assertThatThrownBy(() -> service.processStStorageFile("cluster_ev_test", "2029-2030", 1, false, "OTHERS", "EV"))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("File already processed");
-    }
-
-    // Imports an OTHERS EV file (FR, DE) while FR is covered, so only DE is stored
-    private TrajectoryEntity importOthersEvWithFrCovered() throws IOException {
+    void shouldImportEveryStudyAreaWhenAreaParamIsOthers() throws IOException {
+        // The choice between a specific trajectory and OTHERS is made at generation, so the import keeps every area
         Path xlsx = createWorkbookWithAreas("2030", "FR", "DE");
         placeInClusters(xlsx, "EV", "cluster_ev_test.xlsx");
         when(areaRepository.findAllByStudyId(anyInt(), eq(TrajectoryType.AREA.toString())))
                 .thenReturn(List.of(area("FR"), area("DE")));
-        when(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(1, TrajectoryType.STS.name(), "EV"))
-                .thenReturn(List.of("FR"));
-        when(trajectoryRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        TrajectoryEntity first = service.processStStorageFile("cluster_ev_test", "2029-2030", 1, false, "OTHERS", "EV");
-        assertThat(first.getStStorageEntities()).extracting(StStorageEntity::getArea).containsExactly("DE");
-        when(trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
-                anyString(), anyString(), anyString(), anyString(), anyString()))
-                .thenReturn(Optional.of(first));
-        return first;
-    }
-
-    @Test
-    void shouldRejectOthersImportWhenAllStudyAreasAreAlreadyCovered() throws IOException {
-        Path xlsx = createValidWorkbook("2030", false);
-        placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
-        when(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(1, TrajectoryType.STS.name(), "battery"))
-                .thenReturn(List.of("FR"));
-
-        assertThatThrownBy(() -> service.processStStorageFile(
-                "cluster_battery_test", "2029-2030", 1, false, "OTHERS", "battery"))
-                .isInstanceOfSatisfying(BusinessException.class, exception -> {
-                    assertThat(exception.getMessage()).contains("No new STS areas to import");
-                    assertThat(exception.getErrorMessageArguments()).containsExactly("cluster_battery_test.xlsx");
-                });
-        verify(trajectoryRepository, never()).save(any());
-    }
-
-    @Test
-    void shouldNotQueryExistingStsAreasForSpecificAreaImport() throws IOException {
-        Path xlsx = createValidWorkbook("2030", false);
-        placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
         when(trajectoryRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        TrajectoryEntity trajectory = service.processStStorageFile(
-                "cluster_battery_test", "2029-2030", 1, false, "FR", "battery");
+        TrajectoryEntity trajectory = service.processStStorageFile("cluster_ev_test", "2029-2030", 1, false, "OTHERS", "EV");
 
-        assertThat(trajectory.getStStorageEntities()).singleElement()
-                .satisfies(storage -> assertThat(storage.getArea()).isEqualTo("FR"));
-        verify(trajectoryRepository, never()).findStStorageAreasByStudyIdAndTypeAndTechnology(anyInt(), anyString(), anyString());
+        assertThat(trajectory.getStStorageEntities()).extracting(StStorageEntity::getArea)
+                .containsExactlyInAnyOrder("FR", "DE");
+        verify(trajectoryRepository).findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
+                anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(trajectoryRepository).save(any());
+        verifyNoMoreInteractions(trajectoryRepository);
     }
 
     private com.rte_france.antares.datamanager_back.repository.model.AreaEntity area(String name) {

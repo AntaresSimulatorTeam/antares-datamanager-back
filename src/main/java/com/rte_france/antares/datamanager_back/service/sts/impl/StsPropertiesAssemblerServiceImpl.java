@@ -76,7 +76,8 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
             return Collections.emptyMap();
         }
 
-        return assembleStsTrajectories(studyEntity, stsTrajectories, false);
+        associateStStorageEntities(stsTrajectories);
+        return assembleStsStorages(studyEntity, preferSpecificOverOthers(stsTrajectories), false);
     }
 
     @Override
@@ -95,21 +96,58 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
             return Collections.emptyMap();
         }
 
-        return assembleStsTrajectories(studyEntity, List.of(stsMeTrajectory), true);
+        List<TrajectoryEntity> stsMeTrajectories = List.of(stsMeTrajectory);
+        associateStStorageEntities(stsMeTrajectories);
+        return assembleStsStorages(studyEntity, storagesOf(stsMeTrajectories), true);
     }
 
-    private Map<AreaClusterKey, StsGenerationDTO> assembleStsTrajectories(
-            StudyEntity studyEntity,
-            List<TrajectoryEntity> trajectories,
-            boolean isMe
-    ) {
-        associateStStorageEntities(trajectories);
+    // For the same techno and area, a specific STS trajectory wins over OTHERS at genration time
+    private static List<StStorageEntity> preferSpecificOverOthers(List<TrajectoryEntity> trajectories) {
+        Set<TechnologyArea> coveredBySpecific = trajectories.stream()
+                .filter(t -> !isOthers(t.getArea()) && AreaNaming.trimName(t.getArea()) != null && t.getTechnology() != null)
+                .map(t -> TechnologyArea.of(t.getTechnology(), t.getArea()))
+                .collect(Collectors.toSet());
+        List<StStorageEntity> selected = new ArrayList<>();
+        for (TrajectoryEntity trajectory : trajectories) {
+            for (StStorageEntity storage : storagesOf(List.of(trajectory))) {
+                if (!isCoveredOthersStorage(trajectory, storage, coveredBySpecific)) {
+                    selected.add(storage);
+                }
+            }
+        }
+        return selected;
+    }
 
-        List<StStorageEntity> eligibleEntities = trajectories.stream()
+    private static boolean isCoveredOthersStorage(TrajectoryEntity trajectory, StStorageEntity storage,
+                                                  Set<TechnologyArea> coveredBySpecific) {
+        return isOthers(trajectory.getArea())
+                && trajectory.getTechnology() != null
+                && AreaNaming.trimName(storage.getArea()) != null
+                && coveredBySpecific.contains(TechnologyArea.of(trajectory.getTechnology(), storage.getArea()));
+    }
+
+    // (techno, area) pair compared with case insensitivity
+    private record TechnologyArea(String technology, AreaKey area) {
+        static TechnologyArea of(String technology, String areaName) {
+            return new TechnologyArea(technology.trim().toLowerCase(Locale.ROOT), AreaKey.of(areaName));
+        }
+    }
+
+    private static List<StStorageEntity> storagesOf(List<TrajectoryEntity> trajectories) {
+        return trajectories.stream()
                 .map(TrajectoryEntity::getStStorageEntities)
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private Map<AreaClusterKey, StsGenerationDTO> assembleStsStorages(
+            StudyEntity studyEntity,
+            List<StStorageEntity> storages,
+            boolean isMe
+    ) {
+        List<StStorageEntity> eligibleEntities = storages.stream()
                 .filter(StsPropertiesAssemblerServiceImpl::hasClusterIdentity)
                 .filter(StsPropertiesAssemblerServiceImpl::hasCapacity)
                 .toList();
@@ -118,13 +156,9 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
             requireAllowOverflow(eligibleEntities);
         }
 
-        List<StorageConstraintsContext> contexts = isMe ? List.of() : buildStorageConstraintsContext(studyEntity);
+        List<StorageConstraintsContext> contexts = isMe ? List.of() : buildStorageConstraintsContext(storages);
 
-        Set<AreaKey> allAreas = AreaNaming.toAreaKeys(trajectories.stream()
-                .map(TrajectoryEntity::getStStorageEntities)
-                .filter(Objects::nonNull)
-                .flatMap(Collection::stream)
-                .filter(Objects::nonNull)
+        Set<AreaKey> allAreas = AreaNaming.toAreaKeys(storages.stream()
                 .filter(s -> Boolean.TRUE.equals(s.getConstraintsFlag()))
                 .map(StStorageEntity::getArea)
                 .toList());
@@ -635,31 +669,27 @@ public class StsPropertiesAssemblerServiceImpl implements StsGenerationAssembler
     ) {}
 
     /**
-     * Builds the list of {@link StorageConstraintsContext} for all STS storage entities
+     * Builds the list of {@link StorageConstraintsContext} for the selected STS storage entities
      * that have constraints enabled, a valid constraints file, and non-empty parameter names.
+     * Takes only the selected storages. Ex: specific FR Battery + OTHERS Battery with FR -> OTHERS FR lines are skipped.
      */
-    private List<StorageConstraintsContext> buildStorageConstraintsContext(StudyEntity studyEntity) {
+    private List<StorageConstraintsContext> buildStorageConstraintsContext(List<StStorageEntity> storages) {
         Path basePath = buildStsConstraintsBasePath();
 
-        return studyEntity.getTrajectories().stream()
-                .filter(Objects::nonNull)
-                .filter(t -> TrajectoryType.STS.name().equals(t.getType()))
-                .flatMap(t -> t.getStStorageEntities().stream()
-                        .filter(Objects::nonNull)
-                        .filter(s -> Boolean.TRUE.equals(s.getConstraintsFlag()))
-                        .filter(s -> s.getConstraintsPath() != null)
-                        .filter(StsPropertiesAssemblerServiceImpl::hasClusterIdentity)
-                        .map(storage -> {
-                            Path file = basePath.resolve(storage.getConstraintsPath()).normalize();
-                            Set<String> params = Optional.ofNullable(storage.getParameters())
-                                    .orElse(List.of())
-                                    .stream()
-                                    .map(StConstraintsParameterEntity::getName)
-                                    .filter(Objects::nonNull)
-                                    .collect(Collectors.toSet());
-                            return new StorageConstraintsContext(storage, file, params, t.getArea());
-                        })
-                )
+        return storages.stream()
+                .filter(s -> Boolean.TRUE.equals(s.getConstraintsFlag()))
+                .filter(s -> s.getConstraintsPath() != null)
+                .filter(StsPropertiesAssemblerServiceImpl::hasClusterIdentity)
+                .map(storage -> {
+                    Path file = basePath.resolve(storage.getConstraintsPath()).normalize();
+                    Set<String> params = Optional.ofNullable(storage.getParameters())
+                            .orElse(List.of())
+                            .stream()
+                            .map(StConstraintsParameterEntity::getName)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet());
+                    return new StorageConstraintsContext(storage, file, params, storage.getTrajectory().getArea());
+                })
                 .filter(ctx -> {
                     if (!Files.exists(ctx.file())) {
                         log.warn("Constraints file not found, skipping: {}", ctx.file());

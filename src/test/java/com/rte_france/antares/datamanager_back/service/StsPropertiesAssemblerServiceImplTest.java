@@ -1613,6 +1613,71 @@ class StsPropertiesAssemblerServiceImplTest {
         assertThat(stsPropertiesAssemblerService.assembleStsProperties(study)).containsOnlyKeys(AreaClusterKey.of("FR", "S1"));
     }
 
+    @Test
+    void assembleStsProperties_ShouldPreferSpecificOverOthersForSameTechnologyAndArea() {
+        StudyEntity study = studyWith(
+                stsTrajectory("battery", "FR", storage("FR", "specific")),
+                stsTrajectory("battery", "OTHERS", storage("FR", "others"), storage("DE", "others")));
+
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+
+        assertThat(result).containsOnlyKeys(AreaClusterKey.of("FR", "specific"), AreaClusterKey.of("DE", "others"));
+    }
+
+    @Test
+    void assembleStsProperties_ShouldKeepOthersAreaCoveredByAnotherTechnology() {
+        StudyEntity study = studyWith(
+                stsTrajectory("battery", "FR", storage("FR", "specific")),
+                stsTrajectory("dsr", "OTHERS", storage("FR", "others")));
+
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+
+        assertThat(result).containsOnlyKeys(AreaClusterKey.of("FR", "specific"), AreaClusterKey.of("FR", "others"));
+    }
+
+    @Test
+    void assembleStsProperties_ShouldMatchSpecificAndOthersIgnoringCase() {
+        StudyEntity study = studyWith(
+                stsTrajectory("Battery", "fr", storage("fr", "specific")),
+                stsTrajectory("battery", "others", storage("FR", "others")));
+
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+
+        assertThat(result).containsOnlyKeys(AreaClusterKey.of("FR", "specific"));
+    }
+
+    @Test
+    void assembleStsProperties_ShouldNotGenerateConstraintsOfSkippedOthersStorage() throws Exception {
+        Path stsDir = tempDir.resolve("trajectories").resolve("sts");
+        Files.createDirectories(stsDir);
+        Files.createFile(stsDir.resolve("Additional-constraints.xlsx"));
+        // Same cluster name as the specific one, so its constraints would land on the specific cluster
+        StStorageEntity skippedOthers = constrainedStorage(41, "FR", "cluster", "daily_cluster_fr");
+        StudyEntity study = studyWith(
+                stsTrajectory("battery", "FR", storage("FR", "cluster")),
+                stsTrajectory("battery", "OTHERS", skippedOthers));
+
+        Map<AreaClusterKey, StsGenerationDTO> result = stsPropertiesAssemblerService.assembleStsProperties(study);
+
+        assertThat(result).containsOnlyKeys(AreaClusterKey.of("FR", "cluster"));
+        assertThat(result.get(AreaClusterKey.of("FR", "cluster")).getStsConstraintsSeriesList()).isEmpty();
+        assertThat(result.get(AreaClusterKey.of("FR", "cluster")).getConstraintParameters()).isNull();
+        verifyNoInteractions(timeSeriesReader);
+    }
+
+    private static StStorageEntity storage(String area, String name) {
+        return StStorageEntity.builder().allowOverflow(false).area(area).name(name).injection(BigDecimal.ONE).build();
+    }
+
+    private static TrajectoryEntity stsTrajectory(String technology, String area, StStorageEntity... storages) {
+        return TrajectoryEntity.builder().type(TrajectoryType.STS.name()).technology(technology).area(area)
+                .stStorageEntities(List.of(storages)).build();
+    }
+
+    private static StudyEntity studyWith(TrajectoryEntity... trajectories) {
+        return StudyEntity.builder().horizon("2029-2030").trajectories(Set.of(trajectories)).build();
+    }
+
     private static StStorageEntity constrainedStorage(int id, String area, String name, String parameter) {
         StConstraintsParameterEntity param = StConstraintsParameterEntity.builder()
                 .name(parameter).zone(area).variable("injection").operator(">").enabled(true).build();
