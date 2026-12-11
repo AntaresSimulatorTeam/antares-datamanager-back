@@ -108,19 +108,6 @@ public interface TrajectoryRepository extends JpaRepository<TrajectoryEntity, In
     List<String> findAreasByStudyIdAndType(Integer studyId, String type);
 
     @Query("""
-        select distinct storage.area
-        from Trajectory t
-        join t.scenarioEntities s
-        join t.stStorageEntities storage
-        where s.id = :studyId
-          and t.type = :type
-          and lower(t.technology) = lower(:technology)
-          and upper(t.area) <> 'OTHERS'
-    """) // others doesn't count because the import replaces it
-    List<String> findStStorageAreasByStudyIdAndTypeAndTechnology(@Param("studyId") Integer studyId, @Param("type") String type,
-                                                                 @Param("technology") String technology);
-    
-    @Query("""
                 SELECT t FROM Trajectory t
                 JOIN t.scenarioEntities s
                 WHERE s.id = :studyId

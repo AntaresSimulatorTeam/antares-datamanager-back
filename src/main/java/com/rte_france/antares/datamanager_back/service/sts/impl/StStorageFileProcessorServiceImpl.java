@@ -15,7 +15,6 @@ import com.rte_france.antares.datamanager_back.service.sts.StStorageConstraintsF
 import com.rte_france.antares.datamanager_back.service.sts.StStorageFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.sts.StsTsFile;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
-import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import com.rte_france.antares.datamanager_back.util.Utils;
 import com.rte_france.antares.datamanager_back.util.excel_file_validators.columns_enum.StStorageColumns;
@@ -77,13 +76,9 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         List<String> studyAreas = areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString()).stream()
                 .map(AreaEntity::getName)
                 .toList();
-        Set<AreaKey> existingStsAreas = isOthers(areaParam)
-                ? AreaNaming.toAreaKeys(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(studyId, TrajectoryType.STS.name(), technology))
-                : Set.of();
-
         StringBuilder checksumBuilder = new StringBuilder();
         List<StStorageEntity> stStorageEntityList = buildStStorageLines(horizon.split("-")[1],
-                trajectoryFilePath, areaParam, technology, studyAreas, studyId, existingStsAreas, checksumBuilder);
+                trajectoryFilePath, areaParam, technology, studyAreas, studyId, checksumBuilder);
         boolean isSeriesTrue = stStorageEntityList.stream()
                 .anyMatch(entity -> Boolean.TRUE.equals(entity.getSeries()) || Boolean.TRUE.equals(entity.getConstraintsFlag()));
         if (stStorageEntityList.isEmpty()) {
@@ -92,7 +87,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         String checksum = calculateChecksum(checksumBuilder.toString());
         validateOptionalSeriesFiles(stStorageEntityList);
         TrajectoryEntity trajectoryEntity = buildStStorageTrajectory(trajectoryFilePath, horizon, areaParam,
-                technology, isSeriesTrue, checksum, stStorageEntityList);
+                technology, isSeriesTrue, checksum);
         stStorageEntityList.forEach(storage -> storage.setTrajectory(trajectoryEntity));
         trajectoryEntity.setStStorageEntities(stStorageEntityList);
         return trajectoryRepository.save(trajectoryEntity);
@@ -153,13 +148,12 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
 
 
     private TrajectoryEntity buildStStorageTrajectory(Path trajectoryFilePath, String horizon, String areaParam, String technology,
-                                                      Boolean hasSeries, String checksum, List<StStorageEntity> storages) throws IOException {
+                                                      Boolean hasSeries, String checksum) throws IOException {
 
         String createdBy = userService.getCurrentUserDetails() != null ? userService.getCurrentUserDetails().getNni() : UNKNOWN_USER;
         Optional<TrajectoryEntity> existingOpt = trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(getFileNameWithoutExtensionAndWithoutPrefix(trajectoryFilePath.getFileName().toString(), TrajectoryType.STS.name()), TrajectoryType.STS.name(), horizon, areaParam, technology);
 
-        if (existingOpt.isPresent() && checksum.equals(existingOpt.get().getChecksum())
-                && !bringsNewAreas(areaParam, storages, existingOpt.get())) {
+        if (existingOpt.isPresent() && checksum.equals(existingOpt.get().getChecksum())) {
             throw BusinessException.builder()
                     .message("File already processed  with same content : {0}")
                     .errorMessageArguments(List.of(trajectoryFilePath.getFileName().toString()))
@@ -173,22 +167,9 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
         return trajectory;
     }
 
-    // An OTHERS import skips the areas the other trajectories already cover
-    // so we need to check if a new import will bring new areas
-    private static boolean bringsNewAreas(String areaParam, List<StStorageEntity> storages, TrajectoryEntity existing) {
-        if (!isOthers(areaParam)) {
-            return false;
-        }
-        Set<AreaKey> storedAreas = AreaNaming.toAreaKeys(existing.getStStorageEntities().stream()
-                .map(StStorageEntity::getArea)
-                .toList());
-        return storages.stream().anyMatch(storage -> !AreaNaming.hasArea(storedAreas, storage.getArea()));
-    }
-
     private List<StStorageEntity> buildStStorageLines(String horizon, Path trajectoryFilePath,
                                                       String areaParam, String technology, List<String> studyAreas,
-                                                      Integer studyId, Set<AreaKey> existingStsAreas,
-                                                      StringBuilder checksumBuilder) throws IOException {
+                                                      Integer studyId, StringBuilder checksumBuilder) throws IOException {
         List<StStorageEntity> results = new ArrayList<>();
         String trajectoryFileName = trajectoryFilePath.getFileName().toString();
         // Parse additional constraints once and cache by area
@@ -201,7 +182,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             checkMissingColumns(sheet, expectedColumns, trajectoryFileName, TrajectoryType.STS);
 
             var foundStudyArea = processSheetRows(sheet, trajectoryFilePath, areaParam, technology, studyAreas,
-                    studyId, horizon, constraintsParamsCache, results, trajectoryFileName, existingStsAreas, checksumBuilder);
+                    studyId, horizon, constraintsParamsCache, results, trajectoryFileName, checksumBuilder);
 
             // The selected area must be present in the file's 'node' column, except when area is OTHERS.
             validateSelectedAreaPresence(areaParam, results, trajectoryFileName);
@@ -209,13 +190,6 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             if (!foundStudyArea) {
                 throw BusinessException.builder()
                         .message("None of the areas of trajectory AREA are present in STS trajectory " + trajectoryFileName)
-                        .build();
-            }
-            if (isOthers(areaParam) && results.isEmpty()) {
-                throw BusinessException.builder()
-                        .message("No new STS areas to import for trajectory {0}; all study areas are already covered")
-                        .errorMessageArguments(List.of(trajectoryFileName))
-                        .httpStatus(HttpStatus.BAD_REQUEST)
                         .build();
             }
         }
@@ -226,7 +200,6 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
                                      List<String> studyAreas, Integer studyId, String horizon,
                                      Map<String, List<StConstraintsParameterEntity>> constraintsParamsCache,
                                      List<StStorageEntity> results, String trajectoryFileName,
-                                     Set<AreaKey> existingStsAreas,
                                      StringBuilder checksumBuilder) throws IOException {
         boolean foundStudyArea = false;
         boolean constraintsParametersLoaded = false;
@@ -245,10 +218,6 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
                 continue;
             }
             foundStudyArea = true;
-            if (isOthers(areaParam)
-                    && existingStsAreas.contains(AreaKey.of(rowArea))) {
-                continue;
-            }
 
             validateRowFields(row, clusterName, trajectoryFileName, rowArea, horizon);
             Boolean rowConstraintsFlag = getBooleanCell(row, CONSTRAINTS_INDEX);
