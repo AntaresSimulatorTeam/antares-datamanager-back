@@ -559,6 +559,23 @@ public class ResCoherenceCheckServiceTest {
         assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, ipBeingImported));
     }
 
+    @Test
+    @DisplayName("should throw when DT keys are missing in DZ")
+    void shouldThrowWhenDTKeysAreMissingInDZ() {
+        TrajectoryEntity dtBeingImported = createTDTrajectoryWithData("FR", null, "wind", "C1");
+        List<TrajectoryEntity> dtTrajectories = List.of(createTDTrajectory("FR", "wind"));
+        List<TrajectoryEntity> dzTrajectories = List.of(createDZTrajectory("FR", null, "zone1"));
+        when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(), studyId))
+                .thenReturn(dtTrajectories);
+        when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_ZONAL_DISTRIBUTION.name(), studyId))
+                .thenReturn(dzTrajectories);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> resCoherenceCheckService.validateDTDZCoherence(studyId, dtBeingImported));
+
+        assertEquals("Cohérence DT/DZ échouée. Clés manquantes dans Distribution Zonal: {0}", ex.getMessage());
+    }
+
     // Helper methods
 
     private TrajectoryEntity createIPTrajectory(String area, String technology) {
