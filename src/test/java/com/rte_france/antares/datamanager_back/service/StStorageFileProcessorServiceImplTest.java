@@ -674,7 +674,7 @@ class StStorageFileProcessorServiceImplTest {
     void shouldStoreChecksumOfClusterWorkbookOnly() throws Exception {
         IntegrityFixture fixture = importIntegrityFixture();
         assertThat(fixture.trajectory().getChecksum())
-                .isEqualTo(buildExpectedStsChecksum(fixture.trajectory().getStStorageEntities()));
+                .isEqualTo(Utils.computeStsChecksum(fixture.clusters(), "2030", "FR", List.of("FR")));
     }
 
     @Test
@@ -684,8 +684,8 @@ class StStorageFileProcessorServiceImplTest {
         Files.writeString(fixture.constraints().resolve("test.xlsx"), "changed constraints");
         NasFileService nas = mock(NasFileService.class);
         TimeSeriesReader reader = mock(TimeSeriesReader.class);
-        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader);
-        StudyEntity study = StudyEntity.builder().horizon("2029-2030")
+        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader, areaRepository);
+        StudyEntity study = StudyEntity.builder().id(1).horizon("2029-2030")
                 .trajectories(Set.of(fixture.trajectory())).build();
 
         assertThatThrownBy(() -> assembler.assembleStsProperties(study))
@@ -702,8 +702,8 @@ class StStorageFileProcessorServiceImplTest {
         Files.writeString(fixture.series().resolve("inflows.xlsx"), "changed series");
         NasFileService nas = mock(NasFileService.class);
         TimeSeriesReader reader = mock(TimeSeriesReader.class);
-        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader);
-        StudyEntity study = StudyEntity.builder().horizon("2029-2030")
+        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader, areaRepository);
+        StudyEntity study = StudyEntity.builder().id(1).horizon("2029-2030")
                 .trajectories(new LinkedHashSet<>(List.of(fixture.trajectory(), otherArea))).build();
 
         assertThatThrownBy(() -> assembler.assembleStsProperties(study))
@@ -733,8 +733,8 @@ class StStorageFileProcessorServiceImplTest {
     private void assertGenerationRejected(IntegrityFixture fixture, String expectedFile) {
         NasFileService nas = mock(NasFileService.class);
         TimeSeriesReader reader = mock(TimeSeriesReader.class);
-        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader);
-        StudyEntity study = StudyEntity.builder().horizon("2029-2030")
+        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader, areaRepository);
+        StudyEntity study = StudyEntity.builder().id(1).horizon("2029-2030")
                 .trajectories(Set.of(fixture.trajectory())).build();
 
         assertThatThrownBy(() -> assembler.assembleStsProperties(study))
@@ -750,8 +750,8 @@ class StStorageFileProcessorServiceImplTest {
         NasFileService nas = mock(NasFileService.class);
         TimeSeriesReader reader = mock(TimeSeriesReader.class);
         TimeSeriesWriter writer = mock(TimeSeriesWriter.class);
-        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader);
-        StudyEntity study = StudyEntity.builder().horizon("2029-2030")
+        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader, areaRepository);
+        StudyEntity study = StudyEntity.builder().id(1).horizon("2029-2030")
                 .trajectories(Set.of(fixture.trajectory())).build();
         TimeSeriesMatrix matrix = new TimeSeriesMatrix(List.of(
                 new TimeSeriesMatrixColumn("c_FR_cluster1", new double[]{1})));
@@ -1910,24 +1910,5 @@ class StStorageFileProcessorServiceImplTest {
                 .build();
         hour.setParameter(param);
         return param;
-    }
-
-    private String buildExpectedStsChecksum(List<StStorageEntity> entities) {
-        StringBuilder checksumBuilder = new StringBuilder();
-        entities.forEach(entity -> checksumBuilder.append(entity.getArea()).append("|")
-                .append(entity.getName()).append("|")
-                .append(entity.getGroupe()).append("|")
-                .append(entity.getInjection()).append("|")
-                .append(entity.getWithdrawal()).append("|")
-                .append(entity.getStorage()).append("|")
-                .append(entity.getEfficiencyInjection()).append("|")
-                .append(entity.getEfficiencyWithdrawal()).append("|")
-                .append(entity.getInitialLevel()).append("|")
-                .append(entity.getInitialLevelOptim()).append("|")
-                .append(entity.getEnabled()).append("|")
-                .append(entity.getSeries()).append("|")
-                .append(entity.getConstraintsFlag()).append("|")
-                .append(entity.getAllowOverflow()).append("\n"));
-        return Utils.calculateChecksum(checksumBuilder.toString());
     }
 }
