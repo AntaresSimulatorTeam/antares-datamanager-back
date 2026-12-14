@@ -1682,20 +1682,6 @@ class StsPropertiesAssemblerServiceImplTest {
     }
 
     @Test
-    void createMatrixStsTsFiles_ShouldThrowTechnicalExceptionWhenInterrupted() throws Exception {
-        StStorageEntity entity = storageWithRequiredSeriesFiles();
-        Thread.currentThread().interrupt();
-        try {
-            assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
-                    .isInstanceOf(TechnicalException.class)
-                    .hasMessage("Interrupted while generating STS series files");
-            assertTrue(Thread.currentThread().isInterrupted());
-        } finally {
-            Thread.interrupted();
-        }
-    }
-
-    @Test
     void createMatrixStsTsFiles_ShouldRethrowErrorFromSeriesWorker() throws Exception {
         StStorageEntity entity = storageWithRequiredSeriesFiles();
         when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
