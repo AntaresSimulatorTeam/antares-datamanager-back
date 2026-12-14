@@ -110,6 +110,13 @@ public class Utils {
     }
 
     /**
+     * Builds a trajectory file entry with a checksum already computed by the caller.
+     */
+    public static TrajectoryFileEntity buildTrajectoryFileWithChecksum(Path file, String checksum) throws IOException {
+        return toTrajectoryFileEntity(file, checksum);
+    }
+
+    /**
      * Builds a trajectory file entry without checksum: only its size and last modification date are compared.
      */
     public static TrajectoryFileEntity buildTrajectoryFile(Path file) throws IOException {
@@ -153,13 +160,9 @@ public class Utils {
      * Tells whether an import is identical to an already stored trajectory: same main workbook checksum and same
      * size and last modification date for every other file.
      */
-    public static boolean isUnchangedTrajectory(List<TrajectoryFileEntity> currentFiles, @Nullable TrajectoryEntity existing) {
+    public static boolean isUnchangedTrajectory(List<TrajectoryFileEntity> currentFiles, @Nullable String currentChecksum,
+                                                @Nullable TrajectoryEntity existing) {
         if (existing == null) return false;
-        String currentChecksum = currentFiles.stream()
-                .map(TrajectoryFileEntity::getChecksum)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
         return currentChecksum != null
                 && currentChecksum.equals(existing.getChecksum())
                 && auxiliaryFileSignatures(currentFiles).equals(auxiliaryFileSignatures(existing.getTrajectoryFileEntities()));
@@ -167,9 +170,19 @@ public class Utils {
 
     /**
      * Returns the names of the stored trajectory files that are missing or differ from their stored state:
-     * size and last modification date, plus the content checksum when one was stored.
+     * a file with a stored checksum (the cluster workbook) is compared on its checksum only; other files are compared
+     * on size and last modification date.
      */
     public static List<String> findModifiedTrajectoryFiles(@Nullable List<TrajectoryFileEntity> storedFiles) throws IOException {
+        return findModifiedTrajectoryFiles(storedFiles, stored -> getFileChecksum(stored.getFilePath()));
+    }
+
+    /**
+     * Same as {@link #findModifiedTrajectoryFiles(List)}, but the content checksum of each stored file with a checksum
+     * is computed by {@code currentChecksum}, so that a file can be checked with the same computation as its import.
+     */
+    public static List<String> findModifiedTrajectoryFiles(@Nullable List<TrajectoryFileEntity> storedFiles,
+                                                           FileChecksumProvider currentChecksum) throws IOException {
         List<String> modified = new ArrayList<>();
         for (TrajectoryFileEntity stored : Optional.ofNullable(storedFiles).orElse(List.of())) {
             Path path = Path.of(stored.getFilePath());
@@ -177,15 +190,24 @@ public class Utils {
                 modified.add(stored.getFileName());
                 continue;
             }
-            TrajectoryFileEntity current = toTrajectoryFileEntity(path, stored.getChecksum() != null ? getFileChecksum(path.toString()) : null);
-            boolean same = Objects.equals(current.getFileSize(), stored.getFileSize())
-                    && Objects.equals(current.getLastModificationDate(), stored.getLastModificationDate())
-                    && (stored.getChecksum() == null || stored.getChecksum().equals(current.getChecksum()));
+            TrajectoryFileEntity current = toTrajectoryFileEntity(path, stored.getChecksum() != null ? currentChecksum.checksumOf(stored) : null);
+            boolean same = stored.getChecksum() != null
+                    ? stored.getChecksum().equals(current.getChecksum())
+                    : Objects.equals(current.getFileSize(), stored.getFileSize())
+                    && Objects.equals(current.getLastModificationDate(), stored.getLastModificationDate());
             if (!same) {
                 modified.add(stored.getFileName());
             }
         }
         return modified;
+    }
+
+    /**
+     * Computes the checksum of a stored trajectory file from its current content.
+     */
+    @FunctionalInterface
+    public interface FileChecksumProvider {
+        String checksumOf(TrajectoryFileEntity storedFile) throws IOException;
     }
 
     /**
@@ -802,6 +824,40 @@ public class Utils {
             return Hashing.sha256()
                     .hashString(hHash, StandardCharsets.UTF_8)
                     .toString();
+        }
+    }
+
+    /**
+     * Computes the checksum of an STS cluster workbook restricted to the rows that belong to the trajectory area:
+     * the rows of {@code area}, or for OTHERS the rows of the study areas. Import and verification share it.
+     *
+     * @param path       the STS workbook
+     * @param horizon    the horizon, either {@code 2025-2030} or {@code 2030}
+     * @param area       the trajectory area, or OTHERS
+     * @param studyAreas the names of the study areas
+     * @return the SHA-256 checksum of the selected rows
+     */
+    public static String computeStsChecksum(Path path, String horizon, String area, Collection<String> studyAreas) throws IOException {
+        String sheetName = horizon.contains("-") ? horizon.split("-")[1] : horizon;
+        try (InputStream in = Files.newInputStream(path); Workbook wb = WorkbookFactory.create(in)) {
+            Sheet sheet = wb.getSheet(sheetName);
+            if (sheet == null) {
+                throw TechnicalException.builder()
+                        .message("Sheet '" + sheetName + "' not found: " + path)
+                        .build();
+            }
+            boolean others = isOthers(area);
+            StringBuilder sb = new StringBuilder();
+            for (int r = sheet.getFirstRowNum() + 1; r <= sheet.getLastRowNum(); r++) { // skip header
+                Row row = sheet.getRow(r);
+                if (row == null || !(getCellValue(row, 0) instanceof String rowArea)) continue;
+                boolean selected = AreaNaming.containsArea(studyAreas, rowArea)
+                        && (others || AreaNaming.sameArea(rowArea, area));
+                if (selected) {
+                    sb.append(canonicalRow(row)).append("\n");
+                }
+            }
+            return calculateChecksum(sb.toString());
         }
     }
 
