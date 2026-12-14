@@ -1,5 +1,6 @@
 package com.rte_france.antares.datamanager_back.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rte_france.antares.datamanager_back.configuration.AntaresDataManagerProperties;
 import com.rte_france.antares.datamanager_back.dto.ThermalClusterGenerationDto;
 import com.rte_france.antares.datamanager_back.dto.ThermalMEClusterGenerationDto;
@@ -11,8 +12,8 @@ import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.service.thermal.AreaClusterRefKey;
 import com.rte_france.antares.datamanager_back.service.thermal.ThermalParamModulationService;
 import com.rte_france.antares.datamanager_back.service.thermal.impl.ThermalCostAssembler;
-import com.rte_france.antares.datamanager_back.service.thermal.impl.ThermalGroupMappingService;
 import com.rte_france.antares.datamanager_back.service.thermal.impl.ThermalPropertiesAssemblerServiceImpl;
+import com.rte_france.antares.datamanager_back.service.study.impl.ThermalToJsonService;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,10 +28,10 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,9 +44,6 @@ import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
 class ThermalPropertiesAssemblerServiceTest {
-
-    @Mock
-    private ThermalGroupMappingService groupMappingService;
 
     @Mock
     private ThermalParamModulationService paramModulationService;
@@ -82,6 +80,123 @@ class ThermalPropertiesAssemblerServiceTest {
     }
 
     @Test
+    void assembleGroup_usesFirstNonBlankCapacityFuelVerbatimInJson() {
+        var trajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_CAPACITY.name())
+                .thermalClusterCapacities(List.of(
+                        cap(gasRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").fuel(" ").build(),
+                        cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder().area("FR").fuel("  Biogas  ").build(),
+                        cap(gasRef, CategoryEnum.POWER, 90.0, true).toBuilder().area("FR").fuel("biogas").build()
+                ))
+                .build();
+
+        var result = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(trajectory)).build());
+        var dto = result.get(AreaClusterRefKey.of("FR", gasRef));
+
+        assertThat(dto.getGroup()).isEqualTo("  Biogas  ");
+        var json = new ObjectMapper().valueToTree(new ThermalToJsonService().thermalsMapGenerator(Map.of("FR_Gas1", dto)));
+        assertThat(json.path("FR_Gas1").path("properties").path("group").asText()).isEqualTo("  Biogas  ");
+    }
+
+    @Test
+    void assembleGroup_omitsGroupFromJsonWhenFuelsAreNullOrBlank() {
+        var trajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_CAPACITY.name())
+                .thermalClusterCapacities(List.of(
+                        cap(gasRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").build(),
+                        cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder().area("FR").fuel("  ").build()
+                ))
+                .build();
+
+        var result = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(trajectory)).build());
+        var dto = result.get(AreaClusterRefKey.of("FR", gasRef));
+
+        assertThat(dto.getGroup()).isNull();
+        var json = new ObjectMapper().valueToTree(new ThermalToJsonService().thermalsMapGenerator(Map.of("FR_Gas1", dto)));
+        assertThat(json.path("FR_Gas1").path("properties").has("group")).isFalse();
+    }
+
+    @Test
+    void assembleGroup_usesSharedFuelAcrossTwelveMonthlyPowerNumberPairs() {
+        var capacities = new ArrayList<ThermalClusterCapacityEntity>();
+        for (int month = 1; month <= 12; month++) {
+            String monthYear = String.format("%02d/2025", month);
+            capacities.add(cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder()
+                    .area("FR").fuel("  Gas  ").monthYear(monthYear).build());
+            capacities.add(cap(gasRef, CategoryEnum.NUMBER, 2.0, true).toBuilder()
+                    .area("FR").fuel("  Gas  ").monthYear(monthYear).build());
+        }
+        var trajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_CAPACITY.name())
+                .thermalClusterCapacities(capacities)
+                .build();
+
+        var result = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(trajectory)).build());
+        var dto = result.get(AreaClusterRefKey.of("FR", gasRef));
+
+        assertThat(dto.getGroup()).isEqualTo("  Gas  ");
+        assertThat(dto.getNominalCapacity()).isEqualTo(50.0);
+        assertThat(dto.getUnitCount()).isEqualTo(2);
+    }
+
+    @Test
+    void assembleGroup_rejectsLaterMonthConflictWithoutRepeatingFuelsInMessage() {
+        var capacities = new ArrayList<ThermalClusterCapacityEntity>();
+        for (int month = 1; month <= 12; month++) {
+            String monthYear = String.format("%02d/2025", month);
+            capacities.add(cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder()
+                    .area("FR").fuel("Gas").monthYear(monthYear).build());
+            capacities.add(cap(gasRef, CategoryEnum.NUMBER, 2.0, true).toBuilder()
+                    .area("FR").fuel(month == 12 ? "Oil" : "Gas").monthYear(monthYear).build());
+        }
+        var trajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_CAPACITY.name())
+                .thermalClusterCapacities(capacities)
+                .build();
+
+        var exception = assertThrows(BusinessException.class,
+                () -> service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(trajectory)).build()));
+
+        assertThat(exception.getMessage()).contains("Conflicting fuels");
+        assertThat(exception.getErrorMessageArguments()).containsExactly("Gas1", "FR", "Gas, Oil");
+    }
+
+    @Test
+    void assembleGroup_rejectsDifferentFuelsForSameAreaAndCluster() {
+        var trajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_CAPACITY.name())
+                .thermalClusterCapacities(List.of(
+                        cap(gasRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").fuel("Gas").build(),
+                        cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder().area("FR").fuel("Oil").build()
+                ))
+                .build();
+
+        var exception = assertThrows(BusinessException.class,
+                () -> service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(trajectory)).build()));
+
+        assertThat(exception.getMessage()).contains("Conflicting fuels");
+        assertThat(exception.getErrorMessageArguments()).containsExactly("Gas1", "FR", "Gas, Oil");
+    }
+
+    @Test
+    void assembleGroup_keepsFuelsSeparateAcrossAreas() {
+        var trajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.THERMAL_CAPACITY.name())
+                .thermalClusterCapacities(List.of(
+                        cap(gasRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").fuel("Gas").build(),
+                        cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder().area("FR").fuel("Gas").build(),
+                        cap(gasRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("DE").fuel("Oil").build(),
+                        cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder().area("DE").fuel("Oil").build()
+                ))
+                .build();
+
+        var result = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(trajectory)).build());
+
+        assertThat(result.get(AreaClusterRefKey.of("FR", gasRef)).getGroup()).isEqualTo("Gas");
+        assertThat(result.get(AreaClusterRefKey.of("DE", gasRef)).getGroup()).isEqualTo("Oil");
+    }
+
+    @Test
     void extractCommonParams_skipsNA_andNullRef_andNullName_thenGroupsByClusterName() {
         // given
         // Capacity for FR with a valid ref name "Gas1" to build the output key and nominal capacity
@@ -89,8 +204,8 @@ class ThermalPropertiesAssemblerServiceTest {
         var capTraj = TrajectoryEntity.builder()
                 .type(TrajectoryType.THERMAL_CAPACITY.name())
                 .thermalClusterCapacities(List.of(
-                        cap(refIncluded, CategoryEnum.NUMBER, 2.0, true).toBuilder().area("FR").build(),
-                        cap(refIncluded, CategoryEnum.POWER, 600.0, true).toBuilder().area("FR").build()
+                        cap(refIncluded, CategoryEnum.NUMBER, 2.0, true).toBuilder().area("FR").fuel("GAS").build(),
+                        cap(refIncluded, CategoryEnum.POWER, 600.0, true).toBuilder().area("FR").fuel("GAS").build()
                 ))
                 .build();
 
@@ -108,7 +223,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalCommonParameters(List.of(commonNA, commonNullName, commonOk))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capTraj, commonTraj)).build());
@@ -167,10 +281,10 @@ class ThermalPropertiesAssemblerServiceTest {
                 .type("THERMAL_CAPACITY")
                 .thermalClusterCapacities(List.of(
                         // unit count = 3 (max), power = 600 (max) => nominal = 600/3 = 200
-                        cap(gasRef, CategoryEnum.NUMBER, 2.0, true).toBuilder().area("FR").build(),
-                        cap(gasRef, CategoryEnum.NUMBER, 3.0, true).toBuilder().area("FR").build(),
-                        cap(gasRef, CategoryEnum.POWER, 500.0, true).toBuilder().area("FR").build(),
-                        cap(gasRef, CategoryEnum.POWER, 600.0, true).toBuilder().area("FR").build()
+                        cap(gasRef, CategoryEnum.NUMBER, 2.0, true).toBuilder().area("FR").fuel("GAS").build(),
+                        cap(gasRef, CategoryEnum.NUMBER, 3.0, true).toBuilder().area("FR").fuel("GAS").build(),
+                        cap(gasRef, CategoryEnum.POWER, 500.0, true).toBuilder().area("FR").fuel("GAS").build(),
+                        cap(gasRef, CategoryEnum.POWER, 600.0, true).toBuilder().area("FR").fuel("GAS").build()
                 ))
                 .build();
 
@@ -205,7 +319,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         StudyEntity study = StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTrajectory, specificTrajectory)).build();
@@ -243,10 +356,10 @@ class ThermalPropertiesAssemblerServiceTest {
         var capTraj = TrajectoryEntity.builder()
                 .type("THERMAL_CAPACITY")
                 .thermalClusterCapacities(List.of(
-                        cap(gasRef, CategoryEnum.NUMBER, 2.0, true).toBuilder().area("FR").build(),
-                        cap(gasRef, CategoryEnum.NUMBER, 3.0, null).toBuilder().area("FR").build(), // max NUMBER = 3
-                        cap(gasRef, CategoryEnum.POWER, 0.415, null).toBuilder().area("FR").build(),
-                        cap(gasRef, CategoryEnum.POWER, 500.0, null).toBuilder().area("FR").build()  // max POWER = 500
+                        cap(gasRef, CategoryEnum.NUMBER, 2.0, true).toBuilder().area("FR").fuel("GAS").build(),
+                        cap(gasRef, CategoryEnum.NUMBER, 3.0, null).toBuilder().area("FR").fuel("GAS").build(), // max NUMBER = 3
+                        cap(gasRef, CategoryEnum.POWER, 0.415, null).toBuilder().area("FR").fuel("GAS").build(),
+                        cap(gasRef, CategoryEnum.POWER, 500.0, null).toBuilder().area("FR").fuel("GAS").build()  // max POWER = 500
                 ))
                 .build();
 
@@ -257,7 +370,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         StudyEntity study = StudyEntity.builder().trajectories(Set.of(capTraj, paramTraj)).build();
@@ -286,10 +398,10 @@ class ThermalPropertiesAssemblerServiceTest {
         var capTraj = TrajectoryEntity.builder()
                 .type("THERMAL_CAPACITY")
                 .thermalClusterCapacities(List.of(
-                        cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder().area("FR").build(),
-                        cap(gasRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").build(),
-                        cap(nucRef, CategoryEnum.POWER, 1200.0, true).toBuilder().area("FR").build(),
-                        cap(nucRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").build()
+                        cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder().area("FR").fuel("GAS").build(),
+                        cap(gasRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").fuel("GAS").build(),
+                        cap(nucRef, CategoryEnum.POWER, 1200.0, true).toBuilder().area("FR").fuel("NUCLEAR").build(),
+                        cap(nucRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").fuel("NUCLEAR").build()
                 ))
                 .build();
 
@@ -301,8 +413,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
-        when(groupMappingService.toGroup("NuclearA")).thenReturn(Optional.of("NUCLEAR"));
 
         // when
 
@@ -323,8 +433,8 @@ class ThermalPropertiesAssemblerServiceTest {
         var capTrajectory = TrajectoryEntity.builder()
                 .type("THERMAL_CAPACITY")
                 .thermalClusterCapacities(List.of(
-                        cap(gasRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").build(),
-                        cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder().area("FR").build()
+                        cap(gasRef, CategoryEnum.NUMBER, 1.0, true).toBuilder().area("FR").fuel("GAS").build(),
+                        cap(gasRef, CategoryEnum.POWER, 100.0, true).toBuilder().area("FR").fuel("GAS").build()
                 ))
                 .build();
 
@@ -336,7 +446,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capTrajectory, paramTraj)).build());
@@ -358,7 +467,7 @@ class ThermalPropertiesAssemblerServiceTest {
                 .type("THERMAL_CAPACITY")
                 .thermalClusterCapacities(List.of(
                         // NUMBER capacities → max = 3
-                        cap(gasRef, CategoryEnum.NUMBER, 2.0, true).toBuilder().area("FR").build(),
+                        cap(gasRef, CategoryEnum.NUMBER, 2.0, true).toBuilder().area("FR").fuel("GAS").build(),
                         cap(gasRef, CategoryEnum.NUMBER, 3.0, null).toBuilder().area("FR").build(),
 
                         // POWER capacities
@@ -375,7 +484,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capacityTrajectory, parameterTrajectory)).build());
@@ -417,7 +525,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capacityTrajectory, paramTraj)).build());
@@ -453,7 +560,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capTraj, paramTraj)).build());
@@ -513,7 +619,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalSpecificParameters(List.of(specificParam))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capacityTrajectory, paramTraj, economicTrajectory, specificTrajectory)).build());
@@ -563,7 +668,6 @@ class ThermalPropertiesAssemblerServiceTest {
             e.setTrajectory(econTraj);
         }
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // Match with area linkage (AREA_FR -> COUNTRY_FR)
         ThermalCostTypeEntity gasCostType = ThermalCostTypeEntity.builder()
@@ -639,7 +743,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalEconomicCo2s(List.of(ThermalEconomicCo2Entity.builder()
                         .fuel("gas").year(2025).co2EmissionFuel(BigDecimal.valueOf(100)).build()))
                 .build();
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
         var study = StudyEntity.builder().trajectories(Set.of(capacity, commonTrajectory, costs, economic)).build();
 
         var result = service.assembleThermalForTrajectories(study);
@@ -688,7 +791,6 @@ class ThermalPropertiesAssemblerServiceTest {
             e.setTrajectory(commonTraj);
         }
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         var specificParam = ThermalSpecificParametersEntity.builder()
                 .cluster("Gas1")
@@ -798,7 +900,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .type(TrajectoryType.THERMAL_TECHNICAL_COMMON_PARAMETER.name())
                 .thermalCommonParameters(List.of(commonParam))
                 .build();
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         var study = StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTrajectory)).build();
         var dto = service.assembleThermalForTrajectories(study).get(AreaClusterRefKey.of("FR", gasRef));
@@ -823,7 +924,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .type(TrajectoryType.THERMAL_TECHNICAL_COMMON_PARAMETER.name())
                 .thermalCommonParameters(List.of(commonParam))
                 .build();
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         var study = StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTrajectory)).build();
         var dto = service.assembleThermalForTrajectories(study).get(AreaClusterRefKey.of("FR", gasRef));
@@ -893,7 +993,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalSpecificParameters(List.of(specificParam))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTraj, econTraj, specificTraj)).build());
@@ -972,7 +1071,6 @@ class ThermalPropertiesAssemblerServiceTest {
         gasCost.setTrajectory(costTraj);
         co2Cost.setTrajectory(costTraj);
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTraj, econTraj, costTraj)).build());
@@ -1022,7 +1120,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalSpecificParameters(List.of(specificParam))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capTraj, TrajectoryEntity.builder()
@@ -1068,7 +1165,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalSpecificParameters(List.of(specificParam))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capacityTrajectory, TrajectoryEntity.builder()
@@ -1116,7 +1212,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .area("FR")
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(
@@ -1167,7 +1262,6 @@ class ThermalPropertiesAssemblerServiceTest {
             e.setTrajectory(economicTrajectory);
         }
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var commonTrajectory = TrajectoryEntity.builder()
@@ -1232,7 +1326,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalSpecificParameters(List.of(specificParam))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var resultMapFinal = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capTraj, specificTraj)).build());
@@ -1279,7 +1372,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalCommonParameters(List.of(commonAllNull))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(
@@ -1341,7 +1433,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalSpecificParameters(List.of(specificParam))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         StudyEntity study = StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTrajectory, specificTrajectory)).build();
@@ -1394,7 +1485,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalSpecificParameters(List.of(specificParam))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         StudyEntity study = StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTrajectory, specificTrajectory)).build();
@@ -1453,7 +1543,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .area("FR")
                 .build();
 
-        when(groupMappingService.toGroup("ClusterX")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capacityTrajectory, specificTraj)).build());
@@ -1619,7 +1708,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var out = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capTraj, commonTraj)).build());
@@ -1740,7 +1828,6 @@ class ThermalPropertiesAssemblerServiceTest {
 
         when(paramModulationService.createMatrixParamModulationTsFiles(study))
                 .thenReturn(List.of(matchingFile, nonMatchingFile));
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var result = service.assembleThermalForTrajectories(study);
@@ -1775,7 +1862,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 .build();
 
         var study = StudyEntity.builder().trajectories(Set.of(capTraj, econTraj)).build();
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var result = service.assembleThermalForTrajectories(study);
@@ -1924,7 +2010,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var result = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capTraj)).build());
@@ -1948,7 +2033,6 @@ class ThermalPropertiesAssemblerServiceTest {
                 ))
                 .build();
 
-        when(groupMappingService.toGroup("Gas1")).thenReturn(Optional.of("GAS"));
 
         // when
         var result = service.assembleThermalForTrajectories(StudyEntity.builder().trajectories(Set.of(capTraj)).build());

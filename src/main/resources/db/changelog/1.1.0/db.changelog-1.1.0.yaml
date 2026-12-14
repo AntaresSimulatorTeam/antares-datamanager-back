@@ -192,3 +192,5 @@ databaseChangeLog:
       file: classpath*:db/changelog/1.1.0/V92-alter_pecd_length_res_tables.sql
   - include:
       file: classpath*:db/changelog/1.1.0/V93-create-trajectory-file-table.sql
+  - include:
+      file: classpath*:db/changelog/1.1.0/V94-drop-thermal-group-mapping.sql

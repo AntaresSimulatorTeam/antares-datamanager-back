@@ -33,8 +33,7 @@ import static com.rte_france.antares.datamanager_back.dto.TrajectoryType.*;
 public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesAssemblerService {
     private static final String ERROR_THERMAL_ME_CREATE_MODULATION_ARROW_FILES = "Failed to create thermal ME modulation arrow files";
     private static final String ERROR_FAILED_TO_GENERATE_STUDY_ZERO_UNIT_COUNT = "Failed to generate study. unit count must not be zero for thermal cluster: {0} in trajectory: {1}";
-
-    private final ThermalGroupMappingService thermalGroupMappingService;
+    private static final String ERROR_CONFLICTING_THERMAL_FUELS = "Failed to generate study. Conflicting fuels for thermal cluster {0} in area {1}: {2}";
 
     private final ThermalParamModulationService thermalParamModulationService;
 
@@ -128,7 +127,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
 
                 List<ThermalClusterCapacityEntity> thermalCapacities = entry.getValue();
 
-                ThermalClusterGenerationDto thermalClusterGenerationDto = computeClusterProperties(thermalCapacities, commonsForRef, specificForRef, economicEnerContentParam, economicCostTrajectory);
+                ThermalClusterGenerationDto thermalClusterGenerationDto = computeClusterProperties(areaClusterRefKey, thermalCapacities, commonsForRef, specificForRef, economicEnerContentParam, economicCostTrajectory);
 
                 List<String> modulationParamTsFiles = extractModulationParamTsFilesByAreaClusterRefKey(splitCmAndMrParamModulationTsFiles, areaClusterRefKey);
                 thermalClusterGenerationDto.setParamModulationTsList(modulationParamTsFiles);
@@ -396,6 +395,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
     }
 
     private ThermalClusterGenerationDto computeClusterProperties(
+            AreaClusterRefKey areaClusterRefKey,
             List<ThermalClusterCapacityEntity> thermalClusterCapacities,
             List<ThermalCommonParameterEntity> thermalCommonParameters,
             List<ThermalSpecificParametersEntity> thermalSpecificParameters,
@@ -404,7 +404,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
     ) {
         ThermalClusterGenerationDto.ThermalClusterGenerationDtoBuilder thermalClusterGenerationDtoBuilder = ThermalClusterGenerationDto.builder();
 
-        Double nominalCapacity = buildFromClusterCapacity(thermalClusterCapacities, thermalClusterGenerationDtoBuilder);
+        Double nominalCapacity = buildFromClusterCapacity(areaClusterRefKey, thermalClusterCapacities, thermalClusterGenerationDtoBuilder);
         buildFromCommonParameters(thermalCommonParameters, thermalClusterGenerationDtoBuilder);
         buildFromSpecificParameters(thermalCommonParameters, thermalSpecificParameters, thermalClusterGenerationDtoBuilder);
 
@@ -433,7 +433,7 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
     }
 
 
-    private Double buildFromClusterCapacity(List<ThermalClusterCapacityEntity> thermalClusterCapacities, ThermalClusterGenerationDto.ThermalClusterGenerationDtoBuilder builder) {
+    private Double buildFromClusterCapacity(AreaClusterRefKey areaClusterRefKey, List<ThermalClusterCapacityEntity> thermalClusterCapacities, ThermalClusterGenerationDto.ThermalClusterGenerationDtoBuilder builder) {
         log.info("Building cluster properties from {} thermal capacities", thermalClusterCapacities.size());
         // max POWER capacity
         OptionalDouble maxPowerOpt = thermalClusterCapacities.stream()
@@ -474,15 +474,26 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
         // unit_count
         unitCountOpt.ifPresent(unitCount -> builder.unitCount((int) unitCount));
 
-
-        // group
-        thermalClusterCapacities.stream()
-                .map(ThermalClusterCapacityEntity::getThermalClusterRef)
-                .map(ThermalClusterRef::getName)
-                .map(thermalGroupMappingService::toGroup)
-                .flatMap(Optional::stream)
-                .findFirst()
-                .ifPresent(builder::group);
+        //group (fuel) - check that all fuels are the same for the cluster
+        List<String> fuels = thermalClusterCapacities.stream()
+                .filter(Objects::nonNull)
+                .map(ThermalClusterCapacityEntity::getFuel)
+                .filter(fuel -> fuel != null && !fuel.isBlank())
+                .distinct()
+                .toList();
+        if (!fuels.isEmpty()) {
+            String firstFuel = fuels.getFirst();
+            if (fuels.stream().anyMatch(fuel -> !fuel.strip().equalsIgnoreCase(firstFuel.strip()))) {
+                String clusterName = Optional.ofNullable(areaClusterRefKey.thermalClusterRef())
+                        .map(ThermalClusterRef::getName)
+                        .orElse("unknown");
+                throw BusinessException.builder()
+                        .message(ERROR_CONFLICTING_THERMAL_FUELS)
+                        .errorMessageArguments(List.of(clusterName, areaClusterRefKey.area().value(), String.join(", ", fuels)))
+                        .build();
+            }
+            builder.group(firstFuel);
+        }
         return nominalCapacity;
     }
 
