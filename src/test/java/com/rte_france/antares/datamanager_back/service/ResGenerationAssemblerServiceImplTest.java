@@ -903,4 +903,43 @@ class ResGenerationAssemblerServiceImplTest {
             assertTrue(ex.getMessage().startsWith("Could not list RES load trajectory files for "));
         }
     }
+
+    @Test
+    void shouldThrowWhenLoadTrajectoryPathIsRejected() {
+        PathSecurityUtil pathSecurityUtil = mock(PathSecurityUtil.class);
+        BusinessException cause = BusinessException.builder().message("rejected").build();
+        when(pathSecurityUtil.resolveSafePath(any(Path.class), anyString())).thenThrow(cause);
+        ReflectionTestUtils.setField(service, "pathSecurityUtil", pathSecurityUtil);
+        StudyEntity study = createStudy(
+                createTrajectory(TrajectoryType.RES_LOAD, DEFAULT_TRAJECTORY),
+                createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("DE", "wind onshore", 100)));
+
+        TechnicalException ex = assertThrows(TechnicalException.class, () -> service.assembleResProperties(study));
+
+        assertEquals("Invalid RES load trajectory path: BP23", ex.getMessage());
+    }
+
+    @Test
+    void shouldThrowWhenFrZoneKeyIsInvalid() {
+        StudyEntity study = createStudy(
+                createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 100)),
+                createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "XX01", 100)));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+
+        assertEquals("Invalid FR zone key: XX01", ex.getMessage());
+    }
+
+    @Test
+    void shouldThrowWhenZonalWeightIsMissing() {
+        ResZonalDistributionEntity zonal = ResZonalDistributionEntity.builder()
+                .area("FR").groupe("solar pv").pecdZone("FR01").build();
+        StudyEntity study = createStudy(
+                createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 100)),
+                createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, zonal));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
+
+        assertEquals("Missing RES {0} weight for {1}/{2}", ex.getMessage());
+    }
 }
