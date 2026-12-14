@@ -8,6 +8,8 @@ import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.common.impl.NasFileService;
 import com.rte_france.antares.datamanager_back.service.dsr.impl.DsrPropertiesAssemblerServiceImpl;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaClusterKey;
+import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesMatrix;
+import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSeriesReader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -649,6 +651,40 @@ class DsrPropertiesAssemblerServiceImplTest {
         } catch (IOException e) {
             fail(e);
         }
+    }
+
+    @Test
+    void createMatrixDsrTsFiles_ShouldThrowTechnicalExceptionWhenMatrixHasNoColumns() throws Exception {
+        // Given
+        Path dsrCapacityDir = tempDir.resolve("trajectories").resolve("dsr_capacity");
+        Files.createDirectories(dsrCapacityDir);
+        String tsName = "CM_no_columns.xlsx";
+        Files.createFile(dsrCapacityDir.resolve(tsName));
+
+        // The reader returns a valid matrix without any column
+        TimeSeriesMatrix emptyMatrix = mock(TimeSeriesMatrix.class);
+        when(emptyMatrix.columns()).thenReturn(Collections.emptyList());
+        TimeSeriesReader reader = mock(TimeSeriesReader.class);
+        when(reader.readFromXlsx(any(Path.class), any(), anyBoolean())).thenReturn(emptyMatrix);
+        ReflectionTestUtils.setField(dsrPropertiesAssemblerService, "timeSeriesReader", reader);
+
+        TrajectoryEntity modulationTrajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.DSR_CAPACITY_MODULATION.name())
+                .dsrCapacityModulationEntities(List.of(DsrCapacityModulationEntity.builder().tsName(tsName).build()))
+                .build();
+        TrajectoryEntity dsrTrajectory = TrajectoryEntity.builder()
+                .type(TrajectoryType.DSR.name())
+                .dsrClusterEntities(List.of(DsrClusterEntity.builder().area("").name("CL1").build()))
+                .build();
+        StudyEntity study = StudyEntity.builder()
+                .horizon("2030")
+                .trajectories(Set.of(modulationTrajectory, dsrTrajectory))
+                .build();
+
+        // When & Then
+        TechnicalException ex = assertThrows(TechnicalException.class,
+                () -> dsrPropertiesAssemblerService.createMatrixDsrTsFiles(study));
+        assertTrue(ex.getMessage().contains("The matrix of the capacity modulation file is empty: CM_no_columns.xlsx"));
     }
 
     // Helpers
