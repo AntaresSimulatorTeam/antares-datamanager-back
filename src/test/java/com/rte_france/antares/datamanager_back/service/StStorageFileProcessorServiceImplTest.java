@@ -51,6 +51,8 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -1824,6 +1826,29 @@ class StStorageFileProcessorServiceImplTest {
                 .build();
         hour.setParameter(param);
         return param;
+    }
+
+    @Test
+    void shouldThrowWhenRowAreaIsMissing() throws IOException {
+        Path xlsx = createWorkbookWithAreas("2030", "");
+        placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.processStStorageFile(
+                "cluster_battery_test", "2029-2030", 1, false, "FR", "battery"));
+
+        assertEquals("Area is missing in STS trajectory {0} for row: {1}", ex.getMessage());
+    }
+
+    @Test
+    void shouldThrowWhenNoStudyAreaFoundForOthers() throws IOException {
+        Path xlsx = createWorkbookWithAreas("2030", "XX");
+        placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.processStStorageFile(
+                "cluster_battery_test", "2029-2030", 1, false, "OTHERS", "battery"));
+
+        assertEquals("None of the areas of trajectory AREA are present in STS trajectory cluster_battery_test.xlsx",
+                ex.getMessage());
     }
 
     private String buildExpectedStsChecksum(List<StStorageEntity> entities) {
