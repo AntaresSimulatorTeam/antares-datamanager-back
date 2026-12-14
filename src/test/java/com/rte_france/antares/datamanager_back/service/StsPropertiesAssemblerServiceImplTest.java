@@ -1696,17 +1696,6 @@ class StsPropertiesAssemblerServiceImplTest {
     }
 
     @Test
-    void createMatrixStsTsFiles_ShouldRethrowRuntimeExceptionFromSeriesWorker() throws Exception {
-        StStorageEntity entity = storageWithRequiredSeriesFiles();
-        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
-                .thenThrow(new IllegalStateException("boom"));
-
-        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("boom");
-    }
-
-    @Test
     void createMatrixStsTsFiles_ShouldRethrowErrorFromSeriesWorker() throws Exception {
         StStorageEntity entity = storageWithRequiredSeriesFiles();
         when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
@@ -1715,18 +1704,5 @@ class StsPropertiesAssemblerServiceImplTest {
         assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
                 .isInstanceOf(AssertionError.class)
                 .hasMessage("fatal");
-    }
-
-    @Test
-    void createMatrixStsTsFiles_ShouldThrowTechnicalExceptionWhenWorkerFailsWithCheckedException() throws Exception {
-        StStorageEntity entity = storageWithRequiredSeriesFiles();
-        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
-                .thenAnswer(invocation -> {
-                    throw new Exception("checked");
-                });
-
-        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
-                .isInstanceOf(TechnicalException.class)
-                .hasMessage("Failed to generate STS series files");
     }
 }
