@@ -2442,4 +2442,33 @@ class UtilsTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("{0} tab does not exist in the {1} trajectory {2}");
     }
+
+    @Test
+    void computeChecksumByType_throwsTechnicalException_whenHorizonSheetMissing_forDsr() throws IOException {
+        Path file = tempDir.resolve("dsr_missing_sheet.xlsx");
+        try (var wb = new XSSFWorkbook(); var fos = new FileOutputStream(file.toFile())) {
+            wb.createSheet("2040");
+            wb.write(fos);
+        }
+
+        TechnicalException ex = assertThrows(TechnicalException.class,
+                () -> Utils.computeChecksumByType(file, TrajectoryType.DSR, "2030-2031", "FR"));
+
+        assertEquals("Sheet ''{0}'' not found: {1}", ex.getMessage());
+    }
+
+    @Test
+    void computeChecksumByType_throwsTechnicalException_whenHorizonColumnMissing_forLink() throws IOException {
+        Path file = tempDir.resolve("links_missing_column.xlsx");
+        try (var wb = new XSSFWorkbook(); var fos = new FileOutputStream(file.toFile())) {
+            wb.createSheet("2030-2031");
+            wb.createSheet("parameters").createRow(0).createCell(0).setCellValue("Param");
+            wb.write(fos);
+        }
+
+        TechnicalException ex = assertThrows(TechnicalException.class,
+                () -> Utils.computeChecksumByType(file, TrajectoryType.LINK, "2030-2031", null));
+
+        assertEquals("Column ''{0}'' not found in header of sheet '{1}'", ex.getMessage());
+    }
 }
