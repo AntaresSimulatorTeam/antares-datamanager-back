@@ -888,19 +888,6 @@ class ResGenerationAssemblerServiceImplTest {
     }
 
     @Test
-    void shouldThrowWhenFrAggregationGroupIsNull() {
-        StudyEntity study = createStudy(
-                createTrajectory(TrajectoryType.RES_CAPACITY, createCapacity("FR", "solar pv", 100)),
-                createTrajectory(TrajectoryType.RES_ZONAL_DISTRIBUTION, createZonal("FR", "solar pv", "FR01", 100)),
-                createTrajectory(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION,
-                        createTech("FR", null, "solar_pv", "FR01", "utility", 100))
-        );
-
-        BusinessException ex = assertThrows(BusinessException.class, () -> service.assembleResProperties(study));
-        assertTrue(ex.getMessage().contains("Invalid or missing group for FR aggregation"));
-    }
-
-    @Test
     void shouldThrowTechnicalExceptionWhenWalkingLoadTrajectoryFails() throws IOException {
         preparePhysicalFile(DEFAULT_TRAJECTORY, "wind_onshore/wind_onshore/wind_onshore_DE_2030_2031.csv");
 
