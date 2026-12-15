@@ -305,7 +305,7 @@ class ThermalPropertiesAssemblerServiceTest {
                 .thermalSpecificParameters(List.of(
                         specificParams(
 
-                                0.50, // minStableGeneration (ratio of nominal)
+                                0.50123456789, // minStableGeneration (ratio of nominal)
                                 0.23, // spinning
                                 BigDecimal.valueOf(0.37777777777777), // efficiency (ratio)
                                 2.5,  // FO duration
@@ -336,7 +336,7 @@ class ThermalPropertiesAssemblerServiceTest {
         assertThat(dto.getGroup()).isEqualTo("GAS");
 
         // From specific parameters (override common)
-        assertThat(dto.getMinStablePower()).isEqualTo(0.50 * 200.0);
+        assertThat(dto.getMinStablePower()).isEqualTo(100.246913578);
         assertThat(dto.getEfficiency()).isEqualTo(37.777777777777); //
         assertThat(dto.getSpinning()).isEqualTo(23.0); //0.23 ->23%
         assertThat(dto.getFoDuration()).isEqualTo(2.5);
@@ -863,7 +863,7 @@ class ThermalPropertiesAssemblerServiceTest {
     ) {
         return ThermalSpecificParametersEntity.builder()
                 .cluster("Gas1")
-                .minStableGeneration(minStableGeneration)
+                .minStableGeneration(BigDecimal.valueOf(minStableGeneration))
                 .spinning(spinning)
                 .efficiency(efficiency)
                 .foDuration(foDuration)
@@ -975,7 +975,7 @@ class ThermalPropertiesAssemblerServiceTest {
         var specificParam = ThermalSpecificParametersEntity.builder()
                 .cluster("Gas1")
                 .marginalCost(BigDecimal.valueOf(30.0)) // marginal_cost
-                .minStableGeneration(0.4)
+                .minStableGeneration(BigDecimal.valueOf(0.4))
                 .spinning(0.0)
                 .efficiency(BigDecimal.valueOf(0.44444444))
                 .foDuration(0.0)

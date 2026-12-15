@@ -118,7 +118,7 @@ class ThermalSpecificFileProcessorServiceImplTest {
         // Basic field checks
         assertEquals("FR", result.get(0).getNode());
         assertEquals("Cluster1", result.get(0).getCluster());
-        assertEquals(1.0, result.get(0).getMinStableGeneration());
+        assertEquals(0, BigDecimal.ONE.compareTo(result.get(0).getMinStableGeneration()));
         assertEquals(6.0, result.get(0).getPoDuration());
         assertEquals(38.0, result.get(0).getP12());
     }
@@ -275,7 +275,7 @@ class ThermalSpecificFileProcessorServiceImplTest {
         assertEquals("ClusterA", e.getCluster());
 
         // Check a few numeric fields (rounded to 2 decimals by castDouble)
-        assertEquals(10, e.getMinStableGeneration());
+        assertEquals(0, BigDecimal.TEN.compareTo(e.getMinStableGeneration()));
         assertEquals(1.5, e.getSpinning());
         assertEquals(0.11, e.getF1());
         assertEquals(BigDecimal.valueOf(0.42), e.getEfficiency());

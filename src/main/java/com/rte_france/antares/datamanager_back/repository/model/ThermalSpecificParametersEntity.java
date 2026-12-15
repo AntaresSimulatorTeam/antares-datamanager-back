@@ -28,7 +28,7 @@ public class ThermalSpecificParametersEntity extends ThermalBaseEntity {
     private String cluster;
 
     @Column(name = "min_stable_generation")
-    private Double minStableGeneration;
+    private BigDecimal minStableGeneration;
 
     @Column(name = "spinning")
     private Double spinning;
