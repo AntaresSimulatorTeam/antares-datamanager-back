@@ -39,6 +39,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 import java.io.IOException;
+import java.text.MessageFormat;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -51,6 +52,14 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
     private static final String ERROR_STUDY_NOT_FOUND_WITH_ID_COLON = "Study not found with ID: ";
     private static final String ERROR_NO_TRAJECTORIES_FOUND_FOR_STUDY_CANNOT_BUILD_AREAS_LINKS = "No trajectories found for study id={0}; cannot build areas/links";
     private static final String ERROR_UNHANDLED_TRAJECTORY_FOR_GENERATION_COLON = "Unhandled trajectory for generation: ";
+    private static final String ERROR_MISSING_THERMAL_TRAJECTORY_TYPES_COLON = "Missing THERMAL trajectories {0} in study {1} ";
+    private static final Set<TrajectoryType> THERMAL_REQUIRED_TYPES = EnumSet.of(
+            TrajectoryType.THERMAL_CAPACITY,
+            TrajectoryType.THERMAL_TECHNICAL_SPECIFIC_PARAMETER,
+            TrajectoryType.THERMAL_TECHNICAL_MODULATION_PARAMETER,
+            TrajectoryType.THERMAL_TECHNICAL_COMMON_PARAMETER,
+            TrajectoryType.THERMAL_ECONOMIC_COST_PARAMETER,
+            TrajectoryType.THERMAL_ECONOMIC_PARAMETER);
     private static final String ERROR_CALL_GENERATE_STUDY_FROM_GENERATOR = "Error while call Generate study from generator {0}: {1}";
 
     private final NasFileService nasFileService;
@@ -130,6 +139,8 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
                     .build();
         }
 
+        validateThermalTrajectoriesPresence(trajectories, study.getName());
+
         // Get thermal cluster generation DTOs for all trajectories in the study
         var thermalClusterProps = thermalPropertiesAssemblerService.assembleThermalForTrajectories(study);
 
@@ -150,6 +161,27 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
         Map<String, Object> jsonForGenerator = new TreeMap<>();
         jsonForGenerator.put(study.getName(), innerGeneratorMap);
         return jsonForGenerator;
+    }
+
+    /**
+     * If at least one thermal trajectory is present, every thermal type in {@link #THERMAL_REQUIRED_TYPES}
+     * must be present at least once in the study.
+     */
+    private void validateThermalTrajectoriesPresence(Set<TrajectoryEntity> trajectories, String studyName) throws BusinessException {
+        Set<TrajectoryType> presentTypes = trajectories.stream()
+                .map(trajectory -> TrajectoryType.valueOf(trajectory.getType()))
+                .filter(THERMAL_REQUIRED_TYPES::contains)
+                .collect(Collectors.toCollection(() -> EnumSet.noneOf(TrajectoryType.class)));
+        if (presentTypes.isEmpty()) {
+            return;
+        }
+        Set<TrajectoryType> missingTypes = EnumSet.copyOf(THERMAL_REQUIRED_TYPES);
+        missingTypes.removeAll(presentTypes);
+        if (!missingTypes.isEmpty()) {
+            throw BusinessException.builder()
+                    .message(MessageFormat.format(ERROR_MISSING_THERMAL_TRAJECTORY_TYPES_COLON, missingTypes, studyName))
+                    .build();
+        }
     }
 
     /**
