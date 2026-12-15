@@ -43,7 +43,7 @@ public class StsGenerationDTO {
 
     @JsonView(StsGenerationDTO.StsClustersViews.Properties.class)
     @JsonProperty("withdrawal_nominal_capacity")
-    private Double withdrawal;
+    private Integer withdrawal;
 
     @JsonView(StsGenerationDTO.StsClustersViews.Properties.class)
     @JsonProperty("reservoir_capacity")

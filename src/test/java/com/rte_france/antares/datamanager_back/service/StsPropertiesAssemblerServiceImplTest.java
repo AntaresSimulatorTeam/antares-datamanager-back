@@ -130,7 +130,7 @@ class StsPropertiesAssemblerServiceImplTest {
         assertEquals(true, dto.getEnabled());
         assertEquals("Group1", dto.getGroupe());
         assertEquals(10, dto.getInjection());
-        assertEquals(5.2, dto.getWithdrawal());
+        assertEquals(5, dto.getWithdrawal());
         assertEquals(100.0, dto.getStorage());
         assertEquals(0.9, dto.getEfficiencyInjection());
         assertEquals(0.2, dto.getEfficiencyWithdrawal());
@@ -286,7 +286,7 @@ class StsPropertiesAssemblerServiceImplTest {
         StsGenerationDTO dto = result.get(AreaClusterKey.of("FR", "S1"));
         assertEquals(false, dto.getEnabled());
         assertEquals(0, dto.getInjection());
-        assertEquals(0.0, dto.getWithdrawal());
+        assertEquals(0, dto.getWithdrawal());
         assertEquals(false, dto.getInitialLevelOptim());
     }
 
