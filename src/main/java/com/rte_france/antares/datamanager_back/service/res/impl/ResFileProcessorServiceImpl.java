@@ -818,8 +818,6 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
     private boolean isValidFrPecdZone(String pecdZone) {
         if (pecdZone == null) return false;
         String normalized = pecdZone.trim().toUpperCase(Locale.ROOT);
-        String baseArea = ResDomainRules.extractBaseArea(normalized);
-        if (!ResDomainRules.isZonalArea(baseArea) || normalized.equals(baseArea)) return false;
 
         try {
             return normalized.length() <= PECD_ZONE_NAME_LENGTH;
