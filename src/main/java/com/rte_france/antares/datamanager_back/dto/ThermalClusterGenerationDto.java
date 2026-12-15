@@ -185,7 +185,7 @@ public class ThermalClusterGenerationDto {
 
     @JsonView(ThermalClusterViews.Data.class)
     @JsonProperty("po_duration")
-    private Double poDuration;
+    private BigDecimal poDuration;
 
     @JsonView(ThermalClusterViews.Data.class)
     @JsonProperty("npo_max_winter")
@@ -217,11 +217,11 @@ public class ThermalClusterGenerationDto {
 
     @JsonView(ThermalClusterViews.Data.class)
     @JsonProperty("fo_monthly_rate")
-    private List<Double> foMonthlyRate;
+    private List<BigDecimal> foMonthlyRate;
 
     @JsonView(ThermalClusterViews.Data.class)
     @JsonProperty("po_monthly_rate")
-    private List<Double> poMonthlyRate;
+    private List<BigDecimal> poMonthlyRate;
 
     @JsonView(ThermalClusterViews.ParamModulation.class)
     @JsonProperty("modulation")

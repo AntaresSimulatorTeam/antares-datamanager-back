@@ -194,3 +194,5 @@ databaseChangeLog:
       file: classpath*:db/changelog/1.1.0/V93-create-trajectory-file-table.sql
   - include:
       file: classpath*:db/changelog/1.1.0/V94-drop-thermal-group-mapping.sql
+  - include:
+      file: classpath*:db/changelog/1.1.0/V95-remove-thermal-economic-values-precision.sql

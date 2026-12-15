@@ -3,6 +3,8 @@ package com.rte_france.antares.datamanager_back.repository.model;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
+
 
 @EqualsAndHashCode(callSuper = true)
 @Data
@@ -70,13 +72,13 @@ public class ThermalCommonParameterEntity extends ThermalBaseEntity {
     private Double transitionHotCold;
 
     @Column(name = "shutdown_time")
-    private Double shutdownTime;
+    private BigDecimal shutdownTime;
 
     @Column(name = "startup_time")
-    private Double startupTime;
+    private BigDecimal startupTime;
 
     @Column(name = "fo_rate_default")
-    private Double foRateDefault;
+    private BigDecimal foRateDefault;
 
     @Column(name = "fo_duration_default")
     private Double foDurationDefault;

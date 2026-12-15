@@ -16,7 +16,7 @@ public class ThermalEconomicEnerContentEntity extends ThermalBaseEntity{
     @JoinColumn(name = "trajectory_id", nullable = false)
     private TrajectoryEntity trajectory;
 
-    @Column(name = "ener_value", precision = 18, scale = 6, nullable = false)
+    @Column(name = "ener_value", columnDefinition = "NUMERIC", nullable = false)
     private BigDecimal value;
 
     @Column(length = 50)

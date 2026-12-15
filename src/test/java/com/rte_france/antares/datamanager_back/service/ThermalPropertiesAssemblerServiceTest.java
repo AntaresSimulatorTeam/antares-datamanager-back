@@ -19,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -135,7 +137,7 @@ class ThermalPropertiesAssemblerServiceTest {
         var dto = result.get(AreaClusterRefKey.of("FR", gasRef));
 
         assertThat(dto.getGroup()).isEqualTo("  Gas  ");
-        assertThat(dto.getNominalCapacity()).isEqualTo(50.0);
+        assertThat(dto.getNominalCapacity()).isEqualTo(50.00);
         assertThat(dto.getUnitCount()).isEqualTo(2);
     }
 
@@ -235,7 +237,7 @@ class ThermalPropertiesAssemblerServiceTest {
         // nominal = 600 / 2 = 300
         assertThat(dto.getNominalCapacity()).isEqualTo(300.0);
         // minStablePower should come from the kept common (0.40 * nominal)
-        assertThat(dto.getMinStablePower()).isEqualTo(0.40 * 300.0);
+        assertThat(dto.getMinStablePower()).isEqualByComparingTo("120.0");
         // group resolved
         assertThat(dto.getGroup()).isEqualTo("GAS");
     }
@@ -336,14 +338,14 @@ class ThermalPropertiesAssemblerServiceTest {
         assertThat(dto.getGroup()).isEqualTo("GAS");
 
         // From specific parameters (override common)
-        assertThat(dto.getMinStablePower()).isEqualTo(100.246913578);
+        assertThat(dto.getMinStablePower()).isEqualByComparingTo("100.246913578");
         assertThat(dto.getEfficiency()).isEqualTo(37.777777777777); //
         assertThat(dto.getSpinning()).isEqualTo(23.0); //0.23 ->23%
         assertThat(dto.getFoDuration()).isEqualTo(2.5);
-        assertThat(dto.getPoDuration()).isEqualTo(3.75);
+        assertThat(dto.getPoDuration()).isEqualByComparingTo(BigDecimal.valueOf(3.75));
 
-        assertThat(dto.getFoMonthlyRate()).containsExactlyElementsOf(foMonthly);
-        assertThat(dto.getPoMonthlyRate()).containsExactlyElementsOf(poMonthly);
+        assertThat(dto.getFoMonthlyRate()).containsExactlyElementsOf(foMonthly.stream().map(BigDecimal::valueOf).toList());
+        assertThat(dto.getPoMonthlyRate()).containsExactlyElementsOf(poMonthly.stream().map(BigDecimal::valueOf).toList());
 
         assertThat(dto.getNpoMaxWinter()).isEqualTo(5.0);
         assertThat(dto.getNpoMaxSummer()).isEqualTo(7.0);
@@ -385,7 +387,7 @@ class ThermalPropertiesAssemblerServiceTest {
         assertThat(dto.getNominalCapacity()).isEqualTo(166.7);
         assertThat(dto.getGroup()).isEqualTo("GAS");
 
-        assertThat(dto.getMinStablePower()).isEqualTo(66.68); // 0.40 * nominalCapacity (rounded)
+        assertThat(dto.getMinStablePower()).isEqualByComparingTo("66.68"); // 0.40 * nominalCapacity (rounded)
         assertThat(dto.getMinUpTime()).isEqualTo(3);
         assertThat(dto.getMinDownTime()).isEqualTo(2);
         assertThat(dto.getEfficiency()).isEqualTo(41.5);
@@ -453,7 +455,7 @@ class ThermalPropertiesAssemblerServiceTest {
         // then
         var dto = out.get(AreaClusterRefKey.of("FR", gasRef));
         assertThat(dto.getNominalCapacity()).isEqualTo(100.0);
-        assertThat(dto.getMinStablePower()).isEqualTo(0.50 * 100.0);
+        assertThat(dto.getMinStablePower()).isEqualByComparingTo("50.0");
         assertThat(dto.getEnabled()).isTrue();
         assertThat(dto.getUnitCount()).isEqualTo(1);
         assertThat(dto.getGroup()).isEqualTo("GAS");
@@ -501,7 +503,7 @@ class ThermalPropertiesAssemblerServiceTest {
 
         assertThat(dto.getEnabled()).isTrue();
 
-        assertThat(dto.getMinStablePower()).isEqualTo(0.40 * 200.0); // 0.40 * nominalCapacity
+        assertThat(dto.getMinStablePower()).isEqualByComparingTo("80.0"); // 0.40 * nominalCapacity(200.00)
         assertThat(dto.getMinUpTime()).isEqualTo(3);
         assertThat(dto.getMinDownTime()).isEqualTo(2);
         assertThat(dto.getEfficiency()).isEqualTo(41.5);
@@ -835,7 +837,7 @@ class ThermalPropertiesAssemblerServiceTest {
                 .omCost(omCost)
                 .co2(co2)
                 // ensure no nulls in common parameters used by service mapping
-                .foRateDefault(0.0)
+                .foRateDefault(BigDecimal.ZERO)
                 .foDurationDefault(0.0)
                 .poWinterDefault(0.0)
                 .poDurationDefault(0.0)
@@ -871,14 +873,14 @@ class ThermalPropertiesAssemblerServiceTest {
                 .npoMaxWinter(npoMaxWinter)
                 .npoMaxSummer(npoMaxSummer)
                 .nbUnit(nbUnit)
-                .f1(foMonthlyRate.get(0)).f2(foMonthlyRate.get(1)).f3(foMonthlyRate.get(2))
-                .f4(foMonthlyRate.get(3)).f5(foMonthlyRate.get(4)).f6(foMonthlyRate.get(5))
-                .f7(foMonthlyRate.get(6)).f8(foMonthlyRate.get(7)).f9(foMonthlyRate.get(8))
-                .f10(foMonthlyRate.get(9)).f11(foMonthlyRate.get(10)).f12(foMonthlyRate.get(11))
-                .p1(poMonthlyRate.get(0)).p2(poMonthlyRate.get(1)).p3(poMonthlyRate.get(2))
-                .p4(poMonthlyRate.get(3)).p5(poMonthlyRate.get(4)).p6(poMonthlyRate.get(5))
-                .p7(poMonthlyRate.get(6)).p8(poMonthlyRate.get(7)).p9(poMonthlyRate.get(8))
-                .p10(poMonthlyRate.get(9)).p11(poMonthlyRate.get(10)).p12(poMonthlyRate.get(11))
+                .f1(BigDecimal.valueOf(foMonthlyRate.get(0))).f2(BigDecimal.valueOf(foMonthlyRate.get(1))).f3(BigDecimal.valueOf(foMonthlyRate.get(2)))
+                .f4(BigDecimal.valueOf(foMonthlyRate.get(3))).f5(BigDecimal.valueOf(foMonthlyRate.get(4))).f6(BigDecimal.valueOf(foMonthlyRate.get(5)))
+                .f7(BigDecimal.valueOf(foMonthlyRate.get(6))).f8(BigDecimal.valueOf(foMonthlyRate.get(7))).f9(BigDecimal.valueOf(foMonthlyRate.get(8)))
+                .f10(BigDecimal.valueOf(foMonthlyRate.get(9))).f11(BigDecimal.valueOf(foMonthlyRate.get(10))).f12(BigDecimal.valueOf(foMonthlyRate.get(11)))
+                .p1(BigDecimal.valueOf(poMonthlyRate.get(0))).p2(BigDecimal.valueOf(poMonthlyRate.get(1))).p3(BigDecimal.valueOf(poMonthlyRate.get(2)))
+                .p4(BigDecimal.valueOf(poMonthlyRate.get(3))).p5(BigDecimal.valueOf(poMonthlyRate.get(4))).p6(BigDecimal.valueOf(poMonthlyRate.get(5)))
+                .p7(BigDecimal.valueOf(poMonthlyRate.get(6))).p8(BigDecimal.valueOf(poMonthlyRate.get(7))).p9(BigDecimal.valueOf(poMonthlyRate.get(8)))
+                .p10(BigDecimal.valueOf(poMonthlyRate.get(9))).p11(BigDecimal.valueOf(poMonthlyRate.get(10))).p12(BigDecimal.valueOf(poMonthlyRate.get(11)))
                 .build();
     }
 
@@ -905,7 +907,7 @@ class ThermalPropertiesAssemblerServiceTest {
         var dto = service.assembleThermalForTrajectories(study).get(AreaClusterRefKey.of("FR", gasRef));
 
         assertThat(dto.getNominalCapacity()).isEqualTo(166.7);
-        assertThat(dto.getMinStablePower()).isEqualTo(66.68);
+        assertThat(dto.getMinStablePower()).isEqualByComparingTo("66.68");
         assertThat(dto.getStartupCost()).isCloseTo(10.0 * (500.0 / 3.0), within(1e-10));
     }
 
@@ -980,8 +982,8 @@ class ThermalPropertiesAssemblerServiceTest {
                 .efficiency(BigDecimal.valueOf(0.44444444))
                 .foDuration(0.0)
                 .poDuration(0.0)
-                .f1(0.0).f2(0.0).f3(0.0).f4(0.0).f5(0.0).f6(0.0).f7(0.0).f8(0.0).f9(0.0).f10(0.0).f11(0.0).f12(0.0)
-                .p1(0.0).p2(0.0).p3(0.0).p4(0.0).p5(0.0).p6(0.0).p7(0.0).p8(0.0).p9(0.0).p10(0.0).p11(0.0).p12(0.0)
+                .f1(BigDecimal.valueOf(0.0)).f2(BigDecimal.valueOf(0.0)).f3(BigDecimal.valueOf(0.0)).f4(BigDecimal.valueOf(0.0)).f5(BigDecimal.valueOf(0.0)).f6(BigDecimal.valueOf(0.0)).f7(BigDecimal.valueOf(0.0)).f8(BigDecimal.valueOf(0.0)).f9(BigDecimal.valueOf(0.0)).f10(BigDecimal.valueOf(0.0)).f11(BigDecimal.valueOf(0.0)).f12(BigDecimal.valueOf(0.0))
+                .p1(BigDecimal.valueOf(0.0)).p2(BigDecimal.valueOf(0.0)).p3(BigDecimal.valueOf(0.0)).p4(BigDecimal.valueOf(0.0)).p5(BigDecimal.valueOf(0.0)).p6(BigDecimal.valueOf(0.0)).p7(BigDecimal.valueOf(0.0)).p8(BigDecimal.valueOf(0.0)).p9(BigDecimal.valueOf(0.0)).p10(BigDecimal.valueOf(0.0)).p11(BigDecimal.valueOf(0.0)).p12(BigDecimal.valueOf(0.0))
                 .npoMaxWinter(0)
                 .npoMaxSummer(0)
                 .nbUnit(3)
@@ -1109,8 +1111,8 @@ class ThermalPropertiesAssemblerServiceTest {
                 .efficiency(BigDecimal.valueOf(0.40245564646464))
                 .foDuration(0.0)
                 .poDuration(0.0)
-                .f1(0.0).f2(0.0).f3(0.0).f4(0.0).f5(0.0).f6(0.0).f7(0.0).f8(0.0).f9(0.0).f10(0.0).f11(0.0).f12(0.0)
-                .p1(0.0).p2(0.0).p3(0.0).p4(0.0).p5(0.0).p6(0.0).p7(0.0).p8(0.0).p9(0.0).p10(0.0).p11(0.0).p12(0.0)
+                .f1(BigDecimal.valueOf(0.0)).f2(BigDecimal.valueOf(0.0)).f3(BigDecimal.valueOf(0.0)).f4(BigDecimal.valueOf(0.0)).f5(BigDecimal.valueOf(0.0)).f6(BigDecimal.valueOf(0.0)).f7(BigDecimal.valueOf(0.0)).f8(BigDecimal.valueOf(0.0)).f9(BigDecimal.valueOf(0.0)).f10(BigDecimal.valueOf(0.0)).f11(BigDecimal.valueOf(0.0)).f12(BigDecimal.valueOf(0.0))
+                .p1(BigDecimal.valueOf(0.0)).p2(BigDecimal.valueOf(0.0)).p3(BigDecimal.valueOf(0.0)).p4(BigDecimal.valueOf(0.0)).p5(BigDecimal.valueOf(0.0)).p6(BigDecimal.valueOf(0.0)).p7(BigDecimal.valueOf(0.0)).p8(BigDecimal.valueOf(0.0)).p9(BigDecimal.valueOf(0.0)).p10(BigDecimal.valueOf(0.0)).p11(BigDecimal.valueOf(0.0)).p12(BigDecimal.valueOf(0.0))
                 .nbUnit(3)
                 .area("FR")
                 .build();
@@ -1154,8 +1156,8 @@ class ThermalPropertiesAssemblerServiceTest {
                 .efficiency(BigDecimal.valueOf(0.454644646464646460))
                 .foDuration(0.0)
                 .poDuration(0.0)
-                .f1(0.0).f2(0.0).f3(0.0).f4(0.0).f5(0.0).f6(0.0).f7(0.0).f8(0.0).f9(0.0).f10(0.0).f11(0.0).f12(0.0)
-                .p1(0.0).p2(0.0).p3(0.0).p4(0.0).p5(0.0).p6(0.0).p7(0.0).p8(0.0).p9(0.0).p10(0.0).p11(0.0).p12(0.0)
+                .f1(BigDecimal.valueOf(0.0)).f2(BigDecimal.valueOf(0.0)).f3(BigDecimal.valueOf(0.0)).f4(BigDecimal.valueOf(0.0)).f5(BigDecimal.valueOf(0.0)).f6(BigDecimal.valueOf(0.0)).f7(BigDecimal.valueOf(0.0)).f8(BigDecimal.valueOf(0.0)).f9(BigDecimal.valueOf(0.0)).f10(BigDecimal.valueOf(0.0)).f11(BigDecimal.valueOf(0.0)).f12(BigDecimal.valueOf(0.0))
+                .p1(BigDecimal.valueOf(0.0)).p2(BigDecimal.valueOf(0.0)).p3(BigDecimal.valueOf(0.0)).p4(BigDecimal.valueOf(0.0)).p5(BigDecimal.valueOf(0.0)).p6(BigDecimal.valueOf(0.0)).p7(BigDecimal.valueOf(0.0)).p8(BigDecimal.valueOf(0.0)).p9(BigDecimal.valueOf(0.0)).p10(BigDecimal.valueOf(0.0)).p11(BigDecimal.valueOf(0.0)).p12(BigDecimal.valueOf(0.0))
                 .nbUnit(3)
                 .area("FR")
                 .build();
@@ -1198,7 +1200,7 @@ class ThermalPropertiesAssemblerServiceTest {
                 .minStableGenerationDefault(0.2)
                 .minUpTime(1.0)
                 .minDownTime(1.0)
-                .foRateDefault(0.0)
+                .foRateDefault(BigDecimal.ZERO)
                 .foDurationDefault(0.0)
                 .poWinterDefault(0.0)
                 .poDurationDefault(0.0)
@@ -1445,15 +1447,16 @@ class ThermalPropertiesAssemblerServiceTest {
 
         // Fallback to common duration values
         assertThat(dto.getFoDuration()).isEqualTo(10.0);
-        assertThat(dto.getPoDuration()).isEqualTo(20.0);
+        assertThat(dto.getPoDuration()).isEqualByComparingTo("20.0");
 
         // Common duration fields should also be populated as before
         assertThat(dto.getFoCommonDuration()).isEqualTo(10.0);
         assertThat(dto.getPoCommonDuration()).isEqualTo(20.0);
     }
 
-    @Test
-    void assembleForTrajectory_buildsOneCluster_withSpecificMonthlyRatesFallbackToCommon() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void assembleForTrajectory_buildsOneCluster_withSpecificMonthlyRatesFallbackToCommon(boolean withSpecificParameters) {
         // given
         var capacityTrajectory = TrajectoryEntity.builder()
                 .type("THERMAL_CAPACITY")
@@ -1465,7 +1468,7 @@ class ThermalPropertiesAssemblerServiceTest {
 
         // Common parameters with default rates
         var commonParam = params(gasRef, 0.30, 1, 1, 0.33, 1.0);
-        commonParam.setFoRateDefault(0.05);
+        commonParam.setFoRateDefault(new BigDecimal("0.051234567890123456789"));
         commonParam.setPoWinterDefault(0.15);
 
         var commonTrajectory = TrajectoryEntity.builder()
@@ -1487,7 +1490,9 @@ class ThermalPropertiesAssemblerServiceTest {
 
 
         // when
-        StudyEntity study = StudyEntity.builder().trajectories(Set.of(capacityTrajectory, commonTrajectory, specificTrajectory)).build();
+        StudyEntity study = StudyEntity.builder().trajectories(withSpecificParameters
+                ? Set.of(capacityTrajectory, commonTrajectory, specificTrajectory)
+                : Set.of(capacityTrajectory, commonTrajectory)).build();
         var out = service.assembleThermalForTrajectories(study);
 
         // then
@@ -1496,8 +1501,9 @@ class ThermalPropertiesAssemblerServiceTest {
         var dto = out.get(key);
 
         // Fallback to common rate values for all 12 months
-        assertThat(dto.getFoMonthlyRate()).hasSize(12).allSatisfy(rate -> assertThat(rate).isEqualTo(0.05));
-        assertThat(dto.getPoMonthlyRate()).hasSize(12).allSatisfy(rate -> assertThat(rate).isEqualTo(0.15));
+        assertThat(dto.getFoMonthlyRate()).hasSize(12).allSatisfy(rate -> assertThat(rate).isEqualByComparingTo("0.051234567890123456789"));
+        assertThat(dto.getFoCommonRate()).isEqualTo(0.051234567890123456);
+        assertThat(dto.getPoMonthlyRate()).hasSize(12).allSatisfy(rate -> assertThat(rate).isEqualByComparingTo("0.15"));
     }
 
     @Test
@@ -1717,7 +1723,7 @@ class ThermalPropertiesAssemblerServiceTest {
         assertThat(out).containsKey(key);
         var dto = out.get(key);
         // minStablePower should be computed from commonWithoutTech (0.40 * 100 = 40.0), not commonWithTech (0.9 * 100 = 90.0)
-        assertThat(dto.getMinStablePower()).isEqualTo(40.0);
+        assertThat(dto.getMinStablePower()).isEqualByComparingTo("40.0");
     }
 
     @Test

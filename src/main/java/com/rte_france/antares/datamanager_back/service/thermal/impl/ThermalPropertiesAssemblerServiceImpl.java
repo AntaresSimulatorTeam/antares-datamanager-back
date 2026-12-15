@@ -385,13 +385,16 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
      * NPE-safe (collection null, éléments null, valeur mappée null).
      */
     private static <T> OptionalDouble firstNonNullDouble(Collection<T> source, Function<T, Double> mapper) {
-        if (source == null || source.isEmpty()) return OptionalDouble.empty();
+        return firstNonNullValue(source, mapper).stream().mapToDouble(Double::doubleValue).findFirst();
+    }
+
+    private static <T, R> Optional<R> firstNonNullValue(Collection<T> source, Function<T, R> mapper) {
+        if (source == null || source.isEmpty()) return Optional.empty();
 
         return source.stream()
                 .filter(Objects::nonNull)
-                .map(mapper)                  // Stream<Double>
+                .map(mapper)
                 .filter(Objects::nonNull)
-                .mapToDouble(Double::doubleValue)
                 .findFirst();
     }
 
@@ -549,8 +552,8 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                 .ifPresent(omCost -> builder.variableOMCost(round(omCost)));
 
         // FO rate
-        firstNonNullDouble(thermalCommonParameters, ThermalCommonParameterEntity::getFoRateDefault)
-                .ifPresent(foRate -> builder.foCommonRate(round(foRate)));
+        firstNonNullValue(thermalCommonParameters, ThermalCommonParameterEntity::getFoRateDefault)
+                .ifPresent(foRate -> builder.foCommonRate(foRate.doubleValue()));
 
         // FO duration
         firstNonNullDouble(thermalCommonParameters, ThermalCommonParameterEntity::getFoDurationDefault)
@@ -606,44 +609,44 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                 .map(ThermalSpecificParametersEntity::getPoDuration)
                 .filter(Objects::nonNull)
                 .findFirst()
-                .ifPresentOrElse(poDuration -> builder.poDuration(round(poDuration)),
+                .ifPresentOrElse(poDuration -> builder.poDuration(BigDecimal.valueOf(poDuration)),
                         () -> firstNonNullDouble(thermalCommonParameters, ThermalCommonParameterEntity::getPoDurationDefault)
-                                .ifPresent(poDuration -> builder.poDuration(round(poDuration))));
+                                .ifPresent(poDuration -> builder.poDuration(BigDecimal.valueOf(poDuration))));
         //FO Monthly rate
         thermalSpecificParameters.stream()
                 .findFirst()
                 .ifPresentOrElse(param -> {
                     if (param.getF1() != null) {
-                        List<Double> forcedOutageMonthly = Arrays.asList(
-                                round(param.getF1()), round(param.getF2()), round(param.getF3()), round(param.getF4()),
-                                round(param.getF5()), round(param.getF6()), round(param.getF7()), round(param.getF8()),
-                                round(param.getF9()), round(param.getF10()), round(param.getF11()), round(param.getF12())
+                        List<BigDecimal> forcedOutageMonthly = Arrays.asList(
+                                param.getF1(), param.getF2(), param.getF3(), param.getF4(),
+                                param.getF5(), param.getF6(), param.getF7(), param.getF8(),
+                                param.getF9(), param.getF10(), param.getF11(), param.getF12()
                         );
                         builder.foMonthlyRate(forcedOutageMonthly);
                     } else {
-                        firstNonNullDouble(thermalCommonParameters, ThermalCommonParameterEntity::getFoRateDefault)
-                                .ifPresent(foRate -> builder.foMonthlyRate(Collections.nCopies(12, round(foRate))));
+                        firstNonNullValue(thermalCommonParameters, ThermalCommonParameterEntity::getFoRateDefault)
+                                .ifPresent(foRate -> builder.foMonthlyRate(Collections.nCopies(12, foRate)));
                     }
-                }, () -> firstNonNullDouble(thermalCommonParameters, ThermalCommonParameterEntity::getFoRateDefault)
-                        .ifPresent(foRate -> builder.foMonthlyRate(Collections.nCopies(12, round(foRate)))));
+                }, () -> firstNonNullValue(thermalCommonParameters, ThermalCommonParameterEntity::getFoRateDefault)
+                        .ifPresent(foRate -> builder.foMonthlyRate(Collections.nCopies(12, foRate))));
 
         //PO Monthly rate
         thermalSpecificParameters.stream()
                 .findFirst()
                 .ifPresentOrElse(param -> {
                     if (param.getP1() != null) {
-                        List<Double> plannedOutageMonthly = Arrays.asList(
-                                round(param.getP1()), round(param.getP2()), round(param.getP3()), round(param.getP4()),
-                                round(param.getP5()), round(param.getP6()), round(param.getP7()), round(param.getP8()),
-                                round(param.getP9()), round(param.getP10()), round(param.getP11()), round(param.getP12())
+                        List<BigDecimal> plannedOutageMonthly = Arrays.asList(
+                                param.getP1(), param.getP2(), param.getP3(), param.getP4(),
+                                param.getP5(), param.getP6(), param.getP7(), param.getP8(),
+                                param.getP9(), param.getP10(), param.getP11(), param.getP12()
                         );
                         builder.poMonthlyRate(plannedOutageMonthly);
                     } else {
                         firstNonNullDouble(thermalCommonParameters, ThermalCommonParameterEntity::getPoWinterDefault)
-                                .ifPresent(poRate -> builder.poMonthlyRate(Collections.nCopies(12, round(poRate))));
+                                .ifPresent(poRate -> builder.poMonthlyRate(Collections.nCopies(12, BigDecimal.valueOf(poRate))));
                     }
                 }, () -> firstNonNullDouble(thermalCommonParameters, ThermalCommonParameterEntity::getPoWinterDefault)
-                        .ifPresent(poRate -> builder.poMonthlyRate(Collections.nCopies(12, round(poRate)))));
+                        .ifPresent(poRate -> builder.poMonthlyRate(Collections.nCopies(12, BigDecimal.valueOf(poRate)))));
         //NPO_MAX_winter
         thermalSpecificParameters.stream()
                 .map(ThermalSpecificParametersEntity::getNpoMaxWinter)

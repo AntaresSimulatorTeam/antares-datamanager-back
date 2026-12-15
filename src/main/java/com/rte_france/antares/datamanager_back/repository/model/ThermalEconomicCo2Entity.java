@@ -31,7 +31,7 @@ public class ThermalEconomicCo2Entity extends ThermalBaseEntity {
     @Column(name = "co2_emission_year", nullable = false)
     private Integer year;
 
-    @Column(name = "co2_emission_fuel")
+    @Column(name = "co2_emission_fuel", columnDefinition = "NUMERIC")
     private BigDecimal co2EmissionFuel;
 
 }

@@ -37,7 +37,7 @@ public class ThermalSpecificParametersEntity extends ThermalBaseEntity {
     private BigDecimal efficiency;
 
     @Column(name = "fo_rate")
-    private Double foRate;
+    private BigDecimal foRate;
 
     @Column(name = "fo_duration")
     private Double foDuration;
@@ -46,7 +46,7 @@ public class ThermalSpecificParametersEntity extends ThermalBaseEntity {
     private Double poDuration;
 
     @Column(name = "po_winter")
-    private Double poWinter;
+    private BigDecimal poWinter;
 
     @Column(name = "marginal_cost", precision = 24, scale = 14)
     private BigDecimal marginalCost;
@@ -70,31 +70,31 @@ public class ThermalSpecificParametersEntity extends ThermalBaseEntity {
     private Integer nbUnit;
 
 
-    @Column(name = "f1") private Double f1;
-    @Column(name = "f2") private Double f2;
-    @Column(name = "f3") private Double f3;
-    @Column(name = "f4") private Double f4;
-    @Column(name = "f5") private Double f5;
-    @Column(name = "f6") private Double f6;
-    @Column(name = "f7") private Double f7;
-    @Column(name = "f8") private Double f8;
-    @Column(name = "f9") private Double f9;
-    @Column(name = "f10") private Double f10;
-    @Column(name = "f11") private Double f11;
-    @Column(name = "f12") private Double f12;
+    @Column(name = "f1") private BigDecimal f1;
+    @Column(name = "f2") private BigDecimal f2;
+    @Column(name = "f3") private BigDecimal f3;
+    @Column(name = "f4") private BigDecimal f4;
+    @Column(name = "f5") private BigDecimal f5;
+    @Column(name = "f6") private BigDecimal f6;
+    @Column(name = "f7") private BigDecimal f7;
+    @Column(name = "f8") private BigDecimal f8;
+    @Column(name = "f9") private BigDecimal f9;
+    @Column(name = "f10") private BigDecimal f10;
+    @Column(name = "f11") private BigDecimal f11;
+    @Column(name = "f12") private BigDecimal f12;
 
-    @Column(name = "p1") private Double p1;
-    @Column(name = "p2") private Double p2;
-    @Column(name = "p3") private Double p3;
-    @Column(name = "p4") private Double p4;
-    @Column(name = "p5") private Double p5;
-    @Column(name = "p6") private Double p6;
-    @Column(name = "p7") private Double p7;
-    @Column(name = "p8") private Double p8;
-    @Column(name = "p9") private Double p9;
-    @Column(name = "p10") private Double p10;
-    @Column(name = "p11") private Double p11;
-    @Column(name = "p12") private Double p12;
+    @Column(name = "p1") private BigDecimal p1;
+    @Column(name = "p2") private BigDecimal p2;
+    @Column(name = "p3") private BigDecimal p3;
+    @Column(name = "p4") private BigDecimal p4;
+    @Column(name = "p5") private BigDecimal p5;
+    @Column(name = "p6") private BigDecimal p6;
+    @Column(name = "p7") private BigDecimal p7;
+    @Column(name = "p8") private BigDecimal p8;
+    @Column(name = "p9") private BigDecimal p9;
+    @Column(name = "p10") private BigDecimal p10;
+    @Column(name = "p11") private BigDecimal p11;
+    @Column(name = "p12") private BigDecimal p12;
 
     @Size(max = 50)
     @Column(name = "area")

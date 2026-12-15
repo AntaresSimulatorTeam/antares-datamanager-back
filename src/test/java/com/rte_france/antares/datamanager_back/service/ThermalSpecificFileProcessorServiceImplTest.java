@@ -120,7 +120,7 @@ class ThermalSpecificFileProcessorServiceImplTest {
         assertEquals("Cluster1", result.get(0).getCluster());
         assertEquals(0, BigDecimal.ONE.compareTo(result.get(0).getMinStableGeneration()));
         assertEquals(6.0, result.get(0).getPoDuration());
-        assertEquals(38.0, result.get(0).getP12());
+        assertEquals(0, BigDecimal.valueOf(38.0).compareTo(result.get(0).getP12()));
     }
 
     @Test
@@ -277,9 +277,9 @@ class ThermalSpecificFileProcessorServiceImplTest {
         // Check a few numeric fields (rounded to 2 decimals by castDouble)
         assertEquals(0, BigDecimal.TEN.compareTo(e.getMinStableGeneration()));
         assertEquals(1.5, e.getSpinning());
-        assertEquals(0.11, e.getF1());
-        assertEquals(BigDecimal.valueOf(0.42), e.getEfficiency());
-        assertEquals(210.00, e.getP12());
+        assertEquals(0, BigDecimal.valueOf(0.11).compareTo(e.getF1()));
+        assertEquals(0, BigDecimal.valueOf(0.42).compareTo(e.getEfficiency()));
+        assertEquals(0, BigDecimal.valueOf(210.00).compareTo(e.getP12()));
     }
 
     @Test
