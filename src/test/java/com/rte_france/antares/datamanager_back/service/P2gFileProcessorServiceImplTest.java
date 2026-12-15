@@ -279,6 +279,7 @@ public class P2gFileProcessorServiceImplTest {
                 .thenReturn(tempDir);
 
         TrajectoryEntity mockTrajectory = TrajectoryEntity.builder()
+                .id(12)
                 .fileName("trajCapSuccess")
                 .type(TrajectoryType.P2G_CAPACITY_COST.name())
                 .build();
@@ -291,7 +292,6 @@ public class P2gFileProcessorServiceImplTest {
                 isNull(),
                 isNull()
         )).thenReturn(mockTrajectory);
-
         AreaEntity areaEntity = new AreaEntity();
         areaEntity.setName("FR");
         when(areaRepository.findAllByStudyId(1, TrajectoryType.AREA.toString())).thenReturn(List.of(areaEntity));
@@ -306,6 +306,7 @@ public class P2gFileProcessorServiceImplTest {
         assertThat(result.getP2gCapacityEntities().get(0).getBaseFatalBand()).isEqualTo(0.8);
         assertThat(result.getP2gCostEntities()).hasSize(4);
         verify(trajectoryRepository).save(mockTrajectory);
+        verify(trajectoryService, never()).linkTrajectoryToStudy(anyInt(), anyInt(), any(TrajectoryType.class));
     }
 
     // Writes the capacity and costs files of a P2G trajectory, one horizon row per area

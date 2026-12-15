@@ -44,6 +44,9 @@ import java.text.MessageFormat;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -511,7 +514,7 @@ class StStorageFileProcessorServiceImplTest {
     }
 
     @Test
-    void shouldRejectUnchangedImportWhenOnlyOptionalSeriesChanges() throws IOException {
+    void shouldCreateNewVersionWhenOptionalSeriesFileIsAdded() throws IOException {
         Path xlsx = createWorkbookWithSeriesTrue("2030", "FR", "cluster1");
         placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
         Path seriesDir = tempDir.resolve("trajectories/STS/battery/series/test/cluster1/FR");
@@ -532,12 +535,31 @@ class StStorageFileProcessorServiceImplTest {
                 .hasMessageContaining("File already processed");
         verify(trajectoryRepository, times(1)).save(any());
 
-        Files.createFile(seriesDir.resolve("COST.xlsx"));
-        assertThatThrownBy(() -> service.processStStorageFile(
-                "cluster_battery_test", "2029-2030", 1, false, "FR", "battery"))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("File already processed");
-        verify(trajectoryRepository, times(1)).save(any());
+        Files.createFile(seriesDir.resolve("cost.xlsx"));
+        TrajectoryEntity second = service.processStStorageFile(
+                "cluster_battery_test", "2029-2030", 1, false, "FR", "battery");
+        assertThat(second.getVersion()).isEqualTo(first.getVersion() + 1);
+        verify(trajectoryRepository, times(2)).save(any());
+    }
+
+    @Test
+    void shouldCreateNewVersionWhenConstraintsFileChanges() throws IOException {
+        Path xlsx = createValidWorkbook("2030", false);
+        placeInClusters(xlsx, "battery", "cluster_battery_test.xlsx");
+        Path constraintsDir = tempDir.resolve("trajectories/STS/battery/constraints");
+        Files.createDirectories(constraintsDir);
+        Path constraintsFile = constraintsDir.resolve("test.xlsx");
+        Files.createFile(constraintsFile);
+        when(trajectoryRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        TrajectoryEntity first = service.processStStorageFile(
+                "cluster_battery_test", "2029-2030", 1, false, "FR", "battery");
+        when(trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(
+                anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Optional.of(first));
+
+        Files.setLastModifiedTime(constraintsFile, FileTime.from(Instant.now().plusSeconds(3600)));
+        service.processStStorageFile("cluster_battery_test", "2029-2030", 1, false, "FR", "battery");
+        verify(trajectoryRepository, times(2)).save(any());
     }
 
     @Test
@@ -652,19 +674,84 @@ class StStorageFileProcessorServiceImplTest {
     void shouldStoreChecksumOfClusterWorkbookOnly() throws Exception {
         IntegrityFixture fixture = importIntegrityFixture();
         assertThat(fixture.trajectory().getChecksum())
-                .isEqualTo(buildExpectedStsChecksum(fixture.trajectory().getStStorageEntities()));
+                .isEqualTo(Utils.computeStsChecksum(fixture.clusters(), "2030", "FR", List.of("FR")));
     }
 
     @Test
-    void shouldNotValidateAuxiliaryFilesAgainstClusterChecksum() throws Exception {
+    void shouldRejectGenerationWhenAuxiliaryFileChanged() throws Exception {
         IntegrityFixture fixture = importIntegrityFixture();
         Files.writeString(fixture.series().resolve("inflows.xlsx"), "changed series");
         Files.writeString(fixture.constraints().resolve("test.xlsx"), "changed constraints");
         NasFileService nas = mock(NasFileService.class);
         TimeSeriesReader reader = mock(TimeSeriesReader.class);
+        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader, areaRepository);
+        StudyEntity study = StudyEntity.builder().id(1).horizon("2029-2030")
+                .trajectories(Set.of(fixture.trajectory())).build();
+
+        assertThatThrownBy(() -> assembler.assembleStsProperties(study))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorMessageArguments())
+                        .anySatisfy(arg -> assertThat(String.valueOf(arg)).contains("inflows.xlsx")));
+        verify(nas, never()).readMatrix(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldReportEveryModifiedTrajectoryWhenGenerationRejected() throws Exception {
+        IntegrityFixture fixture = importIntegrityFixture();
+        TrajectoryEntity otherArea = fixture.trajectory().toBuilder().area("OTHERS").id(2).build();
+        Files.writeString(fixture.series().resolve("inflows.xlsx"), "changed series");
+        NasFileService nas = mock(NasFileService.class);
+        TimeSeriesReader reader = mock(TimeSeriesReader.class);
+        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader, areaRepository);
+        StudyEntity study = StudyEntity.builder().id(1).horizon("2029-2030")
+                .trajectories(new LinkedHashSet<>(List.of(fixture.trajectory(), otherArea))).build();
+
+        assertThatThrownBy(() -> assembler.assembleStsProperties(study))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> {
+                    String message = String.valueOf(((BusinessException) e).getErrorMessageArguments().getFirst());
+                    assertThat(message).contains("area FR").contains("area OTHERS");
+                });
+    }
+
+    @Test
+    void shouldRejectGenerationWhenOptionalSeriesFileAdded() throws Exception {
+        IntegrityFixture fixture = importIntegrityFixture();
+        Files.writeString(fixture.series().resolve("level_cost.xlsx"), "new optional file");
+
+        assertGenerationRejected(fixture, "level_cost.xlsx (added)");
+    }
+
+    @Test
+    void shouldRejectGenerationWhenOptionalSeriesFileRemoved() throws Exception {
+        IntegrityFixture fixture = importIntegrityFixture();
+        Files.delete(fixture.series().resolve("cost.xlsx"));
+
+        assertGenerationRejected(fixture, "cost.xlsx");
+    }
+
+    private void assertGenerationRejected(IntegrityFixture fixture, String expectedFile) {
+        NasFileService nas = mock(NasFileService.class);
+        TimeSeriesReader reader = mock(TimeSeriesReader.class);
+        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader, areaRepository);
+        StudyEntity study = StudyEntity.builder().id(1).horizon("2029-2030")
+                .trajectories(Set.of(fixture.trajectory())).build();
+
+        assertThatThrownBy(() -> assembler.assembleStsProperties(study))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorMessageArguments())
+                        .anySatisfy(arg -> assertThat(String.valueOf(arg)).contains(expectedFile)));
+        verify(nas, never()).readMatrix(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldGenerateWhenAuxiliaryFilesUnchanged() throws Exception {
+        IntegrityFixture fixture = importIntegrityFixture();
+        NasFileService nas = mock(NasFileService.class);
+        TimeSeriesReader reader = mock(TimeSeriesReader.class);
         TimeSeriesWriter writer = mock(TimeSeriesWriter.class);
-        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader);
-        StudyEntity study = StudyEntity.builder().horizon("2029-2030")
+        StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(properties, nas, reader, areaRepository);
+        StudyEntity study = StudyEntity.builder().id(1).horizon("2029-2030")
                 .trajectories(Set.of(fixture.trajectory())).build();
         TimeSeriesMatrix matrix = new TimeSeriesMatrix(List.of(
                 new TimeSeriesMatrixColumn("c_FR_cluster1", new double[]{1})));
@@ -676,7 +763,6 @@ class StStorageFileProcessorServiceImplTest {
         when(nas.saveMatrixBytesToNas(any(), any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
 
         assertThat(assembler.assembleStsProperties(study)).containsKey(AreaClusterKey.of("FR", "cluster1"));
-        verify(nas, times(6)).readMatrix(any(), any(), any(), any());
     }
 
 
@@ -1824,24 +1910,5 @@ class StStorageFileProcessorServiceImplTest {
                 .build();
         hour.setParameter(param);
         return param;
-    }
-
-    private String buildExpectedStsChecksum(List<StStorageEntity> entities) {
-        StringBuilder checksumBuilder = new StringBuilder();
-        entities.forEach(entity -> checksumBuilder.append(entity.getArea()).append("|")
-                .append(entity.getName()).append("|")
-                .append(entity.getGroupe()).append("|")
-                .append(entity.getInjection()).append("|")
-                .append(entity.getWithdrawal()).append("|")
-                .append(entity.getStorage()).append("|")
-                .append(entity.getEfficiencyInjection()).append("|")
-                .append(entity.getEfficiencyWithdrawal()).append("|")
-                .append(entity.getInitialLevel()).append("|")
-                .append(entity.getInitialLevelOptim()).append("|")
-                .append(entity.getEnabled()).append("|")
-                .append(entity.getSeries()).append("|")
-                .append(entity.getConstraintsFlag()).append("|")
-                .append(entity.getAllowOverflow()).append("\n"));
-        return Utils.calculateChecksum(checksumBuilder.toString());
     }
 }

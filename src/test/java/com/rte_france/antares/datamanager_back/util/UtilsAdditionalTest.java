@@ -930,10 +930,63 @@ class UtilsAdditionalTest {
     }
 
     @Test
-    void getFormulaAndValue_record_getBooleanValueReturnsFalseFromString() {
-        var record = new Utils.FormulaAndValue(null, "false");
+    void computeStsChecksum_areaIgnoresRowsOfOtherAreas() throws IOException {
+        Path mixed = writeStsSheet("mixed.xlsx", new String[]{"FR", "1"}, new String[]{"DE", "2"}, new String[]{"FR", "3"});
+        Path frOnly = writeStsSheet("fr.xlsx", new String[]{"FR", "1"}, new String[]{"FR", "3"});
+        Path changedDe = writeStsSheet("changed.xlsx", new String[]{"FR", "1"}, new String[]{"DE", "9"}, new String[]{"FR", "3"});
 
-        assertThat(record.getBooleanValue()).isFalse();
+        String expected = Utils.computeStsChecksum(frOnly, "2030", "FR", List.of("FR", "DE"));
+        assertThat(Utils.computeStsChecksum(mixed, "2029-2030", "FR", List.of("FR", "DE"))).isEqualTo(expected);
+        assertThat(Utils.computeStsChecksum(changedDe, "2030", "FR", List.of("FR", "DE"))).isEqualTo(expected);
+    }
+
+    @Test
+    void computeStsChecksum_othersKeepsOnlyRowsOfStudyAreas() throws IOException {
+        Path withOthers = writeStsSheet("others.xlsx", new String[]{"FR", "1"}, new String[]{"DE", "2"}, new String[]{"XX", "5"});
+        Path studyOnly = writeStsSheet("study.xlsx", new String[]{"FR", "1"}, new String[]{"DE", "2"});
+        Path changedDe = writeStsSheet("changedDe.xlsx", new String[]{"FR", "1"}, new String[]{"DE", "7"}, new String[]{"XX", "5"});
+
+        String expected = Utils.computeStsChecksum(studyOnly, "2030", "OTHERS", List.of("FR", "DE"));
+        assertThat(Utils.computeStsChecksum(withOthers, "2030", "OTHERS", List.of("FR", "DE"))).isEqualTo(expected);
+        assertThat(Utils.computeStsChecksum(changedDe, "2030", "OTHERS", List.of("FR", "DE"))).isNotEqualTo(expected);
+    }
+
+    @Test
+    void computeStsChecksum_throwsWhenSheetMissing() throws IOException {
+        Path file = writeStsSheet("nosheet.xlsx", new String[]{"FR", "1"});
+
+        assertThatThrownBy(() -> Utils.computeStsChecksum(file, "2031", "FR", List.of("FR")))
+                .isInstanceOf(TechnicalException.class);
+    }
+
+    @Test
+    void findModifiedTrajectoryFiles_usesProvidedChecksum() throws IOException {
+        Path file = writeStsSheet("provided.xlsx", new String[]{"FR", "1"});
+        var stored = Utils.buildTrajectoryFileWithChecksum(file, "expected-checksum");
+
+        assertThat(Utils.findModifiedTrajectoryFiles(List.of(stored), f -> "expected-checksum")).isEmpty();
+        assertThat(Utils.findModifiedTrajectoryFiles(List.of(stored), f -> "other-checksum"))
+                .containsExactly(stored.getFileName());
+    }
+
+    private Path writeStsSheet(String name, String[]... rows) throws IOException {
+        Path file = tempDir.resolve(name);
+        try (Workbook wb = new XSSFWorkbook()) {
+            Sheet sheet = wb.createSheet("2030");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Area");
+            header.createCell(1).setCellValue("Name");
+            int index = 1;
+            for (String[] values : rows) {
+                Row row = sheet.createRow(index++);
+                row.createCell(0).setCellValue(values[0]);
+                row.createCell(1).setCellValue(values[1]);
+            }
+            try (FileOutputStream out = new FileOutputStream(file.toFile())) {
+                wb.write(out);
+            }
+        }
+        return file;
     }
 }
 

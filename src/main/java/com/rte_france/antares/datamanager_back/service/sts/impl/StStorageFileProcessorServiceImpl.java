@@ -11,6 +11,7 @@ import com.rte_france.antares.datamanager_back.repository.model.StConstraintsHou
 import com.rte_france.antares.datamanager_back.repository.model.StConstraintsParameterEntity;
 import com.rte_france.antares.datamanager_back.repository.model.StStorageEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
+import com.rte_france.antares.datamanager_back.repository.model.TrajectoryFileEntity;
 import com.rte_france.antares.datamanager_back.service.sts.StStorageConstraintsFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.sts.StStorageFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.sts.StsTsFile;
@@ -81,21 +82,60 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
                 ? AreaNaming.toAreaKeys(trajectoryRepository.findStStorageAreasByStudyIdAndTypeAndTechnology(studyId, TrajectoryType.STS.name(), technology))
                 : Set.of();
 
-        StringBuilder checksumBuilder = new StringBuilder();
         List<StStorageEntity> stStorageEntityList = buildStStorageLines(horizon.split("-")[1],
-                trajectoryFilePath, areaParam, technology, studyAreas, studyId, existingStsAreas, checksumBuilder);
-        boolean isSeriesTrue = stStorageEntityList.stream()
-                .anyMatch(entity -> Boolean.TRUE.equals(entity.getSeries()) || Boolean.TRUE.equals(entity.getConstraintsFlag()));
+                trajectoryFilePath, areaParam, technology, studyAreas, studyId, existingStsAreas);
+
         if (stStorageEntityList.isEmpty()) {
             throw BusinessException.builder().message("No ST Storage data found in the file for horizon: " + horizon).build();
         }
-        String checksum = calculateChecksum(checksumBuilder.toString());
+        String checksum = Utils.computeStsChecksum(trajectoryFilePath, horizon, areaParam, studyAreas);
         validateOptionalSeriesFiles(stStorageEntityList);
+
+        boolean isSeriesTrue = stStorageEntityList.stream()
+                .anyMatch(entity -> Boolean.TRUE.equals(entity.getSeries()) || Boolean.TRUE.equals(entity.getConstraintsFlag()));
+
+        List<TrajectoryFileEntity> currentFiles = buildStsTrajectoryFiles(trajectoryFilePath, technology, stStorageEntityList, checksum);
+
+
         TrajectoryEntity trajectoryEntity = buildStStorageTrajectory(trajectoryFilePath, horizon, areaParam,
-                technology, isSeriesTrue, checksum, stStorageEntityList);
+                technology, isSeriesTrue, checksum, currentFiles, stStorageEntityList);
+
         stStorageEntityList.forEach(storage -> storage.setTrajectory(trajectoryEntity));
         trajectoryEntity.setStStorageEntities(stStorageEntityList);
+
+        currentFiles.forEach(file -> file.setTrajectory(trajectoryEntity));
+        trajectoryEntity.setTrajectoryFileEntities(currentFiles);
+
         return trajectoryRepository.save(trajectoryEntity);
+    }
+
+    /**
+     * Lists the files of the trajectory: the cluster workbook (with the checksum of its selected rows), the constraints
+     * workbooks and the series files of each imported row (size and last modification date only).
+     */
+    private List<TrajectoryFileEntity> buildStsTrajectoryFiles(Path trajectoryFilePath, String technology,
+                                                               List<StStorageEntity> storages, String checksum) throws IOException {
+        Map<Path, TrajectoryFileEntity> files = new LinkedHashMap<>();
+        Path clusterFile = trajectoryFilePath.toAbsolutePath().normalize();
+        files.put(clusterFile, buildTrajectoryFileWithChecksum(clusterFile, checksum));
+
+        Path constraintsDir = buildStsOptionalFilesPath(trajectoryFilePath, null, technology, null, CONSTRAINTS_FILES);
+        String trajectoryConstraintsName = getFileNameWithoutExtensionAndWithoutPrefix(
+                trajectoryFilePath.getFileName().toString(), TrajectoryType.STS.name()) + EXCEL_EXTENSION;
+        addExistingTrajectoryFile(files, constraintsDir, trajectoryConstraintsName);
+        addExistingTrajectoryFile(files, constraintsDir, StsTsFile.ADDITIONAL_CONSTRAINTS.fileName());
+
+        for (StStorageEntity storage : storages) {
+            if (storage.getTsPath() == null || storage.getTsPath().isBlank()) continue;
+            Path seriesDir = Path.of(storage.getTsPath());
+            for (StsTsFile file : StsTsFile.requiredFiles()) {
+                addExistingTrajectoryFile(files, seriesDir, file.fileName());
+            }
+            for (StsTsFile file : StsTsFile.optionalFiles()) {
+                addExistingTrajectoryFile(files, seriesDir, file.fileName());
+            }
+        }
+        return new ArrayList<>(files.values());
     }
 
     private void validateOptionalSeriesFiles(List<StStorageEntity> storages) throws IOException {
@@ -153,13 +193,12 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
 
 
     private TrajectoryEntity buildStStorageTrajectory(Path trajectoryFilePath, String horizon, String areaParam, String technology,
-                                                      Boolean hasSeries, String checksum, List<StStorageEntity> storages) throws IOException {
+                                                      Boolean hasSeries, String checksum, List<TrajectoryFileEntity> currentFiles, List<StStorageEntity> stStorageEntityList) throws IOException {
 
         String createdBy = userService.getCurrentUserDetails() != null ? userService.getCurrentUserDetails().getNni() : UNKNOWN_USER;
         Optional<TrajectoryEntity> existingOpt = trajectoryRepository.findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(getFileNameWithoutExtensionAndWithoutPrefix(trajectoryFilePath.getFileName().toString(), TrajectoryType.STS.name()), TrajectoryType.STS.name(), horizon, areaParam, technology);
 
-        if (existingOpt.isPresent() && checksum.equals(existingOpt.get().getChecksum())
-                && !bringsNewAreas(areaParam, storages, existingOpt.get())) {
+        if (existingOpt.isPresent() && isUnchangedTrajectory(currentFiles, checksum, existingOpt.get()) && !bringsNewAreas(areaParam, stStorageEntityList, existingOpt.get())) {
             throw BusinessException.builder()
                     .message("File already processed  with same content : {0}")
                     .errorMessageArguments(List.of(trajectoryFilePath.getFileName().toString()))
@@ -187,8 +226,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
 
     private List<StStorageEntity> buildStStorageLines(String horizon, Path trajectoryFilePath,
                                                       String areaParam, String technology, List<String> studyAreas,
-                                                      Integer studyId, Set<AreaKey> existingStsAreas,
-                                                      StringBuilder checksumBuilder) throws IOException {
+                                                      Integer studyId, Set<AreaKey> existingStsAreas) throws IOException {
         List<StStorageEntity> results = new ArrayList<>();
         String trajectoryFileName = trajectoryFilePath.getFileName().toString();
         // Parse additional constraints once and cache by area
@@ -201,7 +239,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             checkMissingColumns(sheet, expectedColumns, trajectoryFileName, TrajectoryType.STS);
 
             var foundStudyArea = processSheetRows(sheet, trajectoryFilePath, areaParam, technology, studyAreas,
-                    studyId, horizon, constraintsParamsCache, results, trajectoryFileName, existingStsAreas, checksumBuilder);
+                    studyId, horizon, constraintsParamsCache, results, trajectoryFileName, existingStsAreas);
 
             // The selected area must be present in the file's 'node' column, except when area is OTHERS.
             validateSelectedAreaPresence(areaParam, results, trajectoryFileName);
@@ -226,8 +264,7 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
                                      List<String> studyAreas, Integer studyId, String horizon,
                                      Map<String, List<StConstraintsParameterEntity>> constraintsParamsCache,
                                      List<StStorageEntity> results, String trajectoryFileName,
-                                     Set<AreaKey> existingStsAreas,
-                                     StringBuilder checksumBuilder) throws IOException {
+                                     Set<AreaKey> existingStsAreas) throws IOException {
         boolean foundStudyArea = false;
         boolean constraintsParametersLoaded = false;
 
@@ -259,26 +296,8 @@ public class StStorageFileProcessorServiceImpl implements StStorageFileProcessor
             StStorageEntity entity = mapRowToEntity(row, trajectoryFilePath, technology, rowArea,
                     clusterName, trajectoryFileName, studyAreas, areaParam, studyId, rowConstraintsFlag, constraintsParamsCache);
             results.add(entity);
-            appendStStorageRowToChecksum(entity, checksumBuilder);
         }
         return foundStudyArea;
-    }
-
-    private void appendStStorageRowToChecksum(StStorageEntity entity, StringBuilder checksumBuilder) {
-        checksumBuilder.append(entity.getArea()).append("|")
-                .append(entity.getName()).append("|")
-                .append(entity.getGroupe()).append("|")
-                .append(entity.getInjection()).append("|")
-                .append(entity.getWithdrawal()).append("|")
-                .append(entity.getStorage()).append("|")
-                .append(entity.getEfficiencyInjection()).append("|")
-                .append(entity.getEfficiencyWithdrawal()).append("|")
-                .append(entity.getInitialLevel()).append("|")
-                .append(entity.getInitialLevelOptim()).append("|")
-                .append(entity.getEnabled()).append("|")
-                .append(entity.getSeries()).append("|")
-                .append(entity.getConstraintsFlag()).append("|")
-                .append(entity.getAllowOverflow()).append("\n");
     }
 
     private void validateMandatoryArea(String rowArea, String trajectoryFileName, int rowIndex){

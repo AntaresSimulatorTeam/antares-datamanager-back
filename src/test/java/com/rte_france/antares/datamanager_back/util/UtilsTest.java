@@ -370,14 +370,14 @@ class UtilsTest {
             }
         }
 
-        TechnicalException ex = assertThrows(
+        TechnicalException exception = assertThrows(
                 TechnicalException.class,
                 () -> Utils.computeSheetChecksum(file.toString(), "2030-2031")
         );
 
-        assertTrue(
-                ex.getMessage().startsWith("Feuille '2030-2031' non trouvée"),
-                "Unexpected exception message: " + ex.getMessage()
+        assertAll(
+                () -> assertTrue(exception.getMessage().startsWith("Feuille ''{0}'' non trouvée"), "Unexpected exception message: " + exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("2030-2031"))
         );
     }
 
@@ -393,14 +393,14 @@ class UtilsTest {
             try (var fos = new FileOutputStream(file.toFile())) { wb.write(fos); }
         }
 
-        TechnicalException ex = assertThrows(
+        TechnicalException exception = assertThrows(
                 TechnicalException.class,
                 () -> Utils.computeChecksumByType(file, TrajectoryType.LINK, horizon, null)
         );
 
-        assertTrue(
-                ex.getMessage().startsWith("Header row missing in sheet 'parameters'"),
-                "Unexpected exception message: " + ex.getMessage()
+        assertAll(
+                () -> assertTrue(exception.getMessage().startsWith("Header row missing in sheet ''{0}''"), "Unexpected exception message: " + exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("parameters"))
         );
     }
     @Test
@@ -2441,5 +2441,34 @@ class UtilsTest {
         assertThatThrownBy(() -> Utils.calculateDirectoryChecksumWithSpecificSheets(testDir, filesWithSheets))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("{0} tab does not exist in the {1} trajectory {2}");
+    }
+
+    @Test
+    void computeChecksumByType_throwsTechnicalException_whenHorizonSheetMissing_forDsr() throws IOException {
+        Path file = tempDir.resolve("dsr_missing_sheet.xlsx");
+        try (var wb = new XSSFWorkbook(); var fos = new FileOutputStream(file.toFile())) {
+            wb.createSheet("2040");
+            wb.write(fos);
+        }
+
+        TechnicalException ex = assertThrows(TechnicalException.class,
+                () -> Utils.computeChecksumByType(file, TrajectoryType.DSR, "2030-2031", "FR"));
+
+        assertEquals("Sheet ''{0}'' not found: {1}", ex.getMessage());
+    }
+
+    @Test
+    void computeChecksumByType_throwsTechnicalException_whenHorizonColumnMissing_forLink() throws IOException {
+        Path file = tempDir.resolve("links_missing_column.xlsx");
+        try (var wb = new XSSFWorkbook(); var fos = new FileOutputStream(file.toFile())) {
+            wb.createSheet("2030-2031");
+            wb.createSheet("parameters").createRow(0).createCell(0).setCellValue("Param");
+            wb.write(fos);
+        }
+
+        TechnicalException ex = assertThrows(TechnicalException.class,
+                () -> Utils.computeChecksumByType(file, TrajectoryType.LINK, "2030-2031", null));
+
+        assertEquals("Column ''{0}'' not found in header of sheet '{1}'", ex.getMessage());
     }
 }

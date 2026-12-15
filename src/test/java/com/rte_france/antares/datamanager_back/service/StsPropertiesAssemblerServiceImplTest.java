@@ -6,6 +6,7 @@ import com.rte_france.antares.datamanager_back.dto.StsGenerationDTO;
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.exception.TechnicalException;
+import com.rte_france.antares.datamanager_back.repository.AreaRepository;
 import com.rte_france.antares.datamanager_back.repository.WarningRepository;
 import com.rte_france.antares.datamanager_back.repository.model.StConstraintsHoursEntity;
 import com.rte_france.antares.datamanager_back.repository.model.StConstraintsParameterEntity;
@@ -67,6 +68,8 @@ class StsPropertiesAssemblerServiceImplTest {
     private TimeSeriesWriter timeSeriesWriter;
     @Mock
     private TimeSeriesReader timeSeriesReader;
+    @Mock
+    private AreaRepository areaRepository;
     @TempDir
     Path tempDir;
 
@@ -911,7 +914,7 @@ class StsPropertiesAssemblerServiceImplTest {
         NasFileService realNas = new NasFileService(
                 timeSeriesReader, new TimeSeriesWriter(), antaresDataManagerProperties);
         StsPropertiesAssemblerServiceImpl assembler = new StsPropertiesAssemblerServiceImpl(
-                antaresDataManagerProperties, realNas, timeSeriesReader);
+                antaresDataManagerProperties, realNas, timeSeriesReader, areaRepository);
         StStorageEntity first = StStorageEntity.builder()
                 .allowOverflow(false)
                 .area("FR").name("S1").injection(BigDecimal.ONE).tsPath(seriesDir.toString()).build();
