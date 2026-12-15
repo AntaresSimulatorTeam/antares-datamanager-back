@@ -68,6 +68,7 @@ class ResFileProcessorServiceImplTest {
     private static final int STUDY_ID = 1;
     protected static final String FILE_NOT_FOUND = "File not found: ";
     private static final String ZONAL_REPARTITION_FILE_NAME = "repartition_zonal_BP23_Aref";
+    private static final String pecd_zone = "PECD_zone_PECD_zone_PECD_zone_PECD_zone_PECD_zone_PECD_zone";
 
     private ResFileProcessorServiceImpl resFileProcessorServiceImpl;
 
@@ -478,7 +479,7 @@ class ResFileProcessorServiceImplTest {
                 Row dataRow = sheet.createRow(1);
                 dataRow.createCell(0).setCellValue(true);
                 dataRow.createCell(1).setCellValue(AREA_FR);
-                dataRow.createCell(2).setCellValue("FR27");
+                dataRow.createCell(2).setCellValue(pecd_zone);
                 dataRow.createCell(3).setCellValue("wind_offshore");
                 dataRow.createCell(4).setCellValue("wind_offshore");
                 dataRow.createCell(5).setCellValue(200.0);
@@ -1827,7 +1828,7 @@ class ResFileProcessorServiceImplTest {
                 dataRow.createCell(0).setCellValue("solar_pv");
                 dataRow.createCell(1).setCellValue("solar_pv");
                 dataRow.createCell(2).setCellValue(AREA_FR);
-                dataRow.createCell(3).setCellValue("FR27");
+                dataRow.createCell(3).setCellValue(pecd_zone);
                 dataRow.createCell(4).setCellValue("SP199_HH200");
                 dataRow.createCell(5).setCellValue(100.0);
                 wb.write(out);
@@ -2440,7 +2441,7 @@ class ResFileProcessorServiceImplTest {
 
                 Row dataRow = sheet.createRow(1);
                 dataRow.createCell(0).setCellValue(AREA_FR);
-                dataRow.createCell(1).setCellValue("FR27");
+                dataRow.createCell(1).setCellValue(pecd_zone);
                 dataRow.createCell(2).setCellValue("wind offshore");
                 dataRow.createCell(3).setCellValue(100.0);
                 wb.write(out);
