@@ -61,7 +61,7 @@ public class ThermalClusterGenerationDto {
 
     @JsonView(ThermalClusterViews.Properties.class)
     @JsonProperty("min_stable_power")
-    private Double minStablePower;
+    private BigDecimal minStablePower;
 
     @JsonView(ThermalClusterViews.Properties.class)
     @JsonProperty("min_up_time")

@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -526,7 +527,8 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
 
         if (nominalCapacity != null) {
             firstNonNullDouble(thermalCommonParameters, ThermalCommonParameterEntity::getMinStableGenerationDefault)
-                    .ifPresent(minStableGen -> builder.minStablePower(round(minStableGen * nominalCapacity)));
+                    .ifPresent(minStableGen -> builder.minStablePower(
+                            BigDecimal.valueOf(minStableGen).multiply(BigDecimal.valueOf(nominalCapacity))));
         }
 
         // min_up_time
@@ -573,7 +575,8 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                     .map(ThermalSpecificParametersEntity::getMinStableGeneration)
                     .filter(Objects::nonNull)
                     .findFirst()
-                    .ifPresent(minStableGen -> builder.minStablePower(round(minStableGen * nominalCapacity)));
+                    .ifPresent(minStableGen -> builder.minStablePower(
+                            minStableGen.multiply(BigDecimal.valueOf(nominalCapacity))));
         }
         //spinning
         thermalSpecificParameters.stream()
