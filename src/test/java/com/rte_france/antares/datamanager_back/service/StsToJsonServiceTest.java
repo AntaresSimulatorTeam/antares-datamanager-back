@@ -61,7 +61,7 @@ class StsToJsonServiceTest {
                 .enabled(true)
                 .groupe("EV")
                 .injection(2127)
-                .withdrawal(425.0)
+                .withdrawal(425)
                 .storage(18052.0)
                 .efficiencyInjection(0.95)
                 .efficiencyWithdrawal(0.95)
@@ -82,7 +82,7 @@ class StsToJsonServiceTest {
         assertEquals(true, properties.get("enabled"));
         assertEquals("EV", properties.get("group"));
         assertEquals(2127, properties.get("injection_nominal_capacity"));
-        assertEquals(425.0, properties.get("withdrawal_nominal_capacity"));
+        assertEquals(425, properties.get("withdrawal_nominal_capacity"));
         assertEquals(18052.0, properties.get("reservoir_capacity"));
         assertEquals(0.95, properties.get("efficiency"));
         assertEquals(0.95, properties.get("efficiency_withdrawal"));
@@ -129,7 +129,7 @@ class StsToJsonServiceTest {
                 .enabled(true)
                 .groupe("EV")
                 .injection(2156)
-                .withdrawal(320.0)
+                .withdrawal(320)
                 .storage(1569.0)
                 .efficiencyInjection(0.89)
                 .efficiencyWithdrawal(0.7)
@@ -185,7 +185,7 @@ class StsToJsonServiceTest {
                 .enabled(true)
                 .groupe("EV")
                 .injection(2127)
-                .withdrawal(425.0)
+                .withdrawal(425)
                 .storage(18052.0)
                 .efficiencyInjection(0.95)
                 .efficiencyWithdrawal(0.95)
@@ -224,7 +224,7 @@ class StsToJsonServiceTest {
                       "enabled" : true,
                       "group" : "EV",
                       "injection_nominal_capacity" : 2127,
-                      "withdrawal_nominal_capacity" : 425.0,
+                      "withdrawal_nominal_capacity" : 425,
                       "reservoir_capacity" : 18052.0,
                       "efficiency" : 0.95,
                       "efficiency_withdrawal" : 0.95,
@@ -309,7 +309,7 @@ class StsToJsonServiceTest {
                 .enabled(true)
                 .groupe("other1")
                 .injection(245)
-                .withdrawal(571.0)
+                .withdrawal(571)
                 .storage(5710.0)
                 .efficiencyInjection(0.999)
                 .efficiencyWithdrawal(0.999)

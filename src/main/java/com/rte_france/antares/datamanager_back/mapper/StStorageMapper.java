@@ -38,7 +38,7 @@ public class StStorageMapper {
                 .enabled(Optional.ofNullable(entity.getEnabled()).orElse(false))
                 .groupe(entity.getGroupe())
                 .injection(Optional.ofNullable(entity.getInjection()).map(Number::intValue).orElse(0))
-                .withdrawal(Optional.ofNullable(entity.getWithdrawal()).map(Number::doubleValue).orElse(0.0))
+                .withdrawal(Optional.ofNullable(entity.getWithdrawal()).map(Number::intValue).orElse(0))
                 .storage(Optional.ofNullable(entity.getStorage()).map(Number::doubleValue).orElse(0.0))
                 .efficiencyInjection(Optional.ofNullable(entity.getEfficiencyInjection()).map(Number::doubleValue).orElse(0.0))
                 .initialLevel(Optional.ofNullable(entity.getInitialLevel()).map(Number::doubleValue).orElse(0.0))
