@@ -1748,7 +1748,55 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
     }
 
     @Test
+    void buildJsonForStudyGeneration_shouldNotRequireThermalTypes_whenNoThermalTrajectoryPresent() {
+        var areaTrajectory = TrajectoryEntity.builder().type("AREA")
+                .areaConfigEntities(List.of(AreaConfigEntity.builder().area(AreaEntity.builder().name("FR").build())
+                        .unsuppliedEnergyCost(3000.0).spilledEnergyCost(0.0).build()))
+                .area("FR").build();
+        var study = StudyEntity.builder().id(1).name("studyTest")
+                .trajectories(new LinkedHashSet<>(List.of(areaTrajectory))).build();
+        when(studyRepository.findById(1)).thenReturn(Optional.of(study));
+        when(antaresDataManagerProperties.getStudyJsonOutputDirectory()).thenReturn("output");
+
+        assertDoesNotThrow(() -> studyGeneratorService.buildJsonForStudyGeneration(1));
+    }
+
+    @Test
+    void buildJsonForStudyGeneration_shouldSucceed_whenAllThermalTypesPresent() {
+        Set<TrajectoryEntity> trajectories = new LinkedHashSet<>();
+        for (String type : List.of("THERMAL_CAPACITY", "THERMAL_TECHNICAL_SPECIFIC_PARAMETER",
+                "THERMAL_TECHNICAL_MODULATION_PARAMETER", "THERMAL_TECHNICAL_COMMON_PARAMETER",
+                "THERMAL_ECONOMIC_COST_PARAMETER", "THERMAL_ECONOMIC_PARAMETER")) {
+            trajectories.add(TrajectoryEntity.builder().type(type).fileName(type.toLowerCase()).build());
+        }
+        var study = StudyEntity.builder().id(1).name("studyTest").trajectories(trajectories).build();
+        when(studyRepository.findById(1)).thenReturn(Optional.of(study));
+        when(antaresDataManagerProperties.getStudyJsonOutputDirectory()).thenReturn("output");
+
+        assertDoesNotThrow(() -> studyGeneratorService.buildJsonForStudyGeneration(1));
+    }
+
+    @Test
+    void buildJsonForStudyGeneration_shouldThrow_whenSomeThermalTypesMissing() {
+        var thermalCapacity = TrajectoryEntity.builder().type("THERMAL_CAPACITY").fileName("thermal_capacity").build();
+        var economicCost = TrajectoryEntity.builder().type("THERMAL_ECONOMIC_COST_PARAMETER").fileName("cost").build();
+        var study = StudyEntity.builder().id(1).name("studyTest")
+                .trajectories(new LinkedHashSet<>(List.of(thermalCapacity, economicCost))).build();
+        when(studyRepository.findById(1)).thenReturn(Optional.of(study));
+
+        assertThatThrownBy(() -> studyGeneratorService.buildJsonForStudyGeneration(1))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("THERMAL_TECHNICAL_SPECIFIC_PARAMETER")
+                .hasMessageContaining("THERMAL_TECHNICAL_MODULATION_PARAMETER")
+                .hasMessageContaining("THERMAL_TECHNICAL_COMMON_PARAMETER")
+                .hasMessageContaining("THERMAL_ECONOMIC_PARAMETER")
+                .hasMessageNotContaining("THERMAL_CAPACITY,")
+                .hasMessageNotContaining("THERMAL_ECONOMIC_COST_PARAMETER");
+    }
+
+    @Test
     void buildJsonForStudyGeneration_shouldIncludeScenarioBuilderInSettings_whenScenarioBuilderTrajectoryPresent() throws Exception {
+
         var areaEntity = AreaEntity.builder().name("FR").build();
         var areaConfig = AreaConfigEntity.builder().area(areaEntity).unsuppliedEnergyCost(3000.0).spilledEnergyCost(0.0).build();
         var areaTrajectory = TrajectoryEntity.builder().type("AREA").areaConfigEntities(List.of(areaConfig)).area("FR").build();
