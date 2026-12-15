@@ -29,8 +29,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static com.rte_france.antares.datamanager_back.util.CastCellUtil.castDouble;
-import static com.rte_france.antares.datamanager_back.util.CastCellUtil.castString;
+import static com.rte_france.antares.datamanager_back.util.CastCellUtil.*;
 import static com.rte_france.antares.datamanager_back.util.Utils.findHorizonColumnIndex;
 import static com.rte_france.antares.datamanager_back.util.Utils.getCellValue;
 
@@ -126,10 +125,10 @@ public class ThermalEconomicCostAndRateServiceImpl implements ThermalEconomicCos
                 if (rateType == null || rateType.isBlank()) continue;
 
 
-                Double rateValue = castDouble(getCellValue(row, horizonCol), String.valueOf(header.getCell(horizonCol).getNumericCellValue()), horizonCol);
+                BigDecimal rateValue = castBigDecimal(getCellValue(row, horizonCol), String.valueOf(header.getCell(horizonCol).getNumericCellValue()), horizonCol);
                 ThermalCostsRateEntity rate = ThermalCostsRateEntity.builder()
                         .rateType(rateType)
-                        .value(BigDecimal.valueOf(rateValue))
+                        .value(rateValue)
                         .year(parseYear(horizon))
                         .build();
 

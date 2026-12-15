@@ -22,6 +22,6 @@ public class ThermalCostsRateEntity extends ThermalBaseEntity {
     @Column(name = "rate_year", nullable = false)
     private Integer year;
 
-    @Column(name = "rate_value", precision = 18, scale = 6, nullable = false)
+    @Column(name = "rate_value", columnDefinition = "NUMERIC", nullable = false)
     private BigDecimal value;
 }

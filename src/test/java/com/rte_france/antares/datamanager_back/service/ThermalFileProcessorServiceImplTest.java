@@ -32,6 +32,7 @@ import org.mockito.MockitoAnnotations;
 import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -769,9 +770,9 @@ class ThermalFileProcessorServiceImplTest {
                 row.createCell(16).setCellValue(80.0);
                 row.createCell(17).setCellValue(2.0);
                 row.createCell(18).setCellValue(5.0);
-                row.createCell(19).setCellValue(1.0);
-                row.createCell(20).setCellValue(0.02);
-                row.createCell(21).setCellValue(10.0);
+                row.createCell(19).setCellValue(1.123456789);
+                row.createCell(20).setCellValue(0.02123456789);
+                row.createCell(21).setCellValue(0.05123456789);
                 row.createCell(22).setCellValue(3.0);
                 row.createCell(23).setCellValue(1.0);
                 row.createCell(24).setCellValue(15.0);
@@ -796,6 +797,9 @@ class ThermalFileProcessorServiceImplTest {
         assertEquals("ClusterA", e.getThermalClusterRef().getName());
         assertEquals(0.55, e.getEfficiencyDefault());
         assertEquals(370.0, e.getCo2());
+        assertEquals(0, new BigDecimal("1.123456789").compareTo(e.getShutdownTime()));
+        assertEquals(0, new BigDecimal("0.02123456789").compareTo(e.getStartupTime()));
+        assertEquals(0, new BigDecimal("0.05123456789").compareTo(e.getFoRateDefault()));
     }
 
     private static void createHeader(XSSFSheet sheet) {

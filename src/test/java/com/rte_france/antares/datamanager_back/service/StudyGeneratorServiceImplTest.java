@@ -55,6 +55,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Function;
 
@@ -1183,7 +1184,7 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
                 .enabled(true).unitCount(5).nominalCapacity(150.0)
 
                 // DATA view fields
-                .foDuration(0.15).poDuration(0.20).npoMaxWinter(0.30).npoMaxSummer(0.25).nbUnit(3).foMonthlyRate(List.of(1.0, 2.0, 3.0)).poMonthlyRate(List.of(4.0, 5.0, 6.0)).build();
+                .foDuration(0.15).poDuration(BigDecimal.valueOf(0.20)).npoMaxWinter(0.30).npoMaxSummer(0.25).nbUnit(3).foMonthlyRate(List.of(BigDecimal.valueOf(1.0), BigDecimal.valueOf(2.0), BigDecimal.valueOf(3.0))).poMonthlyRate(List.of(BigDecimal.valueOf(4.0), BigDecimal.valueOf(5.0), BigDecimal.valueOf(6.0))).build();
 
         var ref = ThermalClusterRef.builder().name("Gas1").build();
 

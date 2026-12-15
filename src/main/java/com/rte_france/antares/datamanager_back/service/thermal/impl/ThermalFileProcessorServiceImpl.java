@@ -34,8 +34,7 @@ import java.util.stream.Stream;
 
 import static com.rte_france.antares.datamanager_back.util.AreaNaming.isOthers;
 import static com.rte_france.antares.datamanager_back.repository.model.WarningCode.THERMAL_INSTALLED_POWER_MISSING_AREAS;
-import static com.rte_france.antares.datamanager_back.util.CastCellUtil.castDouble;
-import static com.rte_france.antares.datamanager_back.util.CastCellUtil.castString;
+import static com.rte_france.antares.datamanager_back.util.CastCellUtil.*;
 import static com.rte_france.antares.datamanager_back.util.Utils.*;
 import static com.rte_france.antares.datamanager_back.util.excel_file_validators.ExcelCommonValidator.isRowEmpty;
 
@@ -379,9 +378,9 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                 .startUpFixCostHotStart(castDouble(getCellValue(row, 16), header.getCell(16).getStringCellValue(), row.getRowNum()))
                 .transitionHotWarm(castDouble(getCellValue(row, 17), header.getCell(17).getStringCellValue(), row.getRowNum()))
                 .transitionHotCold(castDouble(getCellValue(row, 18), header.getCell(18).getStringCellValue(), row.getRowNum()))
-                .shutdownTime(castDouble(getCellValue(row, 19), header.getCell(19).getStringCellValue(), row.getRowNum()))
-                .startupTime(castDouble(getCellValue(row, 20), header.getCell(20).getStringCellValue(), row.getRowNum()))
-                .foRateDefault(castDouble(getCellValue(row, 21), header.getCell(21).getStringCellValue(), row.getRowNum()))
+                .shutdownTime(castBigDecimal(getCellValue(row, 19), header.getCell(19).getStringCellValue(), row.getRowNum()))
+                .startupTime(castBigDecimal(getCellValue(row, 20), header.getCell(20).getStringCellValue(), row.getRowNum()))
+                .foRateDefault(castBigDecimal(getCellValue(row, 21), header.getCell(21).getStringCellValue(), row.getRowNum()))
                 .foDurationDefault(castDouble(getCellValue(row, 22), header.getCell(22).getStringCellValue(), row.getRowNum()))
                 .poDurationDefault(castDouble(getCellValue(row, 23), header.getCell(23).getStringCellValue(), row.getRowNum()))
                 .poWinterDefault(castDouble(getCellValue(row, 24), header.getCell(24).getStringCellValue(), row.getRowNum()))
