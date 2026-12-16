@@ -42,8 +42,8 @@ public class ExcelCommonValidator {
     private static final String ERROR_CLUSTER_VALUES_NOT_NUMERIC_IN_TRAJECTORY = "Values for cluster {0} are not numeric in ";
     private static final String ERROR_UNABLE_TO_READ_FILE_FOR_TRAJECTORY = "Unable to read file for ";
     private static final String ERROR_EMPTY_VALUES_HVDC_FOUND_FOR_HORIZON = "Missing values in HVDC values for links {0} in {1} trajectory";
-    private static final String ERROR_DIRECT_HVDC_EXCEEDS_HVAC = "Direct HVDC capacity cannot exceed Direct HVAC values in {0} trajectory because HVAC includes HVDC";
-    private static final String ERROR_INDIRECT_HVDC_EXCEEDS_HVAC = "Indirect HVDC capacity cannot exceed Indirect HVAC values in {0} trajectory because HVAC includes HVDC";
+    private static final String ERROR_DIRECT_HVDC_EXCEEDS_HVAC = "Direct HVDC capacity cannot exceed Direct HVAC values for links {0} in {1} trajectory because HVAC includes HVDC";
+    private static final String ERROR_INDIRECT_HVDC_EXCEEDS_HVAC = "Indirect HVDC capacity cannot exceed Indirect HVAC values for links {0} in {1} trajectory because HVAC includes HVDC";
     // 0-based column indexes: HVDC_MW_direct (col 11) vs direct HVAC columns (cols 2, 4, 6, 8)
     private static final int HVDC_MW_DIRECT_INDEX = 10;
     private static final List<Integer> HVAC_DIRECT_INDEXES = List.of(1, 3, 5, 7);
@@ -227,8 +227,11 @@ public class ExcelCommonValidator {
         checkAllCellsHasEmptyValues(emptyCells, emptyRowIdentifiers, horizon, trajectoryType);
         
         if (TrajectoryType.LINK.name().equals(trajectoryType)) {
-            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_DIRECT_INDEX, HVAC_DIRECT_INDEXES, ERROR_DIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
-            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_INDIRECT_INDEX, HVAC_INDIRECT_INDEXES, ERROR_INDIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
+            List<String> linksWithDirectHvdcExceedingHvac = checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_DIRECT_INDEX, HVAC_DIRECT_INDEXES);
+            throwHvdcExceedsHvacIfNeeded(linksWithDirectHvdcExceedingHvac, ERROR_DIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
+
+            List<String> linksWithIndirectHvdcExceedingHvac = checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_INDIRECT_INDEX, HVAC_INDIRECT_INDEXES);
+            throwHvdcExceedsHvacIfNeeded(linksWithIndirectHvdcExceedingHvac, ERROR_INDIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
         }
     }
     
@@ -260,21 +263,29 @@ public class ExcelCommonValidator {
         }
     }
 
-    private static void checkHvdcDoesNotExceedHvac(Sheet sheet, int hvdcIndex, List<Integer> hvacIndexes, String errorMessage, String trajectoryName) {
-        boolean hvdcExceedsHvac = IntStream.rangeClosed(1, sheet.getLastRowNum())
+    private static List<String> checkHvdcDoesNotExceedHvac(Sheet sheet, int hvdcIndex, List<Integer> hvacIndexes) {
+        return IntStream.rangeClosed(1, sheet.getLastRowNum())
                 .mapToObj(sheet::getRow)
                 .filter(row -> row != null && !isRowEmpty(row))
-                .anyMatch(row -> getNumericCellValue(row, hvdcIndex)
+                .filter(row -> getNumericCellValue(row, hvdcIndex)
                         .map(hvdc -> hvacIndexes.stream()
                                 .map(hvacIndex -> getNumericCellValue(row, hvacIndex))
                                 .flatMap(Optional::stream)
                                 .anyMatch(hvac -> hvdc > hvac))
-                        .orElse(false));
+                        .orElse(false))
+                .map(row -> Optional.ofNullable(row.getCell(0, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL))
+                        .map(ExcelCommonValidator::getCellValue)
+                        .orElse(""))
+                .filter(linkName -> !linkName.isBlank() && !"NULL".equalsIgnoreCase(linkName))
+                .distinct()
+                .toList();
+    }
 
-        if (hvdcExceedsHvac) {
+    private static void throwHvdcExceedsHvacIfNeeded(List<String> linksExceedingHvac, String errorMessage, String trajectoryName) {
+        if (!linksExceedingHvac.isEmpty()) {
             throw BusinessException.builder()
                     .message(errorMessage)
-                    .errorMessageArguments(List.of(trajectoryName))
+                    .errorMessageArguments(List.of(String.join(", ", linksExceedingHvac), trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
