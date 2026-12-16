@@ -245,12 +245,12 @@ public class ExcelCommonValidator {
         }
 
         if (TrajectoryType.LINK.name().equals(trajectoryType)) {
-            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_DIRECT_INDEX, HVAC_DIRECT_INDEXES, ERROR_DIRECT_HVDC_EXCEEDS_HVAC, trajectoryType);
-            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_INDIRECT_INDEX, HVAC_INDIRECT_INDEXES, ERROR_INDIRECT_HVDC_EXCEEDS_HVAC, trajectoryType);
+            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_DIRECT_INDEX, HVAC_DIRECT_INDEXES, ERROR_DIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
+            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_INDIRECT_INDEX, HVAC_INDIRECT_INDEXES, ERROR_INDIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
         }
     }
 
-    private static void checkHvdcDoesNotExceedHvac(Sheet sheet, int hvdcIndex, List<Integer> hvacIndexes, String errorMessage, String trajectoryType) {
+    private static void checkHvdcDoesNotExceedHvac(Sheet sheet, int hvdcIndex, List<Integer> hvacIndexes, String errorMessage, String trajectoryName) {
         boolean hvdcExceedsHvac = IntStream.rangeClosed(1, sheet.getLastRowNum())
                 .mapToObj(sheet::getRow)
                 .filter(row -> row != null && !isRowEmpty(row))
@@ -264,7 +264,7 @@ public class ExcelCommonValidator {
         if (hvdcExceedsHvac) {
             throw BusinessException.builder()
                     .message(errorMessage)
-                    .errorMessageArguments(List.of(trajectoryType))
+                    .errorMessageArguments(List.of(trajectoryName))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
