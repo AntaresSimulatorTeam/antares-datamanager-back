@@ -218,8 +218,21 @@ public class ExcelCommonValidator {
                             .filter(Objects::nonNull);
                 })
                 .toList();
+
+
+        if (TrajectoryType.LINK.name().equals(trajectoryType)) {
+            checkHvdcHasEmptyValues(emptyRowIdentifiersHvdc, trajectoryName);
+        }
+
+        checkAllCellsHasEmptyValues(emptyCells, horizon, trajectoryType);
         
-        
+        if (TrajectoryType.LINK.name().equals(trajectoryType)) {
+            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_DIRECT_INDEX, HVAC_DIRECT_INDEXES, ERROR_DIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
+            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_INDIRECT_INDEX, HVAC_INDIRECT_INDEXES, ERROR_INDIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
+        }
+    }
+    
+    private static void checkHvdcHasEmptyValues(Set<String> emptyRowIdentifiersHvdc, String trajectoryName) {
         if (!emptyRowIdentifiersHvdc.isEmpty()) {
             String identifiersMessage = String.join(", ", emptyRowIdentifiersHvdc);
 
@@ -229,9 +242,11 @@ public class ExcelCommonValidator {
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
+    }
 
+    private static void checkAllCellsHasEmptyValues(List<String> emptyCells,String horizon, String trajectoryType) {
         if (!emptyCells.isEmpty()) {
-            String identifiersMessage = String.join(", ", emptyRowIdentifiers);
+            String identifiersMessage = String.join(", ", emptyCells);
 
             throw BusinessException.builder()
                     .message(ERROR_EMPTY_VALUES_FOUND_FOR_HORIZON)
@@ -242,11 +257,6 @@ public class ExcelCommonValidator {
                             trajectoryType))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
-        }
-
-        if (TrajectoryType.LINK.name().equals(trajectoryType)) {
-            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_DIRECT_INDEX, HVAC_DIRECT_INDEXES, ERROR_DIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
-            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_INDIRECT_INDEX, HVAC_INDIRECT_INDEXES, ERROR_INDIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
         }
     }
 
