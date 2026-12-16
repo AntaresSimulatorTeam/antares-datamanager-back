@@ -50,6 +50,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
     private static final String ERROR_THERMAL_COMMON_PARAM_UNSUPPORTED_VALUE = "The value {0} in line {1} is not supported in THERMAL Common Param trajectory {2}";
     private static final String ERROR_STUDY_NOT_FOUND_BY_ID = "Study not found with id: ";
     private static final String ERROR_THERMAL_INSTALLED_POWER_MISSING_TECHNOLOGY = "Node {0} must have a technology value in THERMAL Installed Power {1}";
+    private static final String ERROR_THERMAL_INSTALLED_POWER_FUEL_TOO_LONG = "Fuel cannot exceed {0} characters on line {1} in THERMAL Installed Power trajectory {2}";
     private static final String ERROR_WAITING_FOR_BOOLEAN_VALUES_IN_COLUMNS = "Waiting for boolean value(s) in column(s) {0} in {1} trajectory";
     private static final String ERROR_NO_AREA_TRAJECTORY_IN_THERMAL_INSTALLED_POWER = "No area of the AREA trajectory is present in THERMAL Installed Power trajectory ";
     private static final String ERROR_THERMAL_INSTALLED_POWER_NULL_COLUMN = "Null value not allowed for column {0} in THERMAL Installed Power trajectory {1}";
@@ -225,6 +226,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
         Set<String> otherAreas = new HashSet<>();
         StringBuilder checksumBuilder = new StringBuilder();
         boolean isSpecificAreaFound = false;
+        List<String> studyAreas;
 
         try (InputStream inputStream = Files.newInputStream(path);
              Workbook workbook = WorkbookFactory.create(inputStream)) {
@@ -234,6 +236,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
             Row header = sheet.getRow(0);
             validateHeaderColumns(header, path);
             validateHorizonColumnsPresent(header, horizon, isCivilYear, path);
+            studyAreas = getStudyAreasForCurrentStudy(studyId);
 
             for (Row row : sheet) {
                 if (row.getRowNum() == 0 || isRowEmpty(row)) continue;
@@ -246,11 +249,11 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                 if (!isOthers(area)) {
                     if (AreaNaming.sameArea(rowArea, area)) {
                         isSpecificAreaFound = true;
-                        processThermalRow(row, header, horizon, isCivilYear, technology, rowArea, capacities, checksumBuilder, trajectoryName, evaluator);
+                        processThermalRow(row, header, horizon, isCivilYear, technology, rowArea, capacities, checksumBuilder, trajectoryName, evaluator, studyAreas);
                     }
                 } else {
                     otherAreas.add(rowArea);
-                    processThermalRow(row, header, horizon, isCivilYear, technology, rowArea, capacities, checksumBuilder, trajectoryName, evaluator);
+                    processThermalRow(row, header, horizon, isCivilYear, technology, rowArea, capacities, checksumBuilder, trajectoryName, evaluator, studyAreas);
                 }
             }
         } catch (IOException e) {
@@ -260,7 +263,6 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                     .build();
         }
 
-        List<String> studyAreas = getStudyAreasForCurrentStudy(studyId);
         List<ThermalClusterCapacityEntity> filteredCapacities = capacities.stream()
                 .filter(capacity -> AreaNaming.containsArea(studyAreas, capacity.getArea()))
                 .toList();
@@ -464,7 +466,7 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                 .toList();
     }
 
-    private void processThermalRow(Row row, Row header, String horizon, boolean isCivilYear, String technology, String rowArea, List<ThermalClusterCapacityEntity> result, StringBuilder checksum, String trajectoryName, FormulaEvaluator evaluator) {
+    private void processThermalRow(Row row, Row header, String horizon, boolean isCivilYear, String technology, String rowArea, List<ThermalClusterCapacityEntity> result, StringBuilder checksum, String trajectoryName, FormulaEvaluator evaluator, List<String> studyAreas) {
         String fuel = row.getCell(2).getStringCellValue();
         String techName = getStringCell(row, 3);
         String clusterName = row.getCell(4).getStringCellValue();
@@ -484,6 +486,8 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                 String monthYear = header.getCell(i).getStringCellValue();
                 boolean toUse = readToUse(row);
                 if (!isCellInHorizon(monthYear, horizon, isCivilYear) || !toUse) continue;
+
+                validateCapacityFuelLength(fuel, row.getRowNum(), rowArea, studyAreas, trajectoryName);
 
                 CategoryEnum category = categoryStr.equals(CategoryEnum.POWER.name().toLowerCase())
                         ? CategoryEnum.POWER
@@ -512,6 +516,16 @@ public class ThermalFileProcessorServiceImpl implements ThermalFileProcessorServ
                         .build();
                 result.add(entity);
             }
+        }
+    }
+
+    private void validateCapacityFuelLength(String fuel, int rowNum, String rowArea, List<String> studyAreas, String trajectoryName) {
+        if (fuel.length() > ThermalClusterCapacityEntity.FUEL_MAX_LENGTH && AreaNaming.containsArea(studyAreas, rowArea)) {
+            throw BusinessException.builder()
+                    .message(ERROR_THERMAL_INSTALLED_POWER_FUEL_TOO_LONG)
+                    .errorMessageArguments(List.of(String.valueOf(ThermalClusterCapacityEntity.FUEL_MAX_LENGTH), String.valueOf(rowNum + 1), trajectoryName))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
         }
     }
 

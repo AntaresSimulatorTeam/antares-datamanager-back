@@ -13,6 +13,8 @@ import lombok.*;
 @Entity
 @Table(name = "thermal_cluster_capacity")
 public final class ThermalClusterCapacityEntity extends ThermalBaseEntity {
+    public static final int FUEL_MAX_LENGTH = 20;
+
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "thermal_cluster_capacity_seq_gen")
     @SequenceGenerator(name = "thermal_cluster_capacity_seq_gen", sequenceName = "thermal_cluster_capacity_sequence", allocationSize = 1)
@@ -34,8 +36,8 @@ public final class ThermalClusterCapacityEntity extends ThermalBaseEntity {
     @Column(name = "month_year")
     private String monthYear;
 
-    @Size(max = 10)
-    @Column(name = "fuel")
+    @Size(max = FUEL_MAX_LENGTH)
+    @Column(name = "fuel", length = FUEL_MAX_LENGTH)
     private String fuel;
 
     @Column(name = "capacity")
