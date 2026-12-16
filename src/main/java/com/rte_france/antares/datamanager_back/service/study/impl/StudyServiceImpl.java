@@ -182,25 +182,31 @@ public class StudyServiceImpl implements StudyService {
     @Override
     @Transactional(rollbackFor = {IOException.class})
     public StudyDTO duplicateStudy(StudyDTO studyDTO) throws IOException {
+        log.info("Duplication started: sourceStudyId={}, newName={}, newHorizon={}", studyDTO.getId(), studyDTO.getName(), studyDTO.getHorizon());
         validateHorizon(studyDTO);
+        log.info("Duplication step 1/7: horizon validated (newHorizon={})", studyDTO.getHorizon());
 
         StudyEntity studyToDuplicate = loadStudyToDuplicateOrThrow(studyDTO);
+        log.info("Duplication step 2/7: source study loaded (sourceStudyId={}, sourceName={})", studyToDuplicate.getId(), studyToDuplicate.getName());
 
 
         List<TrajectoryEntity> trajectoriesAvailable = getAvailableTrajectoriesForDuplication(
                 studyToDuplicate,
                 studyDTO.getHorizon()
         );
+        log.info("Duplication step 3/7: available trajectories resolved (count={})", trajectoriesAvailable.size());
 
         TrajectoryEntity areaTrajectory = DuplicationTrajectoryUtils.validateAreaTrajectoryForDuplication(
                 trajectoriesAvailable,
                 studyToDuplicate.getTrajectories(),
                 studyDTO.getHorizon()
         );
+        log.info("Duplication step 4/7: area trajectory validated (areaTrajectoryId={})", areaTrajectory.getId());
         List<Integer> availableTrajectoriesId = trajectoriesAvailable.stream().map(TrajectoryEntity::getId).collect(Collectors.toList());
         availableTrajectoriesId.add(areaTrajectory.getId());
         studyDTO.setTrajectoryIds(availableTrajectoriesId);
         StudyDTO savedStudyDTO = createStudy(studyDTO);
+        log.info("Duplication step 5/7: new study created (newStudyId={}, trajectoryCount={})", savedStudyDTO.getId(), availableTrajectoriesId.size());
 
         DuplicationTrajectoryUtils.TrajectoryProcessingResult result = DuplicationTrajectoryUtils.processAndLinkTrajectories(areaTrajectory,
                 trajectoriesAvailable,
@@ -208,12 +214,15 @@ public class StudyServiceImpl implements StudyService {
         );
 
         List<String> missingTrajectoryKeys = result.missingTrajectoryKeys();
+        log.info("Duplication step 6/7: trajectories processed and linked (newStudyId={}, missingTrajectoryKeys={})", savedStudyDTO.getId(), missingTrajectoryKeys.size());
 
         handleDuplicationWarnings(result, missingTrajectoryKeys, savedStudyDTO, studyDTO);
 
         // lancer le control de coherence par type
         checkTrajectoryCoherenceByType(trajectoriesAvailable, savedStudyDTO.getId(), studyDTO.getCreatedBy());
+        log.info("Duplication step 7/7: trajectory coherence checked by type (newStudyId={})", savedStudyDTO.getId());
 
+        log.info("Duplication completed: sourceStudyId={}, newStudyId={}", studyDTO.getId(), savedStudyDTO.getId());
         return savedStudyDTO;
     }
 
@@ -286,6 +295,7 @@ public class StudyServiceImpl implements StudyService {
         Set<String> missingWarnings = new LinkedHashSet<>(missingTrajectoryKeys);
 
         if (!missingWarnings.isEmpty()) {
+            log.info("Duplication warnings: {} missing trajectory key(s) for newStudyId={}: {}", missingWarnings.size(), savedStudyDTO.getId(), missingWarnings);
             warningService.addWarning(
                     result.warningMessages(),
                     Arrays.asList(String.join(", ", missingWarnings), originalStudyDTO.getHorizon()),
@@ -295,6 +305,9 @@ public class StudyServiceImpl implements StudyService {
                     result.areaTrajectory()
             );
             warningRepository.saveAll(result.warningMessages());
+            log.info("Duplication warnings saved for newStudyId={} (warningCount={})", savedStudyDTO.getId(), result.warningMessages().size());
+        } else {
+            log.info("Duplication warnings: no missing trajectories for newStudyId={}", savedStudyDTO.getId());
         }
     }
 
@@ -310,23 +323,28 @@ public class StudyServiceImpl implements StudyService {
      */
     private void checkTrajectoryCoherenceByType(List<TrajectoryEntity> trajectoriesAvailable, Integer studyId, String userNni) {
         if (CollectionUtils.isEmpty(trajectoriesAvailable)) {
+            log.info("Trajectory coherence check skipped: no trajectories for newStudyId={}", studyId);
             return;
         }
 
         // Group trajectories by type
         Map<String, List<TrajectoryEntity>> trajectoriesByType = trajectoriesAvailable.stream()
                 .collect(Collectors.groupingBy(TrajectoryEntity::getType));
+        log.info("Trajectory coherence check started for newStudyId={}: {} type(s), {} trajectory(ies)",
+                studyId, trajectoriesByType.size(), trajectoriesAvailable.size());
 
         // Check coherence for each type
         for (Map.Entry<String, List<TrajectoryEntity>> entry : trajectoriesByType.entrySet()) {
             String trajectoryType = entry.getKey();
             List<TrajectoryEntity> trajectories = entry.getValue();
+            log.info("Checking coherence for type {} (trajectoryCount={}, newStudyId={})", trajectoryType, trajectories.size(), studyId);
 
             try {
                 for (TrajectoryEntity trajectory : trajectories) {
                     Set<WarningMessageEntity> warningMessages = new HashSet<>();
                     trajectoryService.checkTrajectoryCoherence(studyId, warningMessages, trajectory, userNni);
                 }
+                log.info("Coherence check OK for type {} (newStudyId={})", trajectoryType, studyId);
             } catch (IOException e) {
                 log.error("Error checking trajectory coherence for type {} during duplication: {}", trajectoryType, e.getMessage(), e);
                 throw TechnicalException.builder()
@@ -336,6 +354,7 @@ public class StudyServiceImpl implements StudyService {
                         .build();
             }
         }
+        log.info("Trajectory coherence check completed for newStudyId={}", studyId);
     }
 
 
