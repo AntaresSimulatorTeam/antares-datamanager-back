@@ -224,7 +224,7 @@ public class ExcelCommonValidator {
             checkHvdcHasEmptyValues(emptyRowIdentifiersHvdc, trajectoryName);
         }
 
-        checkAllCellsHasEmptyValues(emptyCells, horizon, trajectoryType);
+        checkAllCellsHasEmptyValues(emptyCells, emptyRowIdentifiers, horizon, trajectoryType);
         
         if (TrajectoryType.LINK.name().equals(trajectoryType)) {
             checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_DIRECT_INDEX, HVAC_DIRECT_INDEXES, ERROR_DIRECT_HVDC_EXCEEDS_HVAC, trajectoryName);
@@ -244,9 +244,9 @@ public class ExcelCommonValidator {
         }
     }
 
-    private static void checkAllCellsHasEmptyValues(List<String> emptyCells,String horizon, String trajectoryType) {
+    private static void checkAllCellsHasEmptyValues(List<String> emptyCells, Set<String> emptyRowIdentifiers, String horizon, String trajectoryType) {
         if (!emptyCells.isEmpty()) {
-            String identifiersMessage = String.join(", ", emptyCells);
+            String identifiersMessage = String.join(", ", emptyRowIdentifiers);
 
             throw BusinessException.builder()
                     .message(ERROR_EMPTY_VALUES_FOUND_FOR_HORIZON)
