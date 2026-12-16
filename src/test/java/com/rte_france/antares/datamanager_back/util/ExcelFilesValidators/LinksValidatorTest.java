@@ -547,7 +547,7 @@ class LinksValidatorTest {
                 ExcelCommonValidator.checkIfColumnsAreValid(tempFile, ExcelFileType.LINKS, "2037-2038", TrajectoryType.LINK.name()));
 
         assertIterableEquals(
-                List.of("AT-CZ", "LINK"),
+                List.of("AT-CZ", tempFile.getFileName().toString()),
                 exception.getErrorMessageArguments());
     }
 
@@ -571,7 +571,7 @@ class LinksValidatorTest {
         assertAll(
                 () -> assertEquals("Direct HVDC capacity cannot exceed Direct HVAC values in {0} trajectory because HVAC includes HVDC",
                         exception.getMessage()),
-                () -> assertIterableEquals(List.of("LINK"), exception.getErrorMessageArguments())
+                () -> assertIterableEquals(List.of(tempFile.getFileName().toString()), exception.getErrorMessageArguments())
         );
     }
 
@@ -595,7 +595,7 @@ class LinksValidatorTest {
         assertAll(
                 () -> assertEquals("Indirect HVDC capacity cannot exceed Indirect HVAC values in {0} trajectory because HVAC includes HVDC",
                         exception.getMessage()),
-                () -> assertIterableEquals(List.of("LINK"), exception.getErrorMessageArguments())
+                () -> assertIterableEquals(List.of(tempFile.getFileName().toString()), exception.getErrorMessageArguments())
         );
     }
 
