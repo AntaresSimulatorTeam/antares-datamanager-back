@@ -74,29 +74,14 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
                     .filter(Objects::nonNull)
                     .filter(t -> THERMAL_TECHNICAL_COMMON_PARAMETER.equals(TrajectoryType.valueOf(t.getType())))
                     .toList();
-            var economicTrajectory = trajectories.stream()
+            var economicTrajectories = trajectories.stream()
                     .filter(Objects::nonNull)
                     .filter(t -> THERMAL_ECONOMIC_PARAMETER.equals(TrajectoryType.valueOf(t.getType())))
-                    .findFirst()
-                    .orElse(null);
-            var economicCostTrajectory = trajectories.stream()
+                    .toList();
+            var economicCostTrajectories = trajectories.stream()
                     .filter(Objects::nonNull)
                     .filter(t -> THERMAL_ECONOMIC_COST_PARAMETER.equals(TrajectoryType.valueOf(t.getType())))
-                    .findFirst()
-                    .orElse(null);
-
-            ThermalEconomicEnerContentEntity economicEnerContentParam = Optional.ofNullable(economicTrajectory)
-                    .map(TrajectoryEntity::getThermalEconomicEnerContents)
-                    .orElseGet(List::of)
-                    .stream()
-                    .filter(e -> "mwht/gj".equalsIgnoreCase(e.getUnit()))
-                    .findFirst()
-                    .orElse(null);
-
-            if (economicEnerContentParam != null) {
-                economicEnerContentParam.setTrajectory(economicTrajectory);
-            }
-
+                    .toList();
 
             var specificTrajectories = trajectories.stream()
                     .filter(Objects::nonNull)
@@ -128,7 +113,12 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
 
                 List<ThermalClusterCapacityEntity> thermalCapacities = entry.getValue();
 
-                ThermalClusterGenerationDto thermalClusterGenerationDto = computeClusterProperties(areaClusterRefKey, thermalCapacities, commonsForRef, specificForRef, economicEnerContentParam, economicCostTrajectory);
+                var economicTrajectory = selectEconomicTrajectory(economicTrajectories, study, areaClusterRefKey,
+                        THERMAL_ECONOMIC_PARAMETER);
+                var economicCostTrajectory = selectEconomicTrajectory(economicCostTrajectories, study, areaClusterRefKey,
+                        THERMAL_ECONOMIC_COST_PARAMETER);
+                ThermalClusterGenerationDto thermalClusterGenerationDto = computeClusterProperties(study, areaClusterRefKey,
+                        thermalCapacities, commonsForRef, specificForRef, economicTrajectory, economicCostTrajectory);
 
                 List<String> modulationParamTsFiles = extractModulationParamTsFilesByAreaClusterRefKey(splitCmAndMrParamModulationTsFiles, areaClusterRefKey);
                 thermalClusterGenerationDto.setParamModulationTsList(modulationParamTsFiles);
@@ -137,6 +127,16 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
             }
 
         return thermalClusterGenerationOutput;
+    }
+
+    private TrajectoryEntity selectEconomicTrajectory(List<TrajectoryEntity> trajectories, StudyEntity study,
+                                                       AreaClusterRefKey key, TrajectoryType type) {
+        if (trajectories.size() > 1) {
+            var context = new ThermalCostCalculationContext(study.getName(), study.getHorizon(), key.area().value(),
+                    key.thermalClusterRef() == null ? null : key.thermalClusterRef().getName(), null, null);
+            throw context.invalid(null, "ambiguous " + type + " trajectory");
+        }
+        return trajectories.isEmpty() ? null : trajectories.getFirst();
     }
 
     @Override
@@ -399,11 +399,12 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
     }
 
     private ThermalClusterGenerationDto computeClusterProperties(
+            StudyEntity study,
             AreaClusterRefKey areaClusterRefKey,
             List<ThermalClusterCapacityEntity> thermalClusterCapacities,
             List<ThermalCommonParameterEntity> thermalCommonParameters,
             List<ThermalSpecificParametersEntity> thermalSpecificParameters,
-            ThermalEconomicEnerContentEntity economicTrajectory,
+            TrajectoryEntity economicTrajectory,
             TrajectoryEntity economicCostTrajectory
     ) {
         ThermalClusterGenerationDto.ThermalClusterGenerationDtoBuilder thermalClusterGenerationDtoBuilder = ThermalClusterGenerationDto.builder();
@@ -412,25 +413,29 @@ public class ThermalPropertiesAssemblerServiceImpl implements ThermalPropertiesA
         buildFromCommonParameters(thermalCommonParameters, thermalClusterGenerationDtoBuilder);
         buildFromSpecificParameters(thermalCommonParameters, thermalSpecificParameters, thermalClusterGenerationDtoBuilder);
 
-        ThermalClusterGenerationDto dto = computeCostsForGenerationDto(thermalClusterCapacities, thermalSpecificParameters,
-                economicTrajectory, economicCostTrajectory, thermalClusterGenerationDtoBuilder, thermalCommonParameters, nominalCapacity);
+        ThermalClusterGenerationDto dto = computeCostsForGenerationDto(study, areaClusterRefKey, thermalClusterCapacities,
+                thermalSpecificParameters, economicTrajectory, economicCostTrajectory, thermalClusterGenerationDtoBuilder,
+                thermalCommonParameters, nominalCapacity);
 
         return dto;
     }
 
-    private ThermalClusterGenerationDto computeCostsForGenerationDto(List<ThermalClusterCapacityEntity> thermalClusterCapacities,
+    private ThermalClusterGenerationDto computeCostsForGenerationDto(StudyEntity study,
+                                                                     AreaClusterRefKey areaClusterRefKey,
+                                                                     List<ThermalClusterCapacityEntity> thermalClusterCapacities,
                                                                      List<ThermalSpecificParametersEntity> specificParams,
-                                                                     ThermalEconomicEnerContentEntity economicTrajectory,
+                                                                     TrajectoryEntity economicTrajectory,
                                                                      TrajectoryEntity economicCostTrajectory,
                                                                      ThermalClusterGenerationDto.ThermalClusterGenerationDtoBuilder thermalClusterGenerationDtoBuilder,
                                                                      List<ThermalCommonParameterEntity> commonParams,
                                                                      Double nominalCapacity) {
         ThermalClusterGenerationDto dto = thermalClusterGenerationDtoBuilder.build();
 
-        thermalCostAssembler.computeCo2(dto, commonParams, economicTrajectory, economicCostTrajectory);
-
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, commonParams, specificParams,
-                thermalClusterCapacities, economicCostTrajectory, nominalCapacity);
+        thermalCostAssembler.computeStudyCosts(dto, commonParams, specificParams, thermalClusterCapacities,
+                economicTrajectory, economicCostTrajectory, study.getName(), study.getHorizon(),
+                areaClusterRefKey.area().value(),
+                areaClusterRefKey.thermalClusterRef() == null ? null : areaClusterRefKey.thermalClusterRef().getName(),
+                nominalCapacity);
 
         thermalCostAssembler.computeMarketBidCost(dto, commonParams, specificParams);
         return dto;

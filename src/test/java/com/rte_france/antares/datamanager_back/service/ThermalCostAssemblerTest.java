@@ -1,872 +1,418 @@
 package com.rte_france.antares.datamanager_back.service;
 
 import com.rte_france.antares.datamanager_back.dto.ThermalClusterGenerationDto;
-import com.rte_france.antares.datamanager_back.repository.ThermalCostTypeRepository;
+import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.model.*;
 import com.rte_france.antares.datamanager_back.service.thermal.impl.ThermalCostAssembler;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 class ThermalCostAssemblerTest {
+    private static final String STUDY = "test-study";
+    private static final String HORIZON = "2030-2031";
+    private static final String AREA = "FR";
+    private static final String CLUSTER = "Cluster";
+    private static final String EURO_DOLLAR = "0.84745762711864414";
+    private static final String EURO_POUND = "1.18";
 
-    private ThermalCostTypeRepository thermalCostTypeRepository;
-    private ThermalCostAssembler thermalCostAssembler;
+    private ThermalCostAssembler assembler;
 
     @BeforeEach
     void setUp() {
-        thermalCostTypeRepository = mock(ThermalCostTypeRepository.class);
-        thermalCostAssembler = new ThermalCostAssembler(thermalCostTypeRepository);
+        assembler = new ThermalCostAssembler();
+    }
+
+    @ParameterizedTest(name = "{0} is converted to EUR/MWh thermal")
+    @CsvSource({
+            "euro/mwht, 1",
+            "euro/gj, 3.5999999999999969904",
+            "euro/ton, 0.1433076",
+            "dollar/ton, 0.121447118644067806957464",
+            "dollar/mbtu, 2.8916454491525426192495482",
+            "dollar/barrel, 0.4926142203389830928181892",
+            "pence/therm, 0.4026326992073049309403029463"
+    })
+    void convertsAllSupportedFuelCostUnits(String unit, String expected) {
+        var fixture = fixture("gas", unit, BigDecimal.ONE, "1", 1.0, BigDecimal.ZERO,
+                BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+
+        calculate(fixture);
+
+        assertThat(fixture.dto.getMarginalCost().doubleValue())
+                .isCloseTo(Double.parseDouble(expected), within(1e-12));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "C oil, oil, dollar/barrel, 68.19988774836294, 0.24770172797676701, 1, 269, 1.1, 0.21, 36, 28.4, 273.11703629430514, 1136",
+            "D hard coal, hard coal, dollar/ton, 78.926980066839505, 0.31388871493465498, 1, 345, 3.3, 18, 69.69, 15.2, 171.47421101884896, 5076.8",
+            "E nuclear, nuclear, euro/gj, 0.61688432723722497, 0.36, 1, 0, 9, 14, 21, 1028, 15.16884327237225, 30840",
+            "F gas CCGT, gas, euro/mwht, 25.717081424277101, 0.52246793945455205, 1.11, 204, 1.6, 7.6, 43.07, 34.1, 105.03515203215463, 4978.6",
+            "G gas conventional, gas, euro/mwht, 25.717081424277101, 0.27773244428192601, 1.11, 204, 1.1, 7.6, 68.13, 30, 195.22279366074312, 5130",
+            "H nuclear, nuclear, euro/gj, 0.61688432723722497, 0.33, 1, 0, 4, 14, 21, 906.6, 10.729647206224271, 27198"
+    })
+    void matchesEmbeddedWorkbookExamples(String scenario, String fuel, String unit, String fuelCost,
+                                         String efficiency, double ratio, String emission, double om,
+                                         double startupFuel, double fixedCost, double capacity,
+                                         String expectedMarginal, double expectedStartup) {
+        var fixture = fixture(fuel, unit, new BigDecimal(fuelCost), efficiency, ratio,
+                new BigDecimal(emission), new BigDecimal("125.12405776577801"),
+                om, startupFuel, fixedCost, capacity);
+
+        calculate(fixture);
+
+        assertThat(fixture.dto.getMarginalCost().doubleValue()).as("%s marginal cost", scenario)
+                .isCloseTo(Double.parseDouble(expectedMarginal), within(1e-10));
+        assertThat(fixture.dto.getStartupCost()).as("%s startup cost", scenario)
+                .isEqualTo(expectedStartup);
     }
 
     @Test
-    void computeCo2_shouldCalculateCorrectlyWithEfficiencyAsPercentage() {
-        // given
-        // Case 1: efficiency > 1 (e.g., 66.0 for 66%)
-        // Example: CO2 = 57, Efficiency = 66
-        // Result = 57 * (3.6 / 1000) / (66 / 100) = 57 * 0.0036 / 0.66 = 0.2052 / 0.66 = 0.3109... -> 0.311
-        ThermalClusterGenerationDto dto1 = ThermalClusterGenerationDto.builder().efficiency(66.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setCo2(57.0);
+    void matchesHardCoalOldOneWorkbookColumnD() {
+        var fixture = fixture("hard coal", "dollar/ton", new BigDecimal("78.9269800668395"),
+                "0.373714285714286", 1.0, new BigDecimal("345"),
+                new BigDecimal("125.124057765778"), 3.3, 18.0, 69.69, 15.2);
 
-        // Case 2: efficiency <= 1 (e.g., 0.66 for 66%)
-        ThermalClusterGenerationDto dto2 = ThermalClusterGenerationDto.builder().efficiency(0.66).build();
+        calculate(fixture);
+        assembler.computeMarketBidCost(fixture.dto, List.of(fixture.common), fixture.specifics);
 
-        // when
-        thermalCostAssembler.computeCo2(dto1, List.of(commonParam), null, null);
-        thermalCostAssembler.computeCo2(dto2, List.of(commonParam), null, null);
-
-        // then
-        assertThat(dto1.getCo2()).isEqualTo(0.31);
-        assertThat(dto2.getCo2()).isEqualTo(0.31);
+        assertThat(fixture.dto.getCo2()).isEqualTo(0.92);
+        assertThat(fixture.dto.getMarginalCost().doubleValue())
+                .isCloseTo(144.063284592057, within(1e-10));
+        assertThat(fixture.dto.getStartupCost()).isEqualTo(5061.6);
+        assertThat(fixture.dto.getMarketBidCost()).isEqualByComparingTo(fixture.dto.getMarginalCost());
     }
 
     @Test
-    void findFuelCost_shouldBeCaseInsensitive() {
-        // given
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).co2(20.0).build();
-        ThermalTechnology tech = new ThermalTechnology();
-        tech.setId(1);
+    void selectsYearAtEndOfStudyHorizonForCostsRatesAndEmissions() {
+        var fixture = fixture("gas", "euro/mwht", new BigDecimal("25.717081424277101"),
+                "0.52246793945455205", 1.11, new BigDecimal("204"),
+                new BigDecimal("125.12405776577801"), 1.6, 7.6, 43.07, 34.1);
+        fixture.costs.getThermalCosts().add(cost("gas", "euro/mwht", "999", 2030, 1.11));
+        fixture.costs.getThermalCostsRates().add(rate("euro/dollar", "99", 2030));
+        fixture.economic.getThermalEconomicCo2s().add(emission("gas", "999", 2030));
 
-        ThermalClusterRef clusterRef = new ThermalClusterRef();
-        clusterRef.setThermalTechnology(tech);
+        calculate(fixture);
 
-        ThermalCostTypeEntity type = new ThermalCostTypeEntity();
-        type.setFuel("GAS"); // Uppercase in DB
-
-        ThermalCostEntity costEntity = new ThermalCostEntity();
-        costEntity.setThermalType(type);
-        costEntity.setCost(BigDecimal.valueOf(123.45));
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of(costEntity));
-        costEntity.setTrajectory(trajectory);
-
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setOmCost(10.0);
-        commonParam.setThermalClusterRef(clusterRef);
-
-        ThermalSpecificParametersEntity specificParam = new ThermalSpecificParametersEntity();
-        specificParam.setCluster("Cluster1");
-
-
-        // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), trajectory, null);
-
-        // then
-        ThermalCostTypeEntity co2Type = new ThermalCostTypeEntity();
-        co2Type.setFuel("CO2");
-        ThermalCostEntity co2CostEntity = new ThermalCostEntity();
-        co2CostEntity.setThermalType(co2Type);
-        co2CostEntity.setCost(BigDecimal.valueOf(50.0));
-        co2CostEntity.setTrajectory(trajectory);
-
-        trajectory.setThermalCosts(List.of(costEntity, co2CostEntity));
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), trajectory, null);
-
-        assertThat(dto.getMarginalCost()).isNotNull();
-        //(fuelCost / efficiency) + (co2Cost * co2Value) + omCost;
-        assertThat(dto.getMarginalCost()).isEqualByComparingTo(BigDecimal.valueOf(1256.9));
+        assertThat(fixture.dto.getCo2()).isEqualTo(0.39);
+        assertThat(fixture.dto.getMarginalCost().doubleValue())
+                .isCloseTo(105.03515203215463, within(1e-10));
     }
 
     @Test
-    void computeStartupAndMarginalCost_withoutRawCapacityDoesNotUseDtoCapacity() {
-        var dto = ThermalClusterGenerationDto.builder().efficiency(100.0).nominalCapacity(100.0).build();
-        var commonParam = ThermalCommonParameterEntity.builder()
-                .fuel("gas")
-                .startUpFixCost(10.0)
+    void matchesFuelCostEnergyAndRateUnitsWithoutCaseOrOuterSpacingSensitivity() {
+        var fixture = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        fixture.costs.getThermalCosts().getFirst().getThermalType().setFuel(" GAS ");
+        fixture.costs.getThermalCosts().getFirst().getThermalType().setUnit(" DOLLAR/TON ");
+        fixture.costs.getThermalCosts().get(1).getThermalType().setFuel(" co2 ");
+        fixture.economic.getThermalEconomicCo2s().getFirst().setFuel(" GAS ");
+        fixture.costs.getThermalCostsRates().getFirst().setRateType(" EURO/DOLLAR ");
+        fixture.economic.getThermalEconomicEnerContents().stream()
+                .filter(content -> content.getUnit().equals("ton/mwht"))
+                .findFirst().orElseThrow().setUnit(" TON/MWHT ");
+
+        calculate(fixture);
+
+        assertThat(fixture.dto.getCo2()).isEqualTo(0.2);
+        assertThat(fixture.dto.getMarginalCost()).isEqualByComparingTo("2.42894237288135613914928");
+    }
+
+    @Test
+    void prefersTechnicalCo2WhenItProducesANonZeroRoundedRate() {
+        var fixture = fixture("gas", "euro/mwht", new BigDecimal("10"), "0.5",
+                0.9, new BigDecimal("999"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        fixture.common.setCo2(50.0);
+
+        calculate(fixture);
+
+        assertThat(fixture.dto.getCo2()).isEqualTo(0.32);
+    }
+
+    @Test
+    void fallsBackToYearMatchedEconomicCo2WhenTechnicalRateRoundsToZero() {
+        var fixture = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("187.5"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        fixture.common.setCo2(0.00001);
+
+        calculate(fixture);
+
+        assertThat(fixture.dto.getCo2()).isEqualTo(0.38);
+    }
+
+    @Test
+    void usesOnlyClusterMatchingSpecificEfficiencyAndMarginalCostButCalculatesStartupSeparately() {
+        var fixture = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("500"), BigDecimal.ZERO, 2.0, 3.0, 10.0, 5.0);
+        fixture.common.setCo2(100.0);
+        fixture.common.setThermalClusterRef(ThermalClusterRef.builder().name(CLUSTER).build());
+        var irrelevant = ThermalSpecificParametersEntity.builder().cluster("Other")
+                .efficiency(new BigDecimal("0.1")).marginalCost(new BigDecimal("900")).build();
+        var selected = ThermalSpecificParametersEntity.builder().cluster(CLUSTER)
+                .efficiency(new BigDecimal("0.5")).marginalCost(new BigDecimal("77"))
+                .marketBid(new BigDecimal("65")).build();
+        fixture.specifics.clear();
+        fixture.specifics.addAll(List.of(irrelevant, selected));
+
+        calculate(fixture);
+        assembler.computeMarketBidCost(fixture.dto, List.of(fixture.common), fixture.specifics);
+
+        assertThat(fixture.dto.getCo2()).isEqualTo(0.72);
+        assertThat(fixture.dto.getMarginalCost()).isEqualByComparingTo("77");
+        assertThat(fixture.dto.getMarginalCostSource())
+                .isEqualTo(ThermalCostAssembler.MarginalCostResult.Source.SPECIFIC_PARAM);
+        assertThat(fixture.dto.getStartupCost()).isEqualTo(90.0);
+        assertThat(fixture.dto.getMarketBidCost()).isEqualByComparingTo("65");
+    }
+
+    @Test
+    void preservesPrecisionOfClusterMatchingSpecificEfficiencyForMarginalCost() {
+        var fixture = fixture("gas", "euro/mwht", new BigDecimal("1000000000"), "0.9",
+                1.0, BigDecimal.ZERO, BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        fixture.specifics.clear();
+        fixture.specifics.add(ThermalSpecificParametersEntity.builder().cluster(CLUSTER)
+                .efficiency(new BigDecimal("0.50000000000000000001")).build());
+
+        calculate(fixture);
+
+        assertThat(fixture.dto.getMarginalCost())
+                .isEqualByComparingTo("1999999999.99999999996000");
+    }
+
+    @Test
+    void usesNcvHcvRatioToConvertEfficiencyForTechnicalEmissionsAndFuelCost() {
+        var fixture = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.4",
+                0.8, new BigDecimal("900"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        fixture.common.setCo2(50.0);
+
+        calculate(fixture);
+
+        assertThat(fixture.dto.getCo2()).isEqualTo(0.36);
+        assertThat(fixture.dto.getMarginalCost()).isEqualByComparingTo("20");
+    }
+
+    @Test
+    void fallsBackToMarginalCostForMarketBidWhenNoSpecificBidExists() {
+        var fixture = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("500"), BigDecimal.ZERO, 2.0, 0.0, 0.0, 1.0);
+        fixture.common.setCo2(100.0);
+        fixture.common.setThermalClusterRef(ThermalClusterRef.builder().name(CLUSTER).build());
+        fixture.specifics.add(ThermalSpecificParametersEntity.builder().cluster(CLUSTER).build());
+
+        calculate(fixture);
+        assembler.computeMarketBidCost(fixture.dto, List.of(fixture.common), fixture.specifics);
+
+        assertThat(fixture.dto.getMarginalCost()).isEqualByComparingTo("22");
+        assertThat(fixture.dto.getMarketBidCost()).isEqualByComparingTo("22");
+    }
+
+    @Test
+    void rejectsMissingFuelAndFuelCost() {
+        var noFuel = fixture(null, "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        noFuel.capacities.clear();
+        noFuel.common.setFuel(null);
+        assertBusinessFailure(noFuel);
+
+        var noCost = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        noCost.costs.setThermalCosts(List.of(cost("CO2", null, "0", 2031, null)));
+        assertBusinessFailure(noCost);
+
+        var noCo2Cost = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        noCo2Cost.costs.setThermalCosts(List.of(cost("gas", "euro/mwht", "10", 2031, 1.0)));
+        assertBusinessFailure(noCo2Cost);
+    }
+
+    @Test
+    void rejectsUnknownCostUnitsAndAmbiguousYearMatchedFuelCosts() {
+        var unknownUnit = fixture("gas", "widgets", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        assertBusinessFailure(unknownUnit);
+
+        var ambiguous = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        ambiguous.costs.getThermalCosts().add(cost(" GAS ", " euro/mwht ", "12", 2031, 1.0));
+        assertBusinessFailure(ambiguous);
+    }
+
+    @Test
+    void rejectsMissingAndAmbiguousConversionInputs() {
+        var missingRate = fixture("gas", "dollar/ton", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        missingRate.costs.setThermalCostsRates(List.of());
+        assertBusinessFailure(missingRate);
+
+        var ambiguousEnergy = fixture("gas", "euro/gj", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        ambiguousEnergy.economic.getThermalEconomicEnerContents().add(
+                energy("mwht/gj", "0.3", ambiguousEnergy.economic));
+        assertBusinessFailure(ambiguousEnergy);
+    }
+
+    @Test
+    void rejectsMissingOrAmbiguousEmissionFactorWhenTechnicalCo2IsZero() {
+        var missingEmission = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, null, BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        assertBusinessFailure(missingEmission);
+
+        var ambiguousEmission = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        ambiguousEmission.economic.getThermalEconomicCo2s().add(emission(" GAS ", "120", 2031));
+        assertBusinessFailure(ambiguousEmission);
+    }
+
+    @Test
+    void requiresPositiveEfficiencyAndValidStudyYear() {
+        var zeroEfficiency = fixture("gas", "euro/mwht", BigDecimal.TEN, "0",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        assertBusinessFailure(zeroEfficiency);
+
+        var missingEfficiency = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        missingEfficiency.common.setEfficiencyDefault(null);
+        missingEfficiency.specifics.getFirst().setEfficiency(null);
+        assertBusinessFailure(missingEfficiency);
+
+        var invalidHorizon = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        assertThatThrownBy(() -> calculateAtHorizon(invalidHorizon, "not-a-year"))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void requiresMwhtGjEnergyOnlyWhenStartupFuelIsNonzero() {
+        var noStartupFuel = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 0.0, 0.0, 1.0);
+        noStartupFuel.economic.getThermalEconomicEnerContents()
+                .removeIf(content -> content.getUnit().equalsIgnoreCase("mwht/gj"));
+
+        calculate(noStartupFuel);
+
+        assertThat(noStartupFuel.dto.getStartupCost()).isZero();
+
+        var startupNeedsEnergy = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 0.0, 1.0, 0.0, 1.0);
+        startupNeedsEnergy.economic.getThermalEconomicEnerContents()
+                .removeIf(content -> content.getUnit().equalsIgnoreCase("mwht/gj"));
+        assertBusinessFailure(startupNeedsEnergy);
+    }
+
+    @Test
+    void skipsStartupCalculationWhenNominalCapacityIsMissing() {
+        var fixture = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 2.0, 3.0, 10.0, 1.0);
+        fixture.economic.getThermalEconomicEnerContents()
+                .removeIf(content -> content.getUnit().equalsIgnoreCase("mwht/gj"));
+
+        fixture.assembler.computeStudyCosts(fixture.dto, List.of(fixture.common), fixture.specifics,
+                fixture.capacities, fixture.economic, fixture.costs, STUDY, HORIZON, AREA, CLUSTER, null);
+
+        assertThat(fixture.dto.getMarginalCost()).isEqualByComparingTo("22");
+        assertThat(fixture.dto.getStartupCost()).isNull();
+    }
+
+    @Test
+    void defaultsStartupAndOmCostsToZeroWhenCommonParametersAreMissing() {
+        var fixture = fixture("gas", "euro/mwht", BigDecimal.TEN, "0.5",
+                1.0, new BigDecimal("100"), BigDecimal.ZERO, 2.0, 3.0, 10.0, 1.0);
+
+        fixture.assembler.computeStudyCosts(fixture.dto, List.of(), fixture.specifics,
+                fixture.capacities, fixture.economic, fixture.costs, STUDY, HORIZON, AREA, CLUSTER, fixture.capacity);
+
+        assertThat(fixture.dto.getMarginalCost()).isEqualByComparingTo("20");
+        assertThat(fixture.dto.getStartupCost()).isZero();
+    }
+
+    private static void assertBusinessFailure(Fixture fixture) {
+        assertThatThrownBy(() -> calculate(fixture)).isInstanceOf(BusinessException.class);
+    }
+
+    private static void calculate(Fixture fixture) {
+        calculateAtHorizon(fixture, fixture.horizon);
+    }
+
+    private static void calculateAtHorizon(Fixture fixture, String horizon) {
+        fixture.assembler.computeStudyCosts(fixture.dto, fixture.common == null
+                        ? List.of() : List.of(fixture.common), fixture.specifics, fixture.capacities,
+                fixture.economic, fixture.costs, STUDY, horizon, AREA, CLUSTER, fixture.capacity);
+    }
+
+    private Fixture fixture(String fuel, String unit, BigDecimal fuelCost, String efficiency,
+                            double ratio, BigDecimal emission, BigDecimal co2Price,
+                            double om, double startupFuel, double fixedCost, double capacity) {
+        var dto = ThermalClusterGenerationDto.builder().build();
+        var common = ThermalCommonParameterEntity.builder().fuel(fuel)
+                .efficiencyDefault(Double.valueOf(efficiency)).co2(null).omCost(om)
+                .startUpFuel(startupFuel).startUpFixCost(fixedCost)
+                .thermalClusterRef(ThermalClusterRef.builder().name(CLUSTER).build()).build();
+        var specific = ThermalSpecificParametersEntity.builder().cluster(CLUSTER)
+                .efficiency(new BigDecimal(efficiency)).build();
+        var capacityEntity = ThermalClusterCapacityEntity.builder().fuel(fuel).value(capacity).build();
+        var economic = TrajectoryEntity.builder().horizon(HORIZON)
+                .thermalEconomicEnerContents(new ArrayList<>(List.of(
+                        energy("ton/mwht", "0.1433076", null),
+                        energy("mwht/gj", "0.27777777777777801", null),
+                        energy("mbtu/mwht", "3.41214163", null),
+                        energy("barrel/mwht", "0.58128478", null),
+                        energy("mwht/therm", "0.29307108", null))))
+                .thermalEconomicCo2s(new ArrayList<>(emission == null ? List.of()
+                        : List.of(emission(fuel, emission.toPlainString(), 2031))))
                 .build();
-
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(), List.of(), null, null);
-
-        assertThat(dto.getMarginalCost()).isNotNull();
-        assertThat(dto.getStartupCost()).isNull();
-    }
-
-    @Test
-    void computeStartupAndMarginalCost_shouldUseStartUpFixCostFromCommonParam() {
-        // given
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(100.0).build();
-        dto.setNominalCapacity(100.0);
-
-        ThermalTechnology tech = new ThermalTechnology();
-        tech.setId(1);
-
-        ThermalClusterRef clusterRef = new ThermalClusterRef();
-        clusterRef.setThermalTechnology(tech);
-        clusterRef.setName("Cluster1");
-
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setThermalClusterRef(clusterRef);
-        commonParam.setStartUpFixCost(10.0);
-        commonParam.setStartUpFuel(50.0);
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setValue(BigDecimal.valueOf(2.0));
-        enerContent.setUnit("mwht/gj");
-
-        TrajectoryEntity economicTrajectory = new TrajectoryEntity();
-        economicTrajectory.setThermalEconomicEnerContents(List.of(enerContent));
-        enerContent.setTrajectory(economicTrajectory);
-
-        ThermalSpecificParametersEntity specificParam = new ThermalSpecificParametersEntity();
-        specificParam.setMarginalCost(BigDecimal.valueOf(5.0));
-        specificParam.setCluster("Cluster1");
-
-
-        // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam),
-                List.of(specificParam), List.of(), null, 100.0);
-
-        // then
-        // (startup_fuel * 1/3.6 * efficiency * marginal_cost + startup_fix_cost)*nominal capacity = 7944
-        // startupFuel = 50.0 (from commonParam.getStartUpFuel())
-        // efficiency = 1.0 (100%)
-        // marginalCostValue is 5.0 from specificParam.
-        // startup_fix_cost = 10.0
-        // nominalCapacity = 100.0
-
-        assertThat(dto.getStartupCost()).isEqualTo(7900);
-    }
-
-    @Test
-    void rounding_shouldNoRoundingForStartupCost() {
-        // given
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder()
-                .efficiency(100.0)
-                .nominalCapacity(100.0)
+        economic.getThermalEconomicEnerContents().forEach(e -> e.setTrajectory(economic));
+        var costs = TrajectoryEntity.builder().horizon(HORIZON)
+                .thermalCosts(new ArrayList<>(List.of(
+                        cost(fuel, unit, fuelCost.toPlainString(), 2031, ratio),
+                        cost("CO2", null, co2Price.toPlainString(), 2031, null))))
+                .thermalCostsRates(new ArrayList<>(List.of(
+                        rate("euro/dollar", EURO_DOLLAR, 2031),
+                        rate("euro/pound", EURO_POUND, 2031))))
                 .build();
-
-        ThermalTechnology tech = new ThermalTechnology();
-        tech.setId(1);
-
-        ThermalClusterRef clusterRef = new ThermalClusterRef();
-        clusterRef.setThermalTechnology(tech);
-
-        // 1. Test CO2 rounding
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setCo2(10.23333333331); // 10.23333333331 * 3.6 / 1000 = 0.036839999999916
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), null, null);
-        assertThat(dto.getCo2()).isEqualTo(0.04); // Correct rounding to 2 decimals
-
-        // 2. Test Marginal Cost (fallback)
-        TrajectoryEntity costTrajectory = getTrajectoryEntity();
-
-        ThermalCommonParameterEntity commonParam2 = new ThermalCommonParameterEntity();
-        commonParam2.setFuel("gas");
-        commonParam2.setOmCost(0.5);
-        commonParam2.setStartUpFixCost(20.0);
-        commonParam2.setStartUpFuel(10.0);
-        commonParam2.setThermalClusterRef(clusterRef);
-
-        ThermalSpecificParametersEntity specificParam = new ThermalSpecificParametersEntity();
-
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam2),
-                List.of(specificParam), List.of(), costTrajectory, 100.0);
-        // Expected marginal cost: 10.2333 / (100/100) + 2.0 * 0.037 + 0.5 = 10.2333 + 0.074 + 0.5 = 10.8073 -> rounded to 10.807
-        assertThat(dto.getMarginalCost()).isEqualByComparingTo(BigDecimal.valueOf(10.8133));
-
-        // 3. Test Startup Cost rounding
-        // startup_fuel = 10.0, coefficient =1/3.6, efficiency = 1.0, marginal_cost = 10.807, startup_fix_cost = 20.1, nominalCapacity = 100.0
-        // Formula: startup_fuel * 1/3.6 * efficiency * marginal_cost + startup_fix_cost) * nominalCapacity =
-        // (10 * 1/3.6 * 1* 11)+20.1) * 100 =11.0
-        commonParam2.setStartUpFixCost(11.0);
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setValue(BigDecimal.valueOf(1.0));
-        enerContent.setUnit("mwht/gj");
-        TrajectoryEntity economicTrajectory = new TrajectoryEntity();
-        economicTrajectory.setThermalEconomicEnerContents(List.of(enerContent));
-        enerContent.setTrajectory(economicTrajectory);
-
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam2), List.of(specificParam), List.of(), costTrajectory, 100.0);
-
-        assertThat(dto.getStartupCost()).isEqualTo(4000);
-
-        // 4. Test Market Bid Cost rounding
-        // Formula: marginalCost - omCost
-        // 10.807 - 0.5678 = 10.2392 -> rounded to 10.239
-        commonParam2.setOmCost(0.5678);
-        thermalCostAssembler.computeMarketBidCost(dto, List.of(commonParam2), List.of(specificParam));
-        assertThat(dto.getMarketBidCost()).isEqualByComparingTo(BigDecimal.valueOf(10.8133));
+        return new Fixture(assembler, dto, common, new ArrayList<>(List.of(specific)),
+                new ArrayList<>(List.of(capacityEntity)), economic, costs, capacity, HORIZON);
     }
 
-    @Test
-    void computeFallbackMarginalCostWithOm_shouldReturnOmCostWhenDataMissing() {
-        // given
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder()
-                .efficiency(0.5)
-                .nominalCapacity(100.0)
-                .build();
-
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setOmCost(15.0);
-        commonParam.setStartUpFixCost(100.0);
-        commonParam.setStartUpFuel(10.0);
-        commonParam.setFuel("gas");
-
-        // when - economicCostTrajectory is null, so it will fallback
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(), List.of(), null, 100.0);
-
-        // then
-        // marginalCost should be omCost (15.0) instead of 0.0
-        assertThat(dto.getMarginalCost()).isEqualByComparingTo(BigDecimal.valueOf(15.0));
-        assertThat(dto.getMarginalCostSource()).isEqualTo(ThermalCostAssembler.MarginalCostResult.Source.FALLBACK_OM);
-
-        // marginalCostAdjustment = marginalCost - omCost = 15.0 - 15.0 = 0.0
-        // startupCost = (startupFuel * (1 / 3.6) * efficiency * marginalCostAdjustment) + startupFixCost
-        // startupCost = (10.0 * (1 / 3.6) * 0.5 * 0.0) + 100.0 = 100.0
-        // startupCostFinal = 100.0 * 100.0 = 10000.0
-        assertThat(dto.getStartupCost()).isEqualTo(10000.0);
+    private static ThermalCostEntity cost(String fuel, String unit, String value, int year, Double ratio) {
+        return ThermalCostEntity.builder().year(year).cost(new BigDecimal(value))
+                .thermalType(ThermalCostTypeEntity.builder().fuel(fuel).unit(unit)
+                        .ratioNcvHcv(ratio).build()).build();
     }
 
-    private static @NonNull TrajectoryEntity getTrajectoryEntity() {
-        ThermalCostTypeEntity fuelType = new ThermalCostTypeEntity();
-        fuelType.setFuel("gas");
-        ThermalCostEntity fuelCostEntity = new ThermalCostEntity();
-        fuelCostEntity.setThermalType(fuelType);
-        fuelCostEntity.setCost(BigDecimal.valueOf(10.2333));
-
-        ThermalCostTypeEntity co2Type = new ThermalCostTypeEntity();
-        co2Type.setFuel("CO2");
-        ThermalCostEntity co2CostEntity = new ThermalCostEntity();
-        co2CostEntity.setThermalType(co2Type);
-        co2CostEntity.setCost(BigDecimal.valueOf(2.0));
-
-        TrajectoryEntity costTrajectory = new TrajectoryEntity();
-        costTrajectory.setThermalCosts(List.of(fuelCostEntity, co2CostEntity));
-        fuelCostEntity.setTrajectory(costTrajectory);
-        co2CostEntity.setTrajectory(costTrajectory);
-        return costTrajectory;
+    private static ThermalCostsRateEntity rate(String type, String value, int year) {
+        return ThermalCostsRateEntity.builder().rateType(type).value(new BigDecimal(value)).year(year).build();
     }
 
-    @Test
-    void getEnergyValue_shouldFilterByUnit() {
-        // given
-        ThermalTechnology tech = new ThermalTechnology();
-        tech.setId(1);
-
-        ThermalClusterRef clusterRef = new ThermalClusterRef();
-        clusterRef.setThermalTechnology(tech);
-        clusterRef.setName("Cluster1");
-
-
-        ThermalEconomicEnerContentEntity wrongUnit = new ThermalEconomicEnerContentEntity();
-        wrongUnit.setValue(BigDecimal.valueOf(4.56));
-        wrongUnit.setUnit("other");
-
-        TrajectoryEntity economicTrajectory = new TrajectoryEntity();
-        economicTrajectory.setThermalEconomicEnerContents(List.of(wrongUnit));
-        wrongUnit.setTrajectory(economicTrajectory);
-
-
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(100.0).build();
-        dto.setNominalCapacity(1.0);
-
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setThermalClusterRef(clusterRef);
-        commonParam.setStartUpFixCost(5.0);
-        commonParam.setStartUpFuel(2.0);
-
-        ThermalSpecificParametersEntity specificParam = new ThermalSpecificParametersEntity();
-        specificParam.setMarginalCost(BigDecimal.valueOf(10.0));
-        specificParam.setCluster("Cluster1");
-
-        // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), null, 1.0);
-
-        // then
-        // startupCost = (startupFuel * 1/3.6 * efficiency * marginalCost + startupFixCost) * nominalCapacity
-        // startup_fuel = 2.0 (from startUpFuel), coefficient = 3.6 , efficiency = 1.0, marginal_cost = 10.0, startup_fix_cost = 5.0
-        // nominalCapacity = 1.0
-        // startupCost = (2.0 * 1/3.6 * 1.0 * 10.0 + 5.0) * 1.0 = 5.555 + 5 = 10.555 -> 11
-        assertThat(dto.getStartupCost()).isEqualTo(11);
+    private static ThermalEconomicCo2Entity emission(String fuel, String value, int year) {
+        return ThermalEconomicCo2Entity.builder().fuel(fuel).year(year)
+                .co2EmissionFuel(new BigDecimal(value)).build();
     }
 
-    @Test
-    void getStartupFuelCapacity_shouldFilterByClusterRef() {
-        // given
-        ThermalTechnology tech = new ThermalTechnology();
-        tech.setId(1);
-
-        ThermalClusterRef ref1 = new ThermalClusterRef();
-        ref1.setId(1);
-        ref1.setName("GAS NEW DK6");
-        ref1.setThermalTechnology(tech);
-
-        ThermalClusterRef ref2 = new ThermalClusterRef();
-        ref2.setId(2);
-        ref2.setName("OTHER CLUSTER");
-        ref2.setThermalTechnology(tech);
-
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setStartUpFixCost(100.0);
-        commonParam.setStartUpFuel(200.0);
-        commonParam.setThermalClusterRef(ref1);
-
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(100.0).nominalCapacity(100.0).build();
-        ThermalSpecificParametersEntity specificParam = new ThermalSpecificParametersEntity();
-        specificParam.setMarginalCost(BigDecimal.valueOf(60.0));
-        specificParam.setCluster("GAS NEW DK6");
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setValue(BigDecimal.valueOf(1.0));
-        enerContent.setUnit("mwht/gj");
-
-        // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(specificParam), List.of(), null, 100.0);
-
-        // then
-        // startupCost = (startupFuel *1/3.6 * efficiency * marginalCost + startupFixCost) * nominalCapacity
-        // startupFuel = 200.0 (from commonParam.getStartUpFuel())
-        // efficiency = 1.0 (100%)
-        // marginalCost = 1.0
-        // startupFixCost = 100.0 (from commonParam)
-        // nominalCapacity = 100.0
-        // startupCost = (200.0 * 1/3.6 * 1.0 * 60.0 + 100.0) * 100.0 = 343333
-        assertThat(dto.getStartupCost()).isEqualTo(343300.0);
+    private static ThermalEconomicEnerContentEntity energy(String unit, String value, TrajectoryEntity trajectory) {
+        return ThermalEconomicEnerContentEntity.builder().unit(unit).value(new BigDecimal(value))
+                .trajectory(trajectory).build();
     }
 
-    @Test
-    void computeStartupAndMarginalCost_shouldUseCorrectSpecificParam() {
-        // given
-        ThermalClusterRef refCommon = new ThermalClusterRef();
-        refCommon.setId(1);
-        refCommon.setName("Cluster1");
-
-        ThermalClusterRef refSpec1 = new ThermalClusterRef();
-        refSpec1.setId(2);
-        refSpec1.setName("Cluster1"); // same name as common
-
-        ThermalClusterRef refSpec2 = new ThermalClusterRef();
-        refSpec2.setId(3);
-        refSpec2.setName("Cluster2"); // different name
-
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setThermalClusterRef(refCommon);
-
-        ThermalSpecificParametersEntity spec1 = new ThermalSpecificParametersEntity();
-        spec1.setCluster("Cluster1");
-        spec1.setMarginalCost(BigDecimal.valueOf(10.0));
-
-        ThermalSpecificParametersEntity spec2 = new ThermalSpecificParametersEntity();
-        spec2.setCluster("Cluster2");
-        spec2.setMarginalCost(BigDecimal.valueOf(20.0));
-
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(100.0).build();
-        dto.setNominalCapacity(100.0);
-
-        // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(spec1, spec2), List.of(), null, 100.0);
-
-        // then
-        // Should pick spec1 because the commonParam.name is Cluster1
-        assertThat(dto.getMarginalCost()).isEqualByComparingTo(BigDecimal.valueOf(10));
-
-        // when
-        refCommon.setName("Cluster2");
-        dto.setMarginalCost(null);
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(commonParam), List.of(spec1, spec2), List.of(), null, 100.0);
-
-        // then
-        // Should pick spec2 because the commonParam.name is Cluster2
-        assertThat(dto.getMarginalCost()).isEqualByComparingTo(BigDecimal.valueOf(20));
+    private record Fixture(
+            ThermalCostAssembler assembler,
+            ThermalClusterGenerationDto dto,
+            ThermalCommonParameterEntity common,
+            List<ThermalSpecificParametersEntity> specifics,
+            List<ThermalClusterCapacityEntity> capacities,
+            TrajectoryEntity economic,
+            TrajectoryEntity costs,
+            double capacity,
+            String horizon) {
     }
 
-    @Test
-    void getStartupFuelCapacity_shouldReturnZeroIfCommonParamIsNull() {
-        // given
-        ThermalClusterRef refSpec1 = new ThermalClusterRef();
-        refSpec1.setId(2);
-        refSpec1.setName("Cluster1");
-        ThermalClusterCapacityEntity capacity = new ThermalClusterCapacityEntity();
-        capacity.setFuel("gas");
-        capacity.setValue(100.0);
-        capacity.setThermalClusterRef(refSpec1);
-
-
-
-        ThermalSpecificParametersEntity spec1 = new ThermalSpecificParametersEntity();
-        spec1.setCluster("Cluster1");
-        spec1.setMarginalCost(BigDecimal.valueOf(10.0));
-
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(100.0).nominalCapacity(200.0).build();
-
-        // when
-        thermalCostAssembler.computeStartupAndMarginalCost(dto, List.of(), List.of(spec1), List.of(capacity)
-              , null, 200.0);
-
-        // then
-        assertThat(dto.getStartupCost()).isZero(); // because marginalCost is null, startupCost is not even computed if marginal cost is null
-    }
-
-
-    @Test
-    void frCCGT_new_shouldCalculateCorrectly() {
-
-        // Given: plant configuration from a reference issue
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder()
-                .efficiency(15.0)
-                .unitCount(13)
-                .nominalCapacity(452.6)
-                .spinning(0.0)
-                .build();
-
-        String fuel = "Gas";
-
-        ThermalTechnology tech = new ThermalTechnology();
-        tech.setId(1);
-
-        ThermalClusterRef clusterRef = new ThermalClusterRef();
-        clusterRef.setThermalTechnology(tech);
-
-        // Common parameters used in cost computations
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel(fuel);
-        commonParam.setThermalClusterRef(clusterRef);
-        commonParam.setCo2(57.0);        // Produces CO2 ≈ 1.368 for 15% efficiency
-        commonParam.setOmCost(1.6);
-        commonParam.setStartUpFixCost(1607.63202);
-        commonParam.setStartUpFuel(100.0);
-
-        ThermalSpecificParametersEntity specificParam = new ThermalSpecificParametersEntity();
-
-        // Fuel and CO2 costs used to compute marginal cost
-        ThermalCostEntity fuelCost = new ThermalCostEntity();
-        fuelCost.setThermalType(ThermalCostTypeEntity.builder().fuel(fuel).build());
-        fuelCost.setCost(BigDecimal.valueOf(38.26095));
-
-        ThermalCostEntity co2Cost = new ThermalCostEntity();
-        co2Cost.setThermalType(ThermalCostTypeEntity.builder().fuel("CO2").build());
-        co2Cost.setCost(BigDecimal.valueOf(100.0));
-
-        TrajectoryEntity costTrajectory = new TrajectoryEntity();
-        costTrajectory.setThermalCosts(List.of(fuelCost, co2Cost));
-
-        fuelCost.setTrajectory(costTrajectory);
-        co2Cost.setTrajectory(costTrajectory);
-
-        // Energy content used for startup calculation
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setValue(BigDecimal.valueOf(1.0));
-        enerContent.setUnit("mwht/gj");
-
-        TrajectoryEntity economicTrajectory = new TrajectoryEntity();
-        economicTrajectory.setThermalEconomicEnerContents(List.of(enerContent));
-        enerContent.setTrajectory(economicTrajectory);
-
-        // When
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, null);
-        thermalCostAssembler.computeStartupAndMarginalCost(
-                dto,
-                List.of(commonParam),
-                List.of(specificParam),
-                List.of(),
-                costTrajectory,
-                452.6
-        );
-        thermalCostAssembler.computeMarketBidCost(dto, List.of(commonParam), List.of(specificParam));
-
-        // Then
-        assertThat(dto.getCo2()).isEqualTo(1.37);
-        assertThat(dto.getMarginalCost()).isEqualByComparingTo(BigDecimal.valueOf(393.673));
-        assertThat(dto.getStartupCost()).isEqualTo(1466876.6);
-        assertThat(dto.getMarketBidCost()).isEqualByComparingTo(BigDecimal.valueOf(393.673));
-    }
-
-    @Test
-    void computeCo2_shouldUseFallbackWhenCommonParamCo2IsNull() {
-        // given
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setCo2(null);
-
-        // Scenario 1: findEconomicCo2 returns a value
-        ThermalEconomicCo2Entity economicCo2 = ThermalEconomicCo2Entity.builder()
-                .fuel("gas")
-                .year(2025)
-                .co2EmissionFuel(BigDecimal.valueOf(100.0))
-                .build();
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setHorizon("2025");
-        trajectory.setThermalEconomicCo2s(List.of(economicCo2));
-        trajectory.setThermalCosts(List.of());
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setTrajectory(trajectory);
-
-
-        // when
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        // then
-        // Formula: (co2EmissionFuel / 1000) / efficiency / ratio
-        // (100.0 / 1000.0) / 0.5 / 1.0 = 0.1 / 0.5 = 0.2
-        assertThat(dto.getCo2()).isEqualTo(0.2);
-
-        // Scenario 2: findEconomicCo2 is empty, findCo2Cost returns a value
-        dto.setCo2(null);
-        trajectory.setThermalEconomicCo2s(List.of());
-
-        ThermalCostTypeEntity co2Type = new ThermalCostTypeEntity();
-        co2Type.setFuel("CO2");
-        ThermalCostEntity co2CostEntity = new ThermalCostEntity();
-        co2CostEntity.setThermalType(co2Type);
-        co2CostEntity.setCost(BigDecimal.valueOf(50.0));
-
-        trajectory.setThermalCosts(List.of(co2CostEntity));
-        co2CostEntity.setTrajectory(trajectory);
-
-        // when
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        // then
-        // Formula: (co2Cost / 1000.0) / efficiency / ratio
-        // (50.0 / 1000.0) / 0.5 / 1.0 = 0.05 / 0.5 = 0.1
-        assertThat(dto.getCo2()).isEqualTo(0.1);
-    }
-
-    @Test
-    void ratioNcvHcv_shouldExtractSuccessfullyWhenFuelMatches() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setCo2(null);
-
-        ThermalCostTypeEntity thermalType = new ThermalCostTypeEntity();
-        thermalType.setFuel("gas");
-        thermalType.setRatioNcvHcv(0.95);
-
-        ThermalCostEntity costEntity = new ThermalCostEntity();
-        costEntity.setThermalType(thermalType);
-
-        ThermalEconomicCo2Entity economicCo2 = ThermalEconomicCo2Entity.builder()
-                .fuel("gas")
-                .year(2025)
-                .co2EmissionFuel(BigDecimal.valueOf(50.0))
-                .build();
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of(costEntity));
-        trajectory.setHorizon("2025");
-        trajectory.setThermalEconomicCo2s(List.of(economicCo2));
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setTrajectory(trajectory);
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        assertThat(dto.getCo2()).isNotNull();
-    }
-
-    @Test
-    void ratioNcvHcv_shouldDefaultWhenFirstMatchingFuelHasNullRatio() {
-        var dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        var commonParam = ThermalCommonParameterEntity.builder().fuel("gas").build();
-        var nullRatioCost = ThermalCostEntity.builder()
-                .thermalType(ThermalCostTypeEntity.builder().fuel("GAS").build()).build();
-        var secondCost = ThermalCostEntity.builder()
-                .thermalType(ThermalCostTypeEntity.builder().fuel("gas").ratioNcvHcv(0.5).build()).build();
-        var economicCo2 = ThermalEconomicCo2Entity.builder()
-                .fuel("gas").year(2025).co2EmissionFuel(BigDecimal.valueOf(100)).build();
-        var trajectory = TrajectoryEntity.builder().horizon("2025")
-                .thermalCosts(List.of(nullRatioCost, secondCost))
-                .thermalEconomicCo2s(List.of(economicCo2)).build();
-        var energy = ThermalEconomicEnerContentEntity.builder().trajectory(trajectory).build();
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), energy, trajectory);
-
-        assertThat(dto.getCo2()).isEqualTo(0.2);
-    }
-
-    @Test
-    void ratioNcvHcv_shouldBeNullWhenFuelIsNull() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel(null);
-        commonParam.setCo2(50.0);
-
-        ThermalCostTypeEntity thermalType = new ThermalCostTypeEntity();
-        thermalType.setFuel("gas");
-        thermalType.setRatioNcvHcv(0.95);
-
-        ThermalCostEntity costEntity = new ThermalCostEntity();
-        costEntity.setThermalType(thermalType);
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of(costEntity));
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), null, trajectory);
-
-        assertThat(dto.getCo2()).isNotNull();
-    }
-
-    @Test
-    void ratioNcvHcv_shouldBeNullWhenEconomicCostTrajectoryIsNull() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setCo2(50.0);
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), null, null);
-
-        assertThat(dto.getCo2()).isEqualTo(0.36);
-    }
-
-    @Test
-    void ratioNcvHcv_shouldBeNullWhenThermalCostsListIsEmpty() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setCo2(null);
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of());
-        trajectory.setThermalEconomicCo2s(List.of());
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setTrajectory(trajectory);
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        assertThat(dto.getCo2()).isNull();
-    }
-
-    @Test
-    void ratioNcvHcv_shouldBeNullWhenNoMatchingFuelFound() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("coal");
-        commonParam.setCo2(null);
-
-        ThermalCostTypeEntity thermalType = new ThermalCostTypeEntity();
-        thermalType.setFuel("gas");
-        thermalType.setRatioNcvHcv(0.95);
-
-        ThermalCostEntity costEntity = new ThermalCostEntity();
-        costEntity.setThermalType(thermalType);
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of(costEntity));
-        trajectory.setThermalEconomicCo2s(List.of());
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setTrajectory(trajectory);
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        assertThat(dto.getCo2()).isNull();
-    }
-
-    @Test
-    void ratioNcvHcv_shouldBeNullWhenThermalTypeIsNull() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setCo2(null);
-
-        ThermalCostEntity costEntity = new ThermalCostEntity();
-        costEntity.setThermalType(null);
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of(costEntity));
-        trajectory.setThermalEconomicCo2s(List.of());
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setTrajectory(trajectory);
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        assertThat(dto.getCo2()).isNull();
-    }
-
-    @Test
-    void ratioNcvHcv_shouldMatchFuelCaseInsensitively() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("GAS");
-        commonParam.setCo2(null);
-
-        ThermalCostTypeEntity thermalType = new ThermalCostTypeEntity();
-        thermalType.setFuel("gas");
-        thermalType.setRatioNcvHcv(0.95);
-
-        ThermalCostEntity costEntity = new ThermalCostEntity();
-        costEntity.setThermalType(thermalType);
-
-        ThermalEconomicCo2Entity economicCo2 = ThermalEconomicCo2Entity.builder()
-                .fuel("gas")
-                .year(2025)
-                .co2EmissionFuel(BigDecimal.valueOf(50.0))
-                .build();
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of(costEntity));
-        trajectory.setHorizon("2025");
-        trajectory.setThermalEconomicCo2s(List.of(economicCo2));
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setTrajectory(trajectory);
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        assertThat(dto.getCo2()).isNotNull();
-    }
-
-    @Test
-    void ratioNcvHcv_shouldReturnFirstMatchWhenMultipleThermalCostsExist() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setCo2(null);
-
-        ThermalCostTypeEntity type1 = new ThermalCostTypeEntity();
-        type1.setFuel("coal");
-        type1.setRatioNcvHcv(0.80);
-
-        ThermalCostEntity cost1 = new ThermalCostEntity();
-        cost1.setThermalType(type1);
-
-        ThermalCostTypeEntity type2 = new ThermalCostTypeEntity();
-        type2.setFuel("gas");
-        type2.setRatioNcvHcv(0.95);
-
-        ThermalCostEntity cost2 = new ThermalCostEntity();
-        cost2.setThermalType(type2);
-
-        ThermalCostTypeEntity type3 = new ThermalCostTypeEntity();
-        type3.setFuel("gas");
-        type3.setRatioNcvHcv(0.99);
-
-        ThermalCostEntity cost3 = new ThermalCostEntity();
-        cost3.setThermalType(type3);
-
-        ThermalEconomicCo2Entity economicCo2 = ThermalEconomicCo2Entity.builder()
-                .fuel("gas")
-                .year(2025)
-                .co2EmissionFuel(BigDecimal.valueOf(50.0))
-                .build();
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of(cost1, cost2, cost3));
-        trajectory.setHorizon("2025");
-        trajectory.setThermalEconomicCo2s(List.of(economicCo2));
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setTrajectory(trajectory);
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        assertThat(dto.getCo2()).isNotNull();
-    }
-
-    @Test
-    void ratioNcvHcv_shouldFilterOutThermalTypeWithNullFuel() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("gas");
-        commonParam.setCo2(null);
-
-        ThermalCostTypeEntity type1 = new ThermalCostTypeEntity();
-        type1.setFuel(null);
-        type1.setRatioNcvHcv(0.95);
-
-        ThermalCostEntity cost1 = new ThermalCostEntity();
-        cost1.setThermalType(type1);
-
-        ThermalCostTypeEntity type2 = new ThermalCostTypeEntity();
-        type2.setFuel("gas");
-        type2.setRatioNcvHcv(0.92);
-
-        ThermalCostEntity cost2 = new ThermalCostEntity();
-        cost2.setThermalType(type2);
-
-        ThermalEconomicCo2Entity economicCo2 = ThermalEconomicCo2Entity.builder()
-                .fuel("gas")
-                .year(2025)
-                .co2EmissionFuel(BigDecimal.valueOf(50.0))
-                .build();
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of(cost1, cost2));
-        trajectory.setHorizon("2025");
-        trajectory.setThermalEconomicCo2s(List.of(economicCo2));
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setTrajectory(trajectory);
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        assertThat(dto.getCo2()).isNotNull();
-    }
-
-    @Test
-    void ratioNcvHcv_shouldHandleMixedCaseComparison() {
-        ThermalClusterGenerationDto dto = ThermalClusterGenerationDto.builder().efficiency(50.0).build();
-        ThermalCommonParameterEntity commonParam = new ThermalCommonParameterEntity();
-        commonParam.setFuel("GaS");
-        commonParam.setCo2(null);
-
-        ThermalCostTypeEntity thermalType = new ThermalCostTypeEntity();
-        thermalType.setFuel("gAs");
-        thermalType.setRatioNcvHcv(0.87);
-
-        ThermalCostEntity costEntity = new ThermalCostEntity();
-        costEntity.setThermalType(thermalType);
-
-        ThermalEconomicCo2Entity economicCo2 = ThermalEconomicCo2Entity.builder()
-                .fuel("gAs")
-                .year(2025)
-                .co2EmissionFuel(BigDecimal.valueOf(50.0))
-                .build();
-
-        TrajectoryEntity trajectory = new TrajectoryEntity();
-        trajectory.setThermalCosts(List.of(costEntity));
-        trajectory.setHorizon("2025");
-        trajectory.setThermalEconomicCo2s(List.of(economicCo2));
-
-        ThermalEconomicEnerContentEntity enerContent = new ThermalEconomicEnerContentEntity();
-        enerContent.setTrajectory(trajectory);
-
-        thermalCostAssembler.computeCo2(dto, List.of(commonParam), enerContent, trajectory);
-
-        assertThat(dto.getCo2()).isNotNull();
-    }
 }
