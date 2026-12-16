@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.rte_france.antares.datamanager_back.util.DecimalUtils.isDouble;
+import static com.rte_france.antares.datamanager_back.util.DecimalUtils.parseDouble;
 
 @Slf4j
 @UtilityClass
@@ -40,6 +41,15 @@ public class ExcelCommonValidator {
     private static final String ERROR_MISSING_HEADER_ROW_IN_TRAJECTORY = "Missing header row in ";
     private static final String ERROR_CLUSTER_VALUES_NOT_NUMERIC_IN_TRAJECTORY = "Values for cluster {0} are not numeric in ";
     private static final String ERROR_UNABLE_TO_READ_FILE_FOR_TRAJECTORY = "Unable to read file for ";
+    private static final String ERROR_EMPTY_VALUES_HVDC_FOUND_FOR_HORIZON = "Missing values in HVDC values for links {0} in {1} trajectory";
+    private static final String ERROR_DIRECT_HVDC_EXCEEDS_HVAC = "Direct HVDC capacity cannot exceed Direct HVAC values in {0} trajectory because HVAC includes HVDC";
+    private static final String ERROR_INDIRECT_HVDC_EXCEEDS_HVAC = "Indirect HVDC capacity cannot exceed Indirect HVAC values in {0} trajectory because HVAC includes HVDC";
+    // 0-based column indexes: HVDC_MW_direct (col 11) vs direct HVAC columns (cols 2, 4, 6, 8)
+    private static final int HVDC_MW_DIRECT_INDEX = 10;
+    private static final List<Integer> HVAC_DIRECT_INDEXES = List.of(1, 3, 5, 7);
+    // 0-based column indexes: HVDC_MW_Indirect (col 12) vs indirect HVAC columns (cols 3, 5, 7, 9)
+    private static final int HVDC_MW_INDIRECT_INDEX = 11;
+    private static final List<Integer> HVAC_INDIRECT_INDEXES = List.of(2, 4, 6, 8);
 
     public static final String AREAS = "areas";
     private static final Set<String> TRUE_VALUES= Set.of("true", "vrai", "oui", "yes", "1");
@@ -64,7 +74,7 @@ public class ExcelCommonValidator {
 
             List<String> actualColumns = extractActualColumns(headerRow);
             validateColumns(fileType, actualColumns, horizon, trajectoryType);
-            checkAllRowsHaveValues(sheet, fileType.getColumnCount(), horizon, trajectoryType);
+            checkAllRowsHaveValues(sheet, fileType.getColumnCount(), horizon, trajectoryType, path.getFileName().toString());
 
         } catch (IOException e) {
             throw TechnicalException.builder()
@@ -153,8 +163,9 @@ public class ExcelCommonValidator {
      *                       must not be {@code null}.
      * @throws BusinessException if any cell in the sheet is empty and throws detailed information about affected rows.
      */
-    private static void checkAllRowsHaveValues(Sheet sheet, int columnCount, String horizon, String trajectoryType) {
+    private static void checkAllRowsHaveValues(Sheet sheet, int columnCount, String horizon, String trajectoryType, String trajectoryName) {
         Set<String> emptyRowIdentifiers = new TreeSet<>();
+        Set<String> emptyRowIdentifiersHvdc = new TreeSet<>();
 
         List<String> emptyCells = IntStream.rangeClosed(1, sheet.getLastRowNum())
                 .mapToObj(sheet::getRow)
@@ -175,21 +186,29 @@ public class ExcelCommonValidator {
 
                     final String finalIdentifier = identifier;
                     Row headerRow = sheet.getRow(0);
+                    boolean isLink = TrajectoryType.LINK.name().equals(trajectoryType);
+
+                    if (isLink) {
+                        List<Integer> hvdcColumns = IntStream.range(0, columnCount)
+                                .filter(colIndex -> isHvdcColumn(headerRow, colIndex))
+                                .boxed()
+                                .toList();
+                        boolean hasEmptyHvdcCell = hvdcColumns.stream().anyMatch(colIndex -> isCellEmptyOrMissing(row, colIndex));
+                        boolean hasFilledHvdcCell = hvdcColumns.stream().anyMatch(colIndex -> !isCellEmptyOrMissing(row, colIndex));
+                        // HVDC columns are optional: either all filled or all empty
+                        if (hasEmptyHvdcCell && hasFilledHvdcCell) {
+                            emptyRowIdentifiersHvdc.add(finalIdentifier);
+                        }
+                    }
+
                     return IntStream.range(0, columnCount)
                             .mapToObj(colIndex -> {
-                                Cell cell = row.getCell(colIndex, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
-                                if (cell == null || isCellEmpty(cell)) {
+                                if (isCellEmptyOrMissing(row, colIndex)) {
                                     if (TrajectoryType.AREA.name().equals(trajectoryType) && colIndex == AreaColumns.DISTRICT.getIndex()) {
                                         return null;
                                     }
-                                    if (TrajectoryType.LINK.name().equals(trajectoryType) && headerRow != null) {
-                                        Cell headerCell = headerRow.getCell(colIndex);
-                                        if (headerCell != null && headerCell.getCellType() == CellType.STRING) {
-                                            String columnName = headerCell.getStringCellValue();
-                                            if (columnName.toLowerCase(Locale.ROOT).startsWith("hvdc")) {
-                                                return null;
-                                            }
-                                        }
+                                    if (isLink && isHvdcColumn(headerRow, colIndex)) {
+                                        return null;
                                     }
                                     emptyRowIdentifiers.add(finalIdentifier);
                                     return "Row " + (row.getRowNum() + 1) + " - Column " + (colIndex + 1);
@@ -199,6 +218,17 @@ public class ExcelCommonValidator {
                             .filter(Objects::nonNull);
                 })
                 .toList();
+        
+        
+        if (!emptyRowIdentifiersHvdc.isEmpty()) {
+            String identifiersMessage = String.join(", ", emptyRowIdentifiersHvdc);
+
+            throw BusinessException.builder()
+                    .message(ERROR_EMPTY_VALUES_HVDC_FOUND_FOR_HORIZON)
+                    .errorMessageArguments(List.of(identifiersMessage, trajectoryName))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
+        }
 
         if (!emptyCells.isEmpty()) {
             String identifiersMessage = String.join(", ", emptyRowIdentifiers);
@@ -213,6 +243,64 @@ public class ExcelCommonValidator {
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
+
+        if (TrajectoryType.LINK.name().equals(trajectoryType)) {
+            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_DIRECT_INDEX, HVAC_DIRECT_INDEXES, ERROR_DIRECT_HVDC_EXCEEDS_HVAC, trajectoryType);
+            checkHvdcDoesNotExceedHvac(sheet, HVDC_MW_INDIRECT_INDEX, HVAC_INDIRECT_INDEXES, ERROR_INDIRECT_HVDC_EXCEEDS_HVAC, trajectoryType);
+        }
+    }
+
+    private static void checkHvdcDoesNotExceedHvac(Sheet sheet, int hvdcIndex, List<Integer> hvacIndexes, String errorMessage, String trajectoryType) {
+        boolean hvdcExceedsHvac = IntStream.rangeClosed(1, sheet.getLastRowNum())
+                .mapToObj(sheet::getRow)
+                .filter(row -> row != null && !isRowEmpty(row))
+                .anyMatch(row -> getNumericCellValue(row, hvdcIndex)
+                        .map(hvdc -> hvacIndexes.stream()
+                                .map(hvacIndex -> getNumericCellValue(row, hvacIndex))
+                                .flatMap(Optional::stream)
+                                .anyMatch(hvac -> hvdc > hvac))
+                        .orElse(false));
+
+        if (hvdcExceedsHvac) {
+            throw BusinessException.builder()
+                    .message(errorMessage)
+                    .errorMessageArguments(List.of(trajectoryType))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
+        }
+    }
+
+    /**
+     * Returns the numeric value of a cell, or empty if the cell is missing, empty or not numeric
+     * (format errors are reported by the dedicated numeric validators).
+     */
+    private static Optional<Double> getNumericCellValue(Row row, int colIndex) {
+        Cell cell = row.getCell(colIndex, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+        if (cell == null) {
+            return Optional.empty();
+        }
+        if (cell.getCellType() == CellType.NUMERIC) {
+            return Optional.of(cell.getNumericCellValue());
+        }
+        if (cell.getCellType() == CellType.STRING && isDouble(cell.getStringCellValue().trim())) {
+            return Optional.of(parseDouble(cell.getStringCellValue().trim()));
+        }
+        return Optional.empty();
+    }
+
+    private static boolean isHvdcColumn(Row headerRow, int colIndex) {
+        if (headerRow == null) {
+            return false;
+        }
+        Cell headerCell = headerRow.getCell(colIndex);
+        return headerCell != null
+                && headerCell.getCellType() == CellType.STRING
+                && headerCell.getStringCellValue().toLowerCase(Locale.ROOT).startsWith("hvdc");
+    }
+
+    private static boolean isCellEmptyOrMissing(Row row, int colIndex) {
+        Cell cell = row.getCell(colIndex, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+        return cell == null || isCellEmpty(cell);
     }
 
     public static boolean isCellEmpty(Cell cell) {
