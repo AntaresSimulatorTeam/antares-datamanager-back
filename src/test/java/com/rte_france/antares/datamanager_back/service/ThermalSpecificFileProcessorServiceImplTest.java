@@ -124,6 +124,25 @@ class ThermalSpecificFileProcessorServiceImplTest {
     }
 
     @Test
+    void shouldPreserveMinStableGenerationPrecision() throws IOException {
+        when(areaRepository.findAllByStudyId(any(), any(String.class)))
+                .thenReturn(List.of(AreaEntity.builder().id(1).name("FR").build()));
+        when(thermalClusterRefServiceImpl.findOrCreateThermalClusterRef(any(), any(String.class), any(String.class)))
+                .thenReturn(ThermalClusterRef.builder().id(1).name("Cluster1").namePemmdb("PEM1").build());
+
+        var workbook = createValidWorkbook(1);
+        workbook.getSheet(HORIZON).getRow(3).getCell(2).setCellValue(0.50123456789);
+        Path file = writeWorkbookToTemp(workbook);
+
+        List<ThermalSpecificParametersEntity> result = service.buildThermalSpecificParameterValueList(
+                TRAJECTORY_NAME, file, HORIZON, "FR", 1
+        );
+
+        assertEquals(1, result.size());
+        assertEquals(0, new BigDecimal("0.50123456789").compareTo(result.get(0).getMinStableGeneration()));
+    }
+
+    @Test
     void shouldThrowWhenPoDurationIsZero() throws IOException {
         when(areaRepository.findAllByStudyId(any(), any(String.class)))
                 .thenReturn(List.of(AreaEntity.builder().id(1).name("FR").build()));
