@@ -12,6 +12,8 @@ import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -48,6 +50,10 @@ public class ThermalToJsonService {
 
             Map<String, Object> propertiesMap = PROPERTIES_MAPPER.convertValue(dto, new TypeReference<>() {
             });
+            if (dto.getEfficiency() != null) {
+                propertiesMap.put("efficiency", BigDecimal.valueOf(dto.getEfficiency())
+                        .setScale(2, RoundingMode.HALF_UP).doubleValue());
+            }
 
             Map<String, Object> dataMap = DATA_MAPPER.convertValue(dto, new TypeReference<>() {
             });
