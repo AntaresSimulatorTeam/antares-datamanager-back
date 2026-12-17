@@ -26,6 +26,7 @@ import com.rte_france.antares.datamanager_back.service.sts.StsGenerationAssemble
 import com.rte_france.antares.datamanager_back.service.study.*;
 import com.rte_france.antares.datamanager_back.service.thermal.AreaClusterRefKey;
 import com.rte_france.antares.datamanager_back.service.thermal.ThermalPropertiesAssemblerService;
+import com.rte_france.antares.datamanager_back.service.thermal.ThermalSpecificFileProcessorService;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.AreaKey;
 import com.rte_france.antares.datamanager_back.util.AreaNaming.StudyAreas;
 import com.rte_france.antares.datamanager_back.util.ExecutionTime;
@@ -93,6 +94,7 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
     private final ScenarioBuilderToJsonService scenarioBuilderToJsonService;
     private final MultiEnergyService multiEnergyService;
     private final P2gGenerationAssemblerService p2gGenerationAssemblerService;
+    private final ThermalSpecificFileProcessorService thermalSpecificFileProcessorService;
 
     private static final String PROPERTIES = "properties";
     private static final String ADEQUACY_PATCH_MODE = "adequacy_patch_mode";
@@ -139,7 +141,7 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
                     .build();
         }
 
-        validateThermalTrajectoriesPresence(trajectories, study.getName());
+        validateThermalTrajectoriesPresence(trajectories, study);
 
         // Get thermal cluster generation DTOs for all trajectories in the study
         var thermalClusterProps = thermalPropertiesAssemblerService.assembleThermalForTrajectories(study);
@@ -167,7 +169,7 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
      * If at least one thermal trajectory is present, every thermal type in {@link #THERMAL_REQUIRED_TYPES}
      * must be present at least once in the study.
      */
-    private void validateThermalTrajectoriesPresence(Set<TrajectoryEntity> trajectories, String studyName) throws BusinessException {
+    private void validateThermalTrajectoriesPresence(Set<TrajectoryEntity> trajectories, StudyEntity study) throws BusinessException {
         Set<TrajectoryType> presentTypes = trajectories.stream()
                 .map(trajectory -> TrajectoryType.valueOf(trajectory.getType()))
                 .filter(THERMAL_REQUIRED_TYPES::contains)
@@ -175,11 +177,15 @@ public class StudyGeneratorServiceImpl implements StudyGeneratorService {
         if (presentTypes.isEmpty()) {
             return;
         }
-        Set<TrajectoryType> missingTypes = EnumSet.copyOf(THERMAL_REQUIRED_TYPES);
+        Set<TrajectoryType> requiredTypes = EnumSet.copyOf(THERMAL_REQUIRED_TYPES);
+        if (!thermalSpecificFileProcessorService.isParamModulationRequired(study.getHorizon(), study.getId())) {
+            requiredTypes.remove(TrajectoryType.THERMAL_TECHNICAL_MODULATION_PARAMETER);
+        }
+        Set<TrajectoryType> missingTypes = EnumSet.copyOf(requiredTypes);
         missingTypes.removeAll(presentTypes);
         if (!missingTypes.isEmpty()) {
             throw BusinessException.builder()
-                    .message(MessageFormat.format(ERROR_MISSING_THERMAL_TRAJECTORY_TYPES_COLON, missingTypes, studyName))
+                    .message(MessageFormat.format(ERROR_MISSING_THERMAL_TRAJECTORY_TYPES_COLON, missingTypes, study.getName()))
                     .build();
         }
     }
