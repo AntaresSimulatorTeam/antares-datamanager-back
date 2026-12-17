@@ -66,11 +66,9 @@ public class DsrFileProcessorServiceImpl implements DsrFileProcessorService {
 
         Path trajectoryFilePath = getTrajectoryFilePath(trajectoryToUse);
         List<String> studyAreas = areaRepository.findAllByStudyId(studyId, TrajectoryType.AREA.toString()).stream().map(AreaEntity::getName).toList();
-        List<DsrClusterEntity> dsrClusterEntities = buildDsrClusterEntities(horizon.split("-")[1], trajectoryFilePath, area, studyAreas);
-        List<DsrClusterEntity> dsrClusterModulationRequired = dsrRepository.findAllDsrClusterEntitiesByStudyId(studyId);
-        dsrClusterModulationRequired.addAll(dsrClusterEntities);
-        
-        boolean isSeriesTrue = dsrClusterModulationRequired.stream()
+        var dsrClusterEntities = buildDsrClusterEntities(horizon.split("-")[1], trajectoryFilePath, area, studyAreas);
+
+        boolean isSeriesTrue = dsrClusterEntities.stream()
                 .anyMatch(entity -> Boolean.TRUE.equals(entity.getModulation()));
 
         TrajectoryEntity trajectoryEntity = buildDsrClusterTrajectory(trajectoryFilePath, horizon, area, isSeriesTrue);
