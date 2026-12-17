@@ -87,7 +87,7 @@ record ThermalCostCalculationContext(
         BigDecimal value = requiredValue(cost.getCost(), fuel, "fuel cost");
         String unit = normalize(cost.getThermalType().getUnit());
         BigDecimal coefficient = switch (unit) {
-            case "euro/mwht" -> BigDecimal.ONE;
+            case "euro/mwht", "€/mwh" -> BigDecimal.ONE;
             case "euro/gj" -> divide(BigDecimal.ONE, energy(fuel, "mwht/gj"), fuel, "energy content mwht/gj");
             case "euro/ton" -> energy(fuel, "ton/mwht");
             case "dollar/ton" -> rate(fuel, EURO_DOLLAR_RATE_TYPE).multiply(energy(fuel, "ton/mwht"));
