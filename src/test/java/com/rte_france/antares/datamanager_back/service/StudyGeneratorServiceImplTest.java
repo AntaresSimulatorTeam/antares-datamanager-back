@@ -37,6 +37,7 @@ import com.rte_france.antares.datamanager_back.service.multi_energy.impl.MultiEn
 import com.rte_france.antares.datamanager_back.service.study.impl.*;
 import com.rte_france.antares.datamanager_back.service.thermal.AreaClusterRefKey;
 import com.rte_france.antares.datamanager_back.service.thermal.ThermalPropertiesAssemblerService;
+import com.rte_france.antares.datamanager_back.service.thermal.ThermalSpecificFileProcessorService;
 import com.rte_france.antares.datamanager_back.service.user.UserService;
 import com.rte_france.antares.datamanager_back.service.sts.StsGenerationAssemblerService;
 import com.rte_france.antares.datamanager_back.service.res.ResGenerationAssemblerService;
@@ -167,6 +168,9 @@ class StudyGeneratorServiceImplTest {
 
     @Mock
     private P2gGenerationAssemblerService p2gGenerationAssemblerService;
+
+    @Mock
+    private ThermalSpecificFileProcessorService thermalSpecificFileProcessorService;
 
     private final Set<TrajectoryEntity> trajectoryEntityList = new LinkedHashSet<>();
 
@@ -1784,6 +1788,7 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
         var study = StudyEntity.builder().id(1).name("studyTest")
                 .trajectories(new LinkedHashSet<>(List.of(thermalCapacity, economicCost))).build();
         when(studyRepository.findById(1)).thenReturn(Optional.of(study));
+        when(thermalSpecificFileProcessorService.isParamModulationRequired(null, 1)).thenReturn(true);
 
         assertThatThrownBy(() -> studyGeneratorService.buildJsonForStudyGeneration(1))
                 .isInstanceOf(BusinessException.class)
@@ -1793,6 +1798,22 @@ return new MultiEnergyServiceImpl(adequacySettingsAssemblerService, stsPropertie
                 .hasMessageContaining("THERMAL_ECONOMIC_PARAMETER")
                 .hasMessageNotContaining("THERMAL_CAPACITY,")
                 .hasMessageNotContaining("THERMAL_ECONOMIC_COST_PARAMETER");
+    }
+
+    @Test
+    void buildJsonForStudyGeneration_shouldNotRequireModulation_whenParamModulationNotRequired() {
+        var thermalCapacity = TrajectoryEntity.builder().type("THERMAL_CAPACITY").fileName("thermal_capacity").build();
+        var specific = TrajectoryEntity.builder().type("THERMAL_TECHNICAL_SPECIFIC_PARAMETER").fileName("specific").build();
+        var common = TrajectoryEntity.builder().type("THERMAL_TECHNICAL_COMMON_PARAMETER").fileName("common").build();
+        var economicCost = TrajectoryEntity.builder().type("THERMAL_ECONOMIC_COST_PARAMETER").fileName("cost").build();
+        var economic = TrajectoryEntity.builder().type("THERMAL_ECONOMIC_PARAMETER").fileName("economic").build();
+        var study = StudyEntity.builder().id(1).name("studyTest")
+                .trajectories(new LinkedHashSet<>(List.of(thermalCapacity, specific, common, economicCost, economic))).build();
+        when(studyRepository.findById(1)).thenReturn(Optional.of(study));
+        when(thermalSpecificFileProcessorService.isParamModulationRequired(null, 1)).thenReturn(false);
+        when(antaresDataManagerProperties.getStudyJsonOutputDirectory()).thenReturn("output");
+
+        assertDoesNotThrow(() -> studyGeneratorService.buildJsonForStudyGeneration(1));
     }
 
     @Test
