@@ -35,6 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -1558,88 +1559,89 @@ public class TrajectoryServiceImpl implements TrajectoryService {
 
     public void checkTrajectoryCoherence(Integer studyId, Set<WarningMessageEntity> warningMessages, TrajectoryEntity trajectory, String userNni) throws IOException {
         String type = trajectory.getType();
-        log.info("Coherence check started: studyId={}, trajectoryId={}, type={}, user={}", studyId, trajectory.getId(), type, userNni);
+        MDC.put("executionContext", "controle_coherence");
+        MDC.put("studyId", studyId.toString());
 
         switch (type) {
             case "LINK" -> {
-                log.info("Coherence case LINK: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case LINK");
                 checkLinkCoherence(studyId, warningMessages, trajectory, userNni);
             }
             case "LINK_ME" -> {
-                log.info("Coherence case LINK_ME: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case LINK_ME");
                 linkMeCoherenceCheckService.validateLinkMeCoherence(studyId, trajectory);
             }
             case "AREA" -> {
-                log.info("Coherence case AREA: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case AREA");
                 checkAreaCoherence(studyId, warningMessages, trajectory, userNni);
             }
             case "LOAD" -> {
-                log.info("Coherence case LOAD: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case LOAD");
                 warningMessages = verifyLoad(studyId, warningMessages, trajectory, userNni);
             }
             case "THERMAL_CAPACITY" -> {
-                log.info("Coherence case THERMAL_CAPACITY: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case THERMAL_CAPACITY");
                 verifyThermalCapacity(studyId, trajectory);
             }
             case "THERMAL_TECHNICAL_COMMON_PARAMETER" -> {
-                log.info("Coherence case THERMAL_TECHNICAL_COMMON_PARAMETER: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case THERMAL_TECHNICAL_COMMON_PARAMETER");
                 verifyThermalCommonParameter(studyId, trajectory);
             }
             case "THERMAL_TECHNICAL_SPECIFIC_PARAMETER" -> {
-                log.info("Coherence case THERMAL_TECHNICAL_SPECIFIC_PARAMETER: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case THERMAL_TECHNICAL_SPECIFIC_PARAMETER");
                 verifyThermalSpecificParameter(studyId, trajectory);
             }
             case "THERMAL_ECONOMIC_COST_PARAMETER" -> {
-                log.info("Coherence case THERMAL_ECONOMIC_COST_PARAMETER: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case THERMAL_ECONOMIC_COST_PARAMETER");
                 verifyThermalEconomicCostParameter(studyId, trajectory);
             }
             case "THERMAL_ECONOMIC_PARAMETER" -> {
-                log.info("Coherence case THERMAL_ECONOMIC_PARAMETER: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case THERMAL_ECONOMIC_PARAMETER");
                 verifyThermalEconomicParameter(studyId, trajectory);
             }
             case "THERMAL_TECHNICAL_MODULATION_PARAMETER" -> {
-                log.info("Coherence case THERMAL_TECHNICAL_MODULATION_PARAMETER: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case THERMAL_TECHNICAL_MODULATION_PARAMETER");
                 verifyParamModulation(studyId, trajectory);
             }
             case "MISC_CAPACITY" -> {
-                log.info("Coherence case MISC_CAPACITY: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case MISC_CAPACITY");
                 controlesMiscOnSelectInstalledPowerTrajectory(studyId, trajectory);
             }
             case "MISC_LOAD" -> {
-                log.info("Coherence case MISC_LOAD: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case MISC_LOAD");
                 controlesMiscOnSelectLoadFactorTrajectory(studyId, trajectory);
             }
             case "DSR_CAPACITY_MODULATION" -> {
-                log.info("Coherence case DSR_CAPACITY_MODULATION: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case DSR_CAPACITY_MODULATION");
                 verifyDsrCapacityModulation(studyId, trajectory);
             }
             case "RES_TECHNOLOGY_DISTRIBUTION" -> {
-                log.info("Coherence case RES_TECHNOLOGY_DISTRIBUTION: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case RES_TECHNOLOGY_DISTRIBUTION");
                 resCoherenceCheckService.validateIPTDCoherence(studyId, trajectory);
                 resCoherenceCheckService.validateLFDTCoherence(studyId, trajectory);
                 resCoherenceCheckService.validateDTDZCoherence(studyId, trajectory);
             }
             case "RES_CAPACITY" -> {
-                log.info("Coherence case RES_CAPACITY: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case RES_CAPACITY");
                 resCoherenceCheckService.validateIPTDCoherence(studyId, trajectory);
                 resCoherenceCheckService.validateIPLoadFactorCoherence(studyId, trajectory);
                 resCoherenceCheckService.validateLFDTCoherence(studyId, trajectory);
             }
             case "RES_LOAD" -> {
-                log.info("Coherence case RES_LOAD: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case RES_LOAD");
                 resCoherenceCheckService.validateIPLoadFactorCoherence(studyId, trajectory);
                 resCoherenceCheckService.validateLFDTCoherence(studyId, trajectory);
             }
             case "RES_ZONAL_DISTRIBUTION" -> {
-                log.info("Coherence case RES_ZONAL_DISTRIBUTION: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case RES_ZONAL_DISTRIBUTION");
                 resCoherenceCheckService.validateDTDZCoherence(studyId, trajectory);
             }
             case "LOAD_ME" -> {
-                log.info("Coherence case LOAD_ME: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case LOAD_ME");
                 validateLoadMeAreasAgainstAreaMeForTrajectory(studyId, trajectory);
             }
             case "STS_ME", "THERMAL_CAPACITY_ME", "EFFICIENCY_ME", "HYDRO_CAPACITY_ME" -> {
-                log.info("Coherence case {}: studyId={}, trajectoryId={}", type, studyId, trajectory.getId());
+                log.info("Coherence case STS ,THERMAL_CAPACITY_ME, EFFICIENCY_ME, HYDRO_CAPACITY_ME");
                 multiEnergyCoherenceCheckService.checkAreaMETrajectoryConsistency(studyId, type, trajectory);
             }
             case "HYDRO_SERIES", "HYDRO_PSP_SERIES", "HYDRO_TECHNICAL_PARAMETERS", "HYDRO_PSP_TECHNICAL_PARAMETERS",
@@ -1648,16 +1650,15 @@ public class TrajectoryServiceImpl implements TrajectoryService {
                  "NUCLEAR_FR_TS_SMR",
                  "DSR", "STS", "ADEQUACY_PATCH", "FLOWBASED", "SETTINGS", "SCENARIO_BUILDER", "AREA_ME",
                  "P2G_CAPACITY_COST", "P2G_MARKET_MODULATION", "HYDRO_RESERVOIR_LEVELS_ME", "HYDRO_TIME_SERIES_ME", "HYDRO_WATER_VALUES_ME" -> {
-                log.info("Coherence case {}: studyId={}, trajectoryId={}", type, studyId, trajectory.getId());
                 // No additional coherence checks needed here; validation is done in linkTrajectoryToStudy
                 log.info("No additional coherence check for Hydro trajectory type {} yet", type);
             }
             case "CONSTRAINT_ME" -> {
-                log.info("Coherence case CONSTRAINT_ME: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case CONSTRAINT_ME");
                 multiEnergyCoherenceCheckService.validateConstraintMeCoherence(studyId, trajectory);
             }
             case "HYDRO_PARAMETERS_ME" -> {
-                log.info("Coherence case HYDRO_PARAMETERS_ME: studyId={}, trajectoryId={}", studyId, trajectory.getId());
+                log.info("Coherence case HYDRO_PARAMETERS_ME");
                 hydroParametersMeFileProcessorService.validateHydroParametersMeCoherence(studyId, trajectory);
             }
 
