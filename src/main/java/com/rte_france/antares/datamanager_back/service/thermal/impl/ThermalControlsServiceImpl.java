@@ -170,17 +170,10 @@ public class ThermalControlsServiceImpl implements ThermalControlService {
 
     private Set<String> extractSpecificParamAreaClusters(List<TrajectoryEntity> specificParamTrajectories, String effectiveArea){
         return specificParamTrajectories.stream()
-                .filter(t -> AreaNaming.sameArea(t.getArea(), effectiveArea) || isOthers(t.getArea()))
+                .filter(e -> AreaNaming.sameArea(effectiveArea, e.getArea()) || isOthers(effectiveArea))
                 .map(TrajectoryEntity::getThermalSpecificParameters)
                 .filter(Objects::nonNull)
                 .flatMap(List::stream)
-                .filter(e -> {
-                    // If the trajectory area is OTHERS, check that NODE matches the area of the thermal capacity trajectory.
-                    if (e.getTrajectory() != null && isOthers(e.getTrajectory().getArea())) {
-                        return AreaNaming.sameArea(e.getNode(), effectiveArea);
-                    }
-                    return true;
-                })
                 .map(e -> clusterAreaKey(e.getCluster() != null ? e.getCluster() : "", e.getArea()))
                 .collect(Collectors.toSet());
     }
