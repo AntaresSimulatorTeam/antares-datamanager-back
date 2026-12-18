@@ -58,6 +58,8 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
     protected static final String FILE_NOT_FOUND = "File not found: ";
     protected static final String LITERAL_STRING = "%s/%s/%s";
 
+    protected static final Integer PECD_ZONE_NAME_LENGTH = 50;
+
     @Transactional(rollbackFor = {IOException.class})
     @Override
     public TrajectoryEntity processInstalledResFile(
@@ -806,7 +808,7 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
         if (!isValidFrPecdZone(pecdZone)) {
             String allowedAreas = String.join(", ", ResDomainRules.ZONAL_AREAS);
             throw BusinessException.builder()
-                    .message("Invalid PECD zone {0} in RES trajectory {1}. Expected a zone numbered 01 to 26 for: {2}.")
+                    .message("Invalid PECD zone {0} in RES trajectory {1}. Name of the zone exceeds "+PECD_ZONE_NAME_LENGTH+" for: {2}.")
                     .errorMessageArguments(List.of(Objects.toString(pecdZone, ""), trajectoryToUse, allowedAreas))
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
@@ -816,12 +818,9 @@ public class ResFileProcessorServiceImpl implements ResFileProcessorService {
     private boolean isValidFrPecdZone(String pecdZone) {
         if (pecdZone == null) return false;
         String normalized = pecdZone.trim().toUpperCase(Locale.ROOT);
-        String baseArea = ResDomainRules.extractBaseArea(normalized);
-        if (!ResDomainRules.isZonalArea(baseArea) || normalized.equals(baseArea)) return false;
 
         try {
-            int zoneIndex = Integer.parseInt(normalized.substring(baseArea.length()));
-            return zoneIndex >= 1 && zoneIndex <= 26;
+            return normalized.length() <= PECD_ZONE_NAME_LENGTH;
         } catch (NumberFormatException e) {
             return false;
         }
