@@ -2,7 +2,6 @@ package com.rte_france.antares.datamanager_back.service;
 
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.dto.UserInfoDto;
-import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.AreaConfigRepository;
 import com.rte_france.antares.datamanager_back.repository.AreaRepository;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
@@ -27,7 +26,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -167,7 +165,7 @@ class AreaFileProcessorServiceImplTest {
     }
 
     @Test
-    void processAreaFile_shouldRejectAreaExistingWithAnotherCaseWithoutWritingAnything() throws IOException {
+    void processAreaFile_shouldKeepDbSpellingWhenAreaExistsWithAnotherCase() throws IOException {
         Path file = CreateExcelTestUtil.createExcelFile(tempDir, "Conflict.xlsx", "2030-2031",
                 List.of("areas", "district", "spilled energy cost", "unsupplied energy cost", "x", "y", "r", "g", "b"),
                 List.of(
@@ -178,12 +176,12 @@ class AreaFileProcessorServiceImplTest {
         when(areaRepository.findAreaByNameIgnoreCase("FR")).thenReturn(Optional.of(AreaEntity.builder().name("FR").build()));
         when(areaRepository.findAreaByNameIgnoreCase("DEkf")).thenReturn(Optional.of(AreaEntity.builder().name("DEKF").build()));
 
-        BusinessException exception = assertThrows(BusinessException.class,
-                () -> areaFileProcessorService.processAreaFile(file, "2030-2031", TrajectoryType.AREA));
+        areaFileProcessorService.processAreaFile(file, "2030-2031", TrajectoryType.AREA);
 
-        assertEquals(List.of("DEkf (DEKF)", "AREA"), exception.getErrorMessageArguments());
-        verify(areaRepository, never()).save(any());
-        verify(areaConfigRepository, never()).saveAll(any());
-        verify(trajectoryRepository, never()).save(any());
+        ArgumentCaptor<AreaEntity> captor = ArgumentCaptor.forClass(AreaEntity.class);
+        verify(areaRepository, times(2)).save(captor.capture());
+        assertEquals(List.of("FR", "DEKF"), captor.getAllValues().stream().map(AreaEntity::getName).toList());
+        verify(areaConfigRepository).saveAll(any());
+        verify(trajectoryRepository).save(any());
     }
 }
