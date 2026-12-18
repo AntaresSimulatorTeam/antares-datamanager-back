@@ -5,6 +5,7 @@ import com.rte_france.antares.datamanager_back.dto.StsConstraintParameterDTO;
 import com.rte_france.antares.datamanager_back.dto.StsGenerationDTO;
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
+import com.rte_france.antares.datamanager_back.exception.TechnicalException;
 import com.rte_france.antares.datamanager_back.repository.AreaRepository;
 import com.rte_france.antares.datamanager_back.repository.WarningRepository;
 import com.rte_france.antares.datamanager_back.repository.model.StConstraintsHoursEntity;
@@ -37,6 +38,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -495,16 +498,16 @@ class StsPropertiesAssemblerServiceImplTest {
 
         when(nasFileService.readMatrix(any(Path.class), eq(horizon), any(), any())).thenThrow(originalEx);
 
-        // when / then
-        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, horizon))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(ex -> {
-                    BusinessException be = (BusinessException) ex;
-                    assertThat(be.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(be.getMessage()).isEqualTo("Horizon {0} does not exist in file: {1} for series in example_FR_AFL-Test/battery_2h/FR for STS battery");
-                    assertThat(be.getErrorMessageArguments()).hasSize(2);
-                    assertThat(be.getErrorMessageArguments().getFirst()).isEqualTo(horizon);
-                });
+        BusinessException exception = assertThrows(BusinessException.class, () -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, horizon));
+
+        assertAll(
+                () -> assertEquals("{0} for series in {1} for STS {2}", exception.getMessage()),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("Horizon {0} does not exist in file: {1}")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("example_FR_AFL-Test/battery_2h/FR")),
+                () -> assertTrue(exception.getErrorMessageArguments().contains("battery")),
+                () -> assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus())
+        );
+
     }
 
     @Test
@@ -1694,5 +1697,66 @@ class StsPropertiesAssemblerServiceImplTest {
                 .constraintsPath("Additional-constraints.xlsx")
                 .parameters(List.of(param))
                 .build();
+    }
+
+    private StStorageEntity storageWithRequiredSeriesFiles() throws Exception {
+        for (StsTsFile file : StsTsFile.requiredFiles()) {
+            Files.createFile(file.resolve(tempDir));
+        }
+        return StStorageEntity.builder().tsPath(tempDir.toString()).build();
+    }
+
+    @Test
+    void createMatrixStsTsFiles_ShouldThrowTechnicalExceptionWhenListingSeriesDirectoryFails() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+
+        try (var filesMock = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            filesMock.when(() -> Files.list(tempDir)).thenThrow(new IOException("list failed"));
+
+            assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
+                    .isInstanceOf(TechnicalException.class);
+        }
+    }
+
+    @Test
+    void createMatrixStsTsFiles_ShouldThrowBusinessExceptionWhenSaveSeriesMatrixFailsWithUncheckedIOException() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+        when(antaresDataManagerProperties.getStsTsOutputDirectory()).thenReturn("output");
+        when(nasFileService.getWriter()).thenReturn(timeSeriesWriter);
+        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
+                .thenReturn(mock(TimeSeriesMatrix.class));
+        when(timeSeriesWriter.writeToByteArray(any()))
+                .thenThrow(new UncheckedIOException(new IOException("unchecked write error")));
+
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("unchecked write error");
+    }
+
+    @Test
+    void createMatrixStsTsFiles_ShouldThrowBusinessExceptionWhenSaveSeriesMatrixFailsWithIOException() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+        when(antaresDataManagerProperties.getStsTsOutputDirectory()).thenReturn("output");
+        when(nasFileService.getWriter()).thenReturn(timeSeriesWriter);
+        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
+                .thenReturn(mock(TimeSeriesMatrix.class));
+        when(timeSeriesWriter.writeToByteArray(any())).thenReturn(new byte[]{1});
+        when(nasFileService.saveMatrixBytesToNas(any(), any(), eq("output")))
+                .thenThrow(new IOException("nas write error"));
+
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("nas write error");
+    }
+
+    @Test
+    void createMatrixStsTsFiles_ShouldRethrowErrorFromSeriesWorker() throws Exception {
+        StStorageEntity entity = storageWithRequiredSeriesFiles();
+        when(nasFileService.readMatrix(any(Path.class), eq("2030"), any(), any()))
+                .thenThrow(new AssertionError("fatal"));
+
+        assertThatThrownBy(() -> stsPropertiesAssemblerService.createMatrixStsTsFiles(entity, "2030"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessage("fatal");
     }
 }
