@@ -418,7 +418,7 @@ class LinkFileProcessorServiceImplTest {
             parametersSheet.createRow(2).createCell(0).setCellValue("HVDC");
             parametersSheet.createRow(2).createCell(1).setCellValue(false);
             Object[][] mockValues = {
-                    {"CH-FR", 200.0, 150.0, 120.0, 100.0, 80.0, 60.0, 50.0, 30.0, "true", 75.0, 25.0, 2, 1, 1, 1}
+                    {"CH-FR", 200.0, 150.0, 120.0, 100.0, 80.0, 60.0, 50.0, 30.0, "true", 45.0, 25.0, 2, 1, 1, 1}
             };
 
             Row headerRow = sheet.createRow(0);

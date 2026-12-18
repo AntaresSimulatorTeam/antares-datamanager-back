@@ -113,7 +113,7 @@ class LinksValidatorTest {
 
         List<List<List<?>>> rows = List.of(
                 List.of(
-                        List.of("AT/FR", 100, 200, 5, 150, 175, 300, 400, 250, false, 50.0, 25.0, 2, 1, 1, 1),
+                        List.of("AT/FR", 100, 200, 50, 150, 175, 300, 400, 250, false, 50.0, 25.0, 2, 1, 1, 1),
                         List.of("BE/GE", 110, 210, 160, 185, 310, 410, 260, 285, true, 75.0, 30.0, 1, 1, 1, 1)
                 ),
                 List.of(
@@ -145,7 +145,7 @@ class LinksValidatorTest {
 
         List<List<List<?>>> rows = List.of(
                 List.of(
-                        List.of("AT-FR", 100, 200, 5, 150, 175, 300, 400, 250, "TRUE", 50.0, 25.0, 2, 1, 1, 1),
+                        List.of("AT-FR", 100, 200, 50, 150, 175, 300, 400, 250, "TRUE", 50.0, 25.0, 2, 1, 1, 1),
                         List.of("BE-GE", 110, 210, 160, 185, 310, 410, 260, 285, "true", 75.0, 30.0, 1, 1, 1, 1)
                 ),
                 List.of(
@@ -525,6 +525,78 @@ class LinksValidatorTest {
 
         assertTrue(exception.getMessage().contains("Waiting for Numeric Value"));
         assertTrue(exception.getErrorMessageArguments().contains("Winter_HP_Direct_MW"));
+    }
+
+    @Test
+    void shouldFailOnlyForLinksWithPartiallyFilledHvdcColumns() throws IOException {
+        tempFile = CreateExcelTestUtil.createExcelFile(tempDir, "PartialHvdc.xlsx", "2037-2038",
+                List.of("Name", "Winter_HP_Direct_MW", "Winter_HP_Indirect_MW",
+                        "Winter_HC_Direct_MW", "Winter_HC_Indirect_MW",
+                        "Summer_HP_Direct_MW", "Summer_HP_Indirect_MW",
+                        "Summer_HC_Direct_MW", "Summer_HC_Indirect_MW",
+                        "Flowbased_perimeter", "HVDC_MW_direct", "HVDC_MW_Indirect",
+                        "HVDC_nb_direct", "HVDC_nb_indirect", "HVDC_FO_Rate_direct", "HVDC_FO_Rate_indirect"),
+                List.of(
+                        List.of("AT-CH", 100, 200, 150, 175, 300, 400, 250, 275, "TRUE", "", "", "", "", "", ""),
+                        List.of("AT-CZ", 110, 210, 160, 185, 310, 410, 260, 285, "TRUE", 50.0, "", 1, "", "", ""),
+                        List.of("AT-DE", 120, 220, 170, 195, 320, 420, 270, 295, "TRUE", 50.0, 25.0, 1, 1, 1, 1)
+                )
+        );
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                ExcelCommonValidator.checkIfColumnsAreValid(tempFile, ExcelFileType.LINKS, "2037-2038", TrajectoryType.LINK.name()));
+
+        assertIterableEquals(
+                List.of("AT-CZ", tempFile.getFileName().toString()),
+                exception.getErrorMessageArguments());
+    }
+
+    @Test
+    void shouldFailWhenDirectHvdcExceedsDirectHvac() throws IOException {
+        tempFile = CreateExcelTestUtil.createExcelFile(tempDir, "DirectHvdcExceedsHvac.xlsx", "2037-2038",
+                List.of("Name", "Winter_HP_Direct_MW", "Winter_HP_Indirect_MW",
+                        "Winter_HC_Direct_MW", "Winter_HC_Indirect_MW",
+                        "Summer_HP_Direct_MW", "Summer_HP_Indirect_MW",
+                        "Summer_HC_Direct_MW", "Summer_HC_Indirect_MW",
+                        "Flowbased_perimeter", "HVDC_MW_direct", "HVDC_MW_Indirect",
+                        "HVDC_nb_direct", "HVDC_nb_indirect", "HVDC_FO_Rate_direct", "HVDC_FO_Rate_indirect"),
+                List.of(
+                        List.of("AT-CH", 100, 200, 150, 175, 300, 400, 40, 275, "TRUE", 50.0, 25.0, 1, 1, 1, 1)
+                )
+        );
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                ExcelCommonValidator.checkIfColumnsAreValid(tempFile, ExcelFileType.LINKS, "2037-2038", TrajectoryType.LINK.name()));
+
+        assertAll(
+                () -> assertEquals("Direct HVDC capacity cannot exceed Direct HVAC values for links {0} in {1} trajectory because HVAC includes HVDC",
+                        exception.getMessage()),
+                () -> assertIterableEquals(List.of("AT-CH", tempFile.getFileName().toString()), exception.getErrorMessageArguments())
+        );
+    }
+
+    @Test
+    void shouldFailWhenIndirectHvdcExceedsIndirectHvac() throws IOException {
+        tempFile = CreateExcelTestUtil.createExcelFile(tempDir, "IndirectHvdcExceedsHvac.xlsx", "2037-2038",
+                List.of("Name", "Winter_HP_Direct_MW", "Winter_HP_Indirect_MW",
+                        "Winter_HC_Direct_MW", "Winter_HC_Indirect_MW",
+                        "Summer_HP_Direct_MW", "Summer_HP_Indirect_MW",
+                        "Summer_HC_Direct_MW", "Summer_HC_Indirect_MW",
+                        "Flowbased_perimeter", "HVDC_MW_direct", "HVDC_MW_Indirect",
+                        "HVDC_nb_direct", "HVDC_nb_indirect", "HVDC_FO_Rate_direct", "HVDC_FO_Rate_indirect"),
+                List.of(
+                        List.of("AT-CH", 100, 200, 150, 175, 300, 400, 250, 20, "TRUE", 50.0, 25.0, 1, 1, 1, 1)
+                )
+        );
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                ExcelCommonValidator.checkIfColumnsAreValid(tempFile, ExcelFileType.LINKS, "2037-2038", TrajectoryType.LINK.name()));
+
+        assertAll(
+                () -> assertEquals("Indirect HVDC capacity cannot exceed Indirect HVAC values for links {0} in {1} trajectory because HVAC includes HVDC",
+                        exception.getMessage()),
+                () -> assertIterableEquals(List.of("AT-CH", tempFile.getFileName().toString()), exception.getErrorMessageArguments())
+        );
     }
 
     @Test
