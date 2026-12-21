@@ -39,7 +39,9 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 public class DsrPropertiesAssemblerServiceImpl implements DsrGenerationAssemblerService {
-
+    private static final String ERROR_DSR_CM_FILE_SPLITTING = "Error while splitting DSR CM file: ";
+    private static final String ERROR_CAPACITY_MODULATION_MATRIX_EMPTY = "The matrix of the capacity modulation file is empty: ";
+    private static final String ERROR_CAPACITY_MODULATION_UNSUPPORTED_EXTENSION = "Generation error capacity modulation files should have .xlsx extension .csv or .txt not supported";
 
     private final AntaresDataManagerProperties antaresDataManagerProperties;
     private final NasFileService nasFileService;
@@ -164,7 +166,7 @@ public class DsrPropertiesAssemblerServiceImpl implements DsrGenerationAssembler
                         return parts.stream();
                     } catch (IOException e) {
                         throw TechnicalException.builder()
-                                .message("Error while splitting DSR CM file: " + path.getFileName())
+                                .message(ERROR_DSR_CM_FILE_SPLITTING + path.getFileName())
                                 .cause(e)
                                 .build();
                     }
@@ -206,7 +208,7 @@ public class DsrPropertiesAssemblerServiceImpl implements DsrGenerationAssembler
         TimeSeriesMatrix matrix =   optionalMatrix.get();
         if (matrix.columns().isEmpty()) {
             throw TechnicalException.builder()
-                    .message("The matrix of the capacity modulation file is empty: " + file.getFileName())
+                    .message(ERROR_CAPACITY_MODULATION_MATRIX_EMPTY + file.getFileName())
                     .build();
         }
 
@@ -238,7 +240,7 @@ public class DsrPropertiesAssemblerServiceImpl implements DsrGenerationAssembler
             }
         } else if (fileName.endsWith(".csv") || fileName.endsWith(".txt")) {
             throw BusinessException.builder()
-                    .message("Generation error capacity modulation files should have .xlsx extension .csv or .txt not supported")
+                    .message(ERROR_CAPACITY_MODULATION_UNSUPPORTED_EXTENSION)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
