@@ -30,12 +30,15 @@ import com.rte_france.antares.datamanager_back.util.timeseries_manager.TimeSerie
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -257,7 +260,6 @@ class P2gGenerationAssemblerServiceImplTest {
         assertThat(dto.marg().modulation()).isEqualTo("Gaz");
         assertThat(dto.marg().links()).hasSize(1);
         assertThat(dto.marg().links().get("AT").capacity()).isEqualTo(50.0);
-        assertThat(dto.marg().links().get("AT").fatalBand()).isNull();
         assertThat(dto.marg().links()).doesNotContainKey("BE");
     }
 
@@ -276,7 +278,7 @@ class P2gGenerationAssemblerServiceImplTest {
         assertThat(dto.asservi().links()).doesNotContainKey("BE");
         assertThat(dto.asservi().parameters().fcElectrolyseur()).isEqualTo(0.5);
         assertThat(dto.asservi().parameters().facteurSurdimensionEnr()).isEqualTo(1.2);
-        assertThat(dto.asservi().parameters().partPvMix()).isEqualTo(0.9);
+        assertThat(dto.asservi().links().get("AT").partPvMix()).isEqualTo(0.9);
     }
 
     @Test
@@ -358,18 +360,39 @@ class P2gGenerationAssemblerServiceImplTest {
     }
 
     @Test
-    void assembleP2g_shouldThrowBusinessException_whenAsserviAreaMissingResCoverage() {
+    void assembleP2g_shouldThrowBusinessException_whenAsserviAreaHasNeitherSolarPvNorWindOnshore() {
         when(resGenerationAssemblerService.assembleResProperties(study)).thenReturn(Map.of(
-                AreaKey.of("AT"), Map.of("solar", new ResClusterGenerationDto(new ResClusterPropertiesDto(10.0, "solar_pv"), List.of(), null))
+                AreaKey.of("AT"), Map.of("solar", new ResClusterGenerationDto(new ResClusterPropertiesDto(0.0, "solar_pv"), List.of(), null))
         ));
 
         assertThatThrownBy(() -> assembler.assembleP2g(study, capacityCostTrajectory, marketModulationTrajectory))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> {
                     BusinessException be = (BusinessException) ex;
-                    assertThat(be.getMessage()).contains("P2G asservi is defined for area {0}");
-                    assertThat(be.getErrorMessageArguments()).containsExactly("AT", "wind_onshore");
+                    assertThat(be.getMessage()).isEqualTo("Impossible to allocate Part_PV_mix for area {0} because it includes neither onshore wind nor solar PV");
+                    assertThat(be.getErrorMessageArguments()).containsExactly("AT");
                 });
+    }
+
+    @ParameterizedTest(name = "solar_pv={0} MW, wind_onshore={1} MW -> part_pv_mix={2}")
+    @CsvSource({
+            "10.0,    , 1.0",
+            "    , 10.0, 0.0",
+            " 0.0, 10.0, 0.0"
+    })
+    void assembleP2g_shouldGiveWholeAsserviShareToTheOnlyInstalledTechnology(Double solarPv, Double windOnshore, double expected) {
+        Map<String, ResClusterGenerationDto> resProps = new HashMap<>();
+        if (solarPv != null) {
+            resProps.put("solar", new ResClusterGenerationDto(new ResClusterPropertiesDto(solarPv, "solar_pv"), List.of(), null));
+        }
+        if (windOnshore != null) {
+            resProps.put("wind", new ResClusterGenerationDto(new ResClusterPropertiesDto(windOnshore, "wind_onshore"), List.of(), null));
+        }
+        when(resGenerationAssemblerService.assembleResProperties(study)).thenReturn(Map.of(AreaKey.of("AT"), resProps));
+
+        P2gGenerationDTO dto = assembler.assembleP2g(study, capacityCostTrajectory, marketModulationTrajectory);
+
+        assertThat(dto.asservi().links().get("AT").partPvMix()).isEqualTo(expected);
     }
 
     @Test
