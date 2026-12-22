@@ -2,10 +2,12 @@ package com.rte_france.antares.datamanager_back.service.p2g.impl;
 
 import com.rte_france.antares.datamanager_back.configuration.AntaresDataManagerProperties;
 import com.rte_france.antares.datamanager_back.dto.P2gClusterGenerationDTO;
+import com.rte_france.antares.datamanager_back.dto.P2gClusterGenerationDTO.AsserviLink;
+import com.rte_france.antares.datamanager_back.dto.P2gClusterGenerationDTO.BaseLink;
+import com.rte_france.antares.datamanager_back.dto.P2gClusterGenerationDTO.Link;
 import com.rte_france.antares.datamanager_back.dto.P2gGenerationDTO;
 import com.rte_france.antares.datamanager_back.dto.P2gPropertiesGenerationDTO;
 import com.rte_france.antares.datamanager_back.dto.ResClusterGenerationDto;
-import com.rte_france.antares.datamanager_back.dto.ResClusterPropertiesDto;
 import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.exception.TechnicalException;
@@ -33,13 +35,12 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -61,18 +62,17 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
 
     private record ZoneCapacityColumns(
             Function<P2GCapacityEntity, Double> nominalCapacityColumn,
-            Function<P2GCapacityEntity, Double> linkCapacityColumn,
-            boolean includeFatalBand
+            Function<P2GCapacityEntity, Double> linkCapacityColumn
     ) {}
 
     private static final ZoneCapacityColumns BASE_COLUMNS =
-            new ZoneCapacityColumns(P2GCapacityEntity::getBaseEff, P2GCapacityEntity::getBaseCapacity, true);
+            new ZoneCapacityColumns(P2GCapacityEntity::getBaseEff, P2GCapacityEntity::getBaseCapacity);
     private static final ZoneCapacityColumns MARG_COLUMNS =
-            new ZoneCapacityColumns(P2GCapacityEntity::getMargCapacity, P2GCapacityEntity::getMargCapacity, false);
+            new ZoneCapacityColumns(P2GCapacityEntity::getMargCapacity, P2GCapacityEntity::getMargCapacity);
     private static final ZoneCapacityColumns METHANATION_COLUMNS =
-            new ZoneCapacityColumns(P2GCapacityEntity::getMethanationCapacity, P2GCapacityEntity::getMethanationCapacity, false);
+            new ZoneCapacityColumns(P2GCapacityEntity::getMethanationCapacity, P2GCapacityEntity::getMethanationCapacity);
     private static final ZoneCapacityColumns ASSERVI_COLUMNS =
-            new ZoneCapacityColumns(P2GCapacityEntity::getAsserviCapacity, P2GCapacityEntity::getAsserviCapacity, false);
+            new ZoneCapacityColumns(P2GCapacityEntity::getAsserviCapacity, P2GCapacityEntity::getAsserviCapacity);
     
     private final P2GCapacityRepository p2gCapacityRepository;
     private final P2GCostRepository p2gCostRepository;
@@ -107,24 +107,27 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
                 .toList();
         String trajectoryName = capacityCostTrajectory.getFileName();
 
-        validateAsserviResCoverage(study, capacities);
-
-        P2gClusterGenerationDTO.AsserviParameters asserviParameters = buildAsserviParameters(data.parameters(), trajectoryName);
+        Map<AreaKey, Map<String, ResClusterGenerationDto>> resPropsByArea = assembleResPropertiesForAsservi(study, capacities);
+        P2GParametersEntity parameters = requireParameters(data.parameters(), trajectoryName);
+        P2gClusterGenerationDTO.AsserviParameters asserviParameters =
+                new P2gClusterGenerationDTO.AsserviParameters(parameters.getFcElectrolyseur(), parameters.getFacteurSurdimensionEnr());
 
         TrajectoryEntity adequacyTrajectory = adequacySettingsAssemblerService.findAdequacyTrajectory(study).orElse(null);
         Map<AreaKey, String> adequacyModeByArea = adequacySettingsAssemblerService.assembleAdequacyModeByArea(study);
 
-        P2gClusterGenerationDTO base = buildCluster(capacities, requireCost(data.costsByType(), TYPE_BASE, trajectoryName),
-                BASE_COLUMNS, null,
+        P2gClusterGenerationDTO<BaseLink> base = buildCluster(capacities, requireCost(data.costsByType(), TYPE_BASE, trajectoryName),
+                BASE_COLUMNS, (capacity, linkCapacity) -> new BaseLink(linkCapacity, capacity.getBaseFatalBand()), null,
                 adequacySettingsAssemblerService.resolveMode(ZONE_BASE, adequacyTrajectory, adequacyModeByArea).orElse(null));
-        P2gClusterGenerationDTO marg = buildCluster(capacities, requireCost(data.costsByType(), TYPE_MARGINAL, trajectoryName),
-                MARG_COLUMNS, null,
+        P2gClusterGenerationDTO<Link> marg = buildCluster(capacities, requireCost(data.costsByType(), TYPE_MARGINAL, trajectoryName),
+                MARG_COLUMNS, (capacity, linkCapacity) -> new Link(linkCapacity), null,
                 adequacySettingsAssemblerService.resolveMode(ZONE_MARG, adequacyTrajectory, adequacyModeByArea).orElse(null));
-        P2gClusterGenerationDTO methanation = buildCluster(capacities, requireCost(data.costsByType(), TYPE_METHANATION, trajectoryName),
-                METHANATION_COLUMNS, null,
+        P2gClusterGenerationDTO<Link> methanation = buildCluster(capacities, requireCost(data.costsByType(), TYPE_METHANATION, trajectoryName),
+                METHANATION_COLUMNS, (capacity, linkCapacity) -> new Link(linkCapacity), null,
                 adequacySettingsAssemblerService.resolveMode(ZONE_METHANATION, adequacyTrajectory, adequacyModeByArea).orElse(null));
-        P2gClusterGenerationDTO asservi = buildCluster(capacities, requireCost(data.costsByType(), TYPE_ASSERVI, trajectoryName),
-                ASSERVI_COLUMNS, asserviParameters,
+        P2gClusterGenerationDTO<AsserviLink> asservi = buildCluster(capacities, requireCost(data.costsByType(), TYPE_ASSERVI, trajectoryName),
+                ASSERVI_COLUMNS, (capacity, linkCapacity) -> new AsserviLink(linkCapacity,
+                        resolvePartPvMix(capacity.getArea(), resPropsByArea, parameters.getPartPvMix())),
+                asserviParameters,
                 adequacySettingsAssemblerService.resolveMode(ZONE_ASSERVI, adequacyTrajectory, adequacyModeByArea).orElse(null));
         
         // si aucune modulation n'est spécifiée pour aucun type => pas de génération de fichier arrow
@@ -161,10 +164,11 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
     // for sonar: ToDoubleFunc can't replace Function because we need a nullable double
     // and ToDouble returns primitive
     @SuppressWarnings("java:S4276")
-    private P2gClusterGenerationDTO buildCluster(
+    private <L> P2gClusterGenerationDTO<L> buildCluster(
             List<P2GCapacityEntity> capacities,
             P2GCostEntity cost,
             ZoneCapacityColumns columns,
+            BiFunction<P2GCapacityEntity, Double, L> linkFactory,
             P2gClusterGenerationDTO.AsserviParameters parameters,
             String adequacyPatchMode
     ) {
@@ -181,26 +185,24 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
                 .mapToDouble(Double::doubleValue)
                 .sum();
 
-        Map<String, P2gClusterGenerationDTO.Link> links = new LinkedHashMap<>();
+        Map<String, L> links = new LinkedHashMap<>();
         for (P2GCapacityEntity capacity : capacities) {
             Double linkCapacity = columns.linkCapacityColumn().apply(capacity);
             if (linkCapacity != null) {
-                Double fatalBand = columns.includeFatalBand() ? capacity.getBaseFatalBand() : null;
-                links.put(capacity.getArea(), new P2gClusterGenerationDTO.Link(linkCapacity, fatalBand));
+                links.put(capacity.getArea(), linkFactory.apply(capacity, linkCapacity));
             }
         }
 
         P2gPropertiesGenerationDTO clusterProperties = new P2gPropertiesGenerationDTO(nominalCapacity, cost.getCost(), adequacyPatchMode, ENERGY_COST_SPILLED, ENERGY_COST_UNSUPPLIED);
-        return new P2gClusterGenerationDTO(clusterProperties, cost.getModulation(), links, parameters);
+        return new P2gClusterGenerationDTO<>(clusterProperties, cost.getModulation(), links, parameters);
     }
 
-    private P2gClusterGenerationDTO.AsserviParameters buildAsserviParameters(List<P2GParametersEntity> parameters, String trajectoryName) {
-        P2GParametersEntity entity = parameters.stream().findFirst()
+    private P2GParametersEntity requireParameters(List<P2GParametersEntity> parameters, String trajectoryName) {
+        return parameters.stream().findFirst()
                 .orElseThrow(() -> TechnicalException.builder()
                         .errorMessageArguments(List.of(trajectoryName))
                         .message("Missing P2G parameters row for trajectory {0}")
                         .build());
-        return new P2gClusterGenerationDTO.AsserviParameters(entity.getFcElectrolyseur(), entity.getFacteurSurdimensionEnr(), entity.getPartPvMix());
     }
 
     private P2GCostEntity requireCost(Map<String, P2GCostEntity> costsByType, String type, String trajectoryName) {
@@ -214,41 +216,38 @@ public class P2gGenerationAssemblerServiceImpl implements P2gGenerationAssembler
         return cost;
     }
 
-    private void validateAsserviResCoverage(StudyEntity study, List<P2GCapacityEntity> capacities) {
-        List<String> asserviAreas = capacities.stream()
-                .filter(c -> c.getAsserviCapacity() != null)
-                .map(P2GCapacityEntity::getArea)
-                .toList();
-        if (asserviAreas.isEmpty()) {
-            return;
-        }
-
-        Map<AreaKey, Map<String, ResClusterGenerationDto>> resPropsByArea = resGenerationAssemblerService.assembleResProperties(study);
-        asserviAreas.forEach(area -> checkAreaHasFcCoverage(area, resPropsByArea.getOrDefault(AreaKey.of(area), Collections.emptyMap())));
+    // RES assembly reads time series file
+    // skip when no area has an asservi capacity
+    private Map<AreaKey, Map<String, ResClusterGenerationDto>> assembleResPropertiesForAsservi(StudyEntity study, List<P2GCapacityEntity> capacities) {
+        boolean hasAsservi = capacities.stream().anyMatch(capacity -> capacity.getAsserviCapacity() != null);
+        return hasAsservi ? resGenerationAssemblerService.assembleResProperties(study) : Map.of();
     }
 
-    private void checkAreaHasFcCoverage(String area, Map<String, ResClusterGenerationDto> areaResProps) {
-        Set<String> groups = areaResProps.values().stream()
-                .map(ResClusterGenerationDto::properties)
-                .map(ResClusterPropertiesDto::group)
-                .collect(Collectors.toSet());
+    // An area with only one of solar PV and wind onshore installed follows only that techno
+    private static double resolvePartPvMix(String area, Map<AreaKey, Map<String, ResClusterGenerationDto>> resPropsByArea, double partPvMix) {
+        Map<String, ResClusterGenerationDto> areaResProps = resPropsByArea.getOrDefault(AreaKey.of(area), Map.of());
+        boolean hasSolarPv = hasInstalledCapacity(areaResProps, ResGroupEnum.SOLAR_PV);
+        boolean hasWindOnshore = hasInstalledCapacity(areaResProps, ResGroupEnum.WIND_ONSHORE);
+        if (hasSolarPv && hasWindOnshore) {
+            return partPvMix;
+        }
+        if (hasSolarPv) {
+            return 1.0;
+        }
+        if (hasWindOnshore) {
+            return 0.0;
+        }
+        throw BusinessException.builder()
+                .errorMessageArguments(List.of(area))
+                .message("Impossible to allocate Part_PV_mix for area {0} because it includes neither onshore wind nor solar PV")
+                .httpStatus(HttpStatus.BAD_REQUEST)
+                .build();
+    }
 
-        List<String> missing = new ArrayList<>();
-        if (!groups.contains(ResGroupEnum.SOLAR_PV.value())) {
-            missing.add(ResGroupEnum.SOLAR_PV.value());
-        }
-        if (!groups.contains(ResGroupEnum.WIND_ONSHORE.value())) {
-            missing.add(ResGroupEnum.WIND_ONSHORE.value());
-        }
-        if (!missing.isEmpty()) {
-            throw BusinessException.builder()
-                    .errorMessageArguments(List.of(area, String.join(", ", missing)))
-                    .message("P2G asservi is defined for area {0} but RES data is missing for: {1} at this area. "
-                            + "Check that both a load-factor trajectory and an installed power trajectory are linked "
-                            + "for these technologies.")
-                    .httpStatus(HttpStatus.BAD_REQUEST)
-                    .build();
-        }
+    private static boolean hasInstalledCapacity(Map<String, ResClusterGenerationDto> areaResProps, ResGroupEnum group) {
+        return areaResProps.values().stream()
+                .map(ResClusterGenerationDto::properties)
+                .anyMatch(properties -> group.value().equals(properties.group()) && properties.capacity() > 0d);
     }
 
     private String resolveMarketModulationArrow(StudyEntity study, TrajectoryEntity marketModulationTrajectory, List<String> columns) {
