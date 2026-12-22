@@ -82,7 +82,7 @@ public final class TimeSeriesReader {
       String[] headerValues;
 
       if (hasHeader) {
-        var firstLine = iterator.next();
+        var firstLine = iterator.next().replace(CSV_BOM, "");
         separator = firstLine.contains(";") ? ";" : "\\s+";
         headerValues = firstLine.trim().split(separator);
       } else {
@@ -105,7 +105,7 @@ public final class TimeSeriesReader {
 
       var columns = new ArrayList<TimeSeriesMatrixColumn>(data.length);
       for (int j = 0; j < data.length; j++) {
-        String colName = headerValues[j].trim();
+        String colName = unquote(headerValues[j].trim());
         columns.add(new TimeSeriesMatrixColumn(colName.isEmpty() ? COLUMN_PREFIX + j : colName, data[j]));
       }
 

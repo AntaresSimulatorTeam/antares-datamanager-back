@@ -87,6 +87,18 @@ class TimeSeriesReaderTest {
     }
 
     @Test
+    void readFromTxt_shouldRemoveQuotesAndBomFromHeader(@TempDir Path tempDir) throws IOException {
+        var filePath = tempDir.resolve("timeseries.csv");
+        Files.writeString(filePath, "\uFEFF\"date\";\"AT\";\"ITcn\"\n\"01/07/2028 00:00\";9;770\n");
+        var matrix = timeSeriesReader.readFromTxt(filePath);
+
+        assertEquals("date", matrix.columns().get(0).name());
+        assertEquals("AT", matrix.columns().get(1).name());
+        assertEquals("ITcn", matrix.columns().get(2).name());
+        assertEquals(770.0, matrix.columns().get(2).values()[0]);
+    }
+
+    @Test
     void readFromTxt_shouldThrowExceptionForEmptyFile(@TempDir Path tempDir) throws IOException {
         var filePath = tempDir.resolve("empty.txt");
         Files.createFile(filePath);
