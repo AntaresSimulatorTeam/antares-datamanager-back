@@ -22,7 +22,7 @@ public class DsrCapacityModulationEntity {
     @JoinColumn(name = "trajectory_id", nullable = false)
     private TrajectoryEntity trajectory;
 
-    @Column(name = "ts_name", length = 40)
+    @Column(name = "ts_name", length = 255)
     private String tsName;
 
     @Column(name = "checksum", length = 255)
