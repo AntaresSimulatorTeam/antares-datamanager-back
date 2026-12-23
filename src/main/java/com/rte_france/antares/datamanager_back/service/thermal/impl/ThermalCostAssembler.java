@@ -92,7 +92,9 @@ public class ThermalCostAssembler {
             throw context.invalid(fuel, "NCV/HCV ratio must be positive");
         }
         BigDecimal convertedEfficiency = context.divide(efficiency, ratio, fuel, "NCV/HCV ratio");
-        logField(context, fuel, "efficiency convert", convertedEfficiency.toPlainString());
+        logField(context, fuel, "efficiency convert", "efficiency / NCV/HCV ratio",
+                "efficiency=" + efficiency.toPlainString() + ", NCV/HCV ratio=" + ratio.toPlainString(),
+                convertedEfficiency.toPlainString());
         BigDecimal co2Rate = calculateCo2Rate(context, fuel, common, efficiency, convertedEfficiency);
         dto.setCo2(co2Rate.doubleValue());
 
@@ -100,13 +102,22 @@ public class ThermalCostAssembler {
         BigDecimal om = common == null || common.getOmCost() == null
                 ? BigDecimal.ZERO : BigDecimal.valueOf(common.getOmCost());
         BigDecimal convertedFuelCost = context.convertedFuelCost(fuel, fuelCost);
-        logField(context, fuel, "fuel cost 2 (conversion en Euro/MWht)", convertedFuelCost.toPlainString());
+        logField(context, fuel, "fuel cost 2 (conversion en Euro/MWht)",
+                "fuel cost × coefficient(unit)  [coefficient : cf. ThermalCostCalculationContext.convertedFuelCost]",
+                "fuel cost=" + fuelCost.getCost().toPlainString() + ", unit=" + fuelCost.getThermalType().getUnit(),
+                convertedFuelCost.toPlainString());
         BigDecimal calculatedMarginalCost = context.divide(convertedFuelCost,
                         convertedEfficiency, fuel, "converted efficiency")
                 .add(co2Cost.multiply(co2Rate))
                 .add(om);
         logField(context, fuel, "marginal cost avec OM(calc)",
-                calculatedMarginalCost.toPlainString() + " (OM=" + om.toPlainString() + ")");
+                "convertedFuelCost / convertedEfficiency + co2Cost × co2Rate + OM",
+                "convertedFuelCost=" + convertedFuelCost.toPlainString()
+                        + ", convertedEfficiency=" + convertedEfficiency.toPlainString()
+                        + ", co2Cost=" + co2Cost.toPlainString()
+                        + ", co2Rate=" + co2Rate.toPlainString()
+                        + ", OM=" + om.toPlainString(),
+                calculatedMarginalCost.toPlainString());
         setMarginalCost(dto, specific, calculatedMarginalCost);
 
         if (nominalCapacity != null) {
@@ -114,15 +125,19 @@ public class ThermalCostAssembler {
                     calculatedMarginalCost, om);
             BigDecimal startupCostTotal = startupCost.setScale(0, RoundingMode.HALF_UP)
                     .multiply(BigDecimal.valueOf(nominalCapacity));
-            logField(context, fuel, "start up cost", startupCostTotal.toPlainString()
-                    + " (nominalCapacity=" + nominalCapacity + ")");
+            logField(context, fuel, "start up cost",
+                    "round(startupCost, 0) × nominalCapacity",
+                    "startupCost=" + startupCost.toPlainString() + ", nominalCapacity=" + nominalCapacity,
+                    startupCostTotal.toPlainString());
             dto.setStartupCost(startupCostTotal.doubleValue());
         }
     }
 
-    private static void logField(ThermalCostCalculationContext context, String fuel, String name, String value) {
-        log.info("study={}, horizon={}, area={}, cluster={}, fuel={} : {} = {}",
-                context.study(), context.horizon(), context.area(), context.cluster(), fuel, name, value);
+    private static void logField(ThermalCostCalculationContext context, String fuel, String name,
+                                 String formula, String inputs, String result) {
+        log.info("study={}, horizon={}, area={}, cluster={}, fuel={} : {} | formule={} | entrées={} | résultat={}",
+                context.study(), context.horizon(), context.area(), context.cluster(), fuel, name,
+                formula, inputs, result);
     }
 
     private void setMarginalCost(ThermalClusterGenerationDto dto, ThermalSpecificParametersEntity specific,
@@ -144,9 +159,24 @@ public class ThermalCostAssembler {
         BigDecimal startupCost = common == null || common.getStartUpFixCost() == null
                 ? BigDecimal.ZERO : BigDecimal.valueOf(common.getStartUpFixCost());
         if (startupFuel.signum() != 0) {
-            startupCost = startupCost.add(startupFuel.multiply(context.energy(fuel, "mwht/gj"))
+            BigDecimal energy = context.energy(fuel, "mwht/gj");
+            BigDecimal fixedCost = startupCost;
+            startupCost = startupCost.add(startupFuel.multiply(energy)
                     .multiply(convertedEfficiency)
                     .multiply(calculatedMarginalCost.subtract(om)));
+            logField(context, fuel, "start up cost (détail)",
+                    "startUpFixCost + startUpFuel × energy(mwht/gj) × convertedEfficiency × (marginalCost − OM)",
+                    "startUpFixCost=" + fixedCost.toPlainString() + ", startUpFuel=" + startupFuel.toPlainString()
+                            + ", energy(mwht/gj)=" + energy.toPlainString()
+                            + ", convertedEfficiency=" + convertedEfficiency.toPlainString()
+                            + ", marginalCost=" + calculatedMarginalCost.toPlainString()
+                            + ", OM=" + om.toPlainString(),
+                    startupCost.toPlainString());
+        } else {
+            logField(context, fuel, "start up cost (détail)",
+                    "startUpFixCost (startUpFuel = 0)",
+                    "startUpFixCost=" + startupCost.toPlainString(),
+                    startupCost.toPlainString());
         }
         return startupCost;
     }
@@ -155,18 +185,27 @@ public class ThermalCostAssembler {
                                         ThermalCommonParameterEntity common, BigDecimal efficiency,
                                         BigDecimal convertedEfficiency) {
         if (common != null && common.getCo2() != null && common.getCo2() != 0.0) {
-            BigDecimal divisor = context.energy(fuel, "mwht/gj").multiply(THOUSAND).multiply(convertedEfficiency);
+            BigDecimal energy = context.energy(fuel, "mwht/gj");
+            BigDecimal divisor = energy.multiply(THOUSAND).multiply(convertedEfficiency);
             BigDecimal technical = context.divide(BigDecimal.valueOf(common.getCo2()), divisor, fuel,
                     "technical CO2 conversion divisor").setScale(2, RoundingMode.HALF_UP);
+            logField(context, fuel, "CO2_rate_2 (technical)",
+                    "co2 / (energy(mwht/gj) × 1000 × convertedEfficiency)",
+                    "co2=" + common.getCo2() + ", energy(mwht/gj)=" + energy.toPlainString()
+                            + ", convertedEfficiency=" + convertedEfficiency.toPlainString()
+                            + ", divisor=" + divisor.toPlainString(),
+                    technical.toPlainString());
             if (technical.signum() != 0) {
-                logField(context, fuel, "CO2_rate_2 (technical)", technical.toPlainString());
                 return technical;
             }
         }
-        BigDecimal co2RateFallback = context.divide(context.emission(fuel), THOUSAND.multiply(efficiency), fuel,
-                        "efficiency")
+        BigDecimal emission = context.emission(fuel);
+        BigDecimal co2RateFallback = context.divide(emission, THOUSAND.multiply(efficiency), fuel, "efficiency")
                 .setScale(2, RoundingMode.HALF_UP);
-        logField(context, fuel, "CO2_rate", co2RateFallback.toPlainString());
+        logField(context, fuel, "CO2_rate",
+                "emission / (1000 × efficiency)",
+                "emission=" + emission.toPlainString() + ", efficiency=" + efficiency.toPlainString(),
+                co2RateFallback.toPlainString());
         return co2RateFallback;
     }
 
