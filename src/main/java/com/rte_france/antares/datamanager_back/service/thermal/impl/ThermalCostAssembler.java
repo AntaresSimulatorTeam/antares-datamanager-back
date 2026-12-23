@@ -4,6 +4,7 @@ import com.rte_france.antares.datamanager_back.dto.ThermalClusterGenerationDto;
 import com.rte_france.antares.datamanager_back.repository.model.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -16,8 +17,36 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class ThermalCostAssembler {
     private static final BigDecimal THOUSAND = BigDecimal.valueOf(1000);
+    private static final String EXECUTION_CONTEXT_KEY = "executionContext";
+    private static final String THERMAL_COST_CALCULATION_CONTEXT = "THERMAL_COST_CALCULATION";
 
     public void computeStudyCosts(
+            ThermalClusterGenerationDto dto,
+            List<ThermalCommonParameterEntity> commonParams,
+            List<ThermalSpecificParametersEntity> specificParams,
+            List<ThermalClusterCapacityEntity> capacities,
+            TrajectoryEntity economicTrajectory,
+            TrajectoryEntity economicCostTrajectory,
+            String studyName,
+            String horizon,
+            String area,
+            String cluster,
+            Double nominalCapacity) {
+        String previousExecutionContext = MDC.get(EXECUTION_CONTEXT_KEY);
+        MDC.put(EXECUTION_CONTEXT_KEY, THERMAL_COST_CALCULATION_CONTEXT);
+        try {
+            computeStudyCostsInternal(dto, commonParams, specificParams, capacities, economicTrajectory,
+                    economicCostTrajectory, studyName, horizon, area, cluster, nominalCapacity);
+        } finally {
+            if (previousExecutionContext != null) {
+                MDC.put(EXECUTION_CONTEXT_KEY, previousExecutionContext);
+            } else {
+                MDC.remove(EXECUTION_CONTEXT_KEY);
+            }
+        }
+    }
+
+    private void computeStudyCostsInternal(
             ThermalClusterGenerationDto dto,
             List<ThermalCommonParameterEntity> commonParams,
             List<ThermalSpecificParametersEntity> specificParams,
@@ -63,24 +92,37 @@ public class ThermalCostAssembler {
             throw context.invalid(fuel, "NCV/HCV ratio must be positive");
         }
         BigDecimal convertedEfficiency = context.divide(efficiency, ratio, fuel, "NCV/HCV ratio");
+        logField(context, fuel, "efficiency convert", convertedEfficiency.toPlainString());
         BigDecimal co2Rate = calculateCo2Rate(context, fuel, common, efficiency, convertedEfficiency);
         dto.setCo2(co2Rate.doubleValue());
 
         BigDecimal co2Cost = context.requiredValue(context.cost(fuel, "CO2").getCost(), fuel, "CO2 cost");
         BigDecimal om = common == null || common.getOmCost() == null
                 ? BigDecimal.ZERO : BigDecimal.valueOf(common.getOmCost());
-        BigDecimal calculatedMarginalCost = context.divide(context.convertedFuelCost(fuel, fuelCost),
+        BigDecimal convertedFuelCost = context.convertedFuelCost(fuel, fuelCost);
+        logField(context, fuel, "fuel cost 2 (conversion en Euro/MWht)", convertedFuelCost.toPlainString());
+        BigDecimal calculatedMarginalCost = context.divide(convertedFuelCost,
                         convertedEfficiency, fuel, "converted efficiency")
                 .add(co2Cost.multiply(co2Rate))
                 .add(om);
+        logField(context, fuel, "marginal cost avec OM(calc)",
+                calculatedMarginalCost.toPlainString() + " (OM=" + om.toPlainString() + ")");
         setMarginalCost(dto, specific, calculatedMarginalCost);
 
         if (nominalCapacity != null) {
             BigDecimal startupCost = calculateStartupCost(context, fuel, common, convertedEfficiency,
                     calculatedMarginalCost, om);
-            dto.setStartupCost(startupCost.setScale(0, RoundingMode.HALF_UP)
-                    .multiply(BigDecimal.valueOf(nominalCapacity)).doubleValue());
+            BigDecimal startupCostTotal = startupCost.setScale(0, RoundingMode.HALF_UP)
+                    .multiply(BigDecimal.valueOf(nominalCapacity));
+            logField(context, fuel, "start up cost", startupCostTotal.toPlainString()
+                    + " (nominalCapacity=" + nominalCapacity + ")");
+            dto.setStartupCost(startupCostTotal.doubleValue());
         }
+    }
+
+    private static void logField(ThermalCostCalculationContext context, String fuel, String name, String value) {
+        log.info("study={}, horizon={}, area={}, cluster={}, fuel={} : {} = {}",
+                context.study(), context.horizon(), context.area(), context.cluster(), fuel, name, value);
     }
 
     private void setMarginalCost(ThermalClusterGenerationDto dto, ThermalSpecificParametersEntity specific,
@@ -117,11 +159,15 @@ public class ThermalCostAssembler {
             BigDecimal technical = context.divide(BigDecimal.valueOf(common.getCo2()), divisor, fuel,
                     "technical CO2 conversion divisor").setScale(2, RoundingMode.HALF_UP);
             if (technical.signum() != 0) {
+                logField(context, fuel, "CO2_rate_2 (technical)", technical.toPlainString());
                 return technical;
             }
         }
-        return context.divide(context.emission(fuel), THOUSAND.multiply(efficiency), fuel, "efficiency")
+        BigDecimal co2RateFallback = context.divide(context.emission(fuel), THOUSAND.multiply(efficiency), fuel,
+                        "efficiency")
                 .setScale(2, RoundingMode.HALF_UP);
+        logField(context, fuel, "CO2_rate", co2RateFallback.toPlainString());
+        return co2RateFallback;
     }
 
     public record MarginalCostResult(BigDecimal value, Source source) {
