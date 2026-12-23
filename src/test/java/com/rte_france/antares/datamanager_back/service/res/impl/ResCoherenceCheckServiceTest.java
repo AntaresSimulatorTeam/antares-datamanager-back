@@ -76,7 +76,7 @@ public class ResCoherenceCheckServiceTest {
                 .thenReturn(new ArrayList<>());
 
         // Act & Assert - Should not throw exception
-        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
     }
 
     @Test
@@ -91,7 +91,7 @@ public class ResCoherenceCheckServiceTest {
                 .thenReturn(new ArrayList<>());
 
         // Act & Assert - Should not throw exception
-        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
     }
 
     @Test
@@ -109,7 +109,7 @@ public class ResCoherenceCheckServiceTest {
                 .thenReturn(tdTrajectories);
 
         // Act & Assert - Should not throw exception (combinations not complete)
-        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
     }
 
      @Test
@@ -160,7 +160,7 @@ public class ResCoherenceCheckServiceTest {
                 .thenReturn(tdTrajectories);
 
         // Act & Assert - Should not throw exception
-        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
     }
 
     @Test
@@ -228,7 +228,7 @@ public class ResCoherenceCheckServiceTest {
                 .thenReturn(tdTrajectories);
 
         // Act & Assert - Should not throw exception
-        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
     }
 
     @Test
@@ -292,7 +292,7 @@ public class ResCoherenceCheckServiceTest {
                 .thenReturn(tdTrajectories);
 
         // Act & Assert - Should not throw exception (IP combinations not complete, so no key validation)
-        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
     }
 
     @Test
@@ -317,7 +317,7 @@ public class ResCoherenceCheckServiceTest {
                 .thenReturn(tdTrajectories);
 
         // Act & Assert - Should not throw exception
-        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
     }
 
     @Test
@@ -351,7 +351,7 @@ public class ResCoherenceCheckServiceTest {
                 .thenReturn(tdTrajectories);
 
         // Act & Assert - Should not throw exception
-        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+        assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
     }
 
     @Test
@@ -578,6 +578,8 @@ public class ResCoherenceCheckServiceTest {
         entity.setArea(area);
         entity.setGroupe(groupe);
         entity.setCluster(cluster);
+        entity.setPecdZone("zone1");
+        entity.setCapacityByYear(BigDecimal.ONE);
         trajectory.getResClusterCapacityEntities().add(entity);
         return trajectory;
     }
@@ -639,6 +641,7 @@ public class ResCoherenceCheckServiceTest {
         entity.setCluster(cluster);
         entity.setPecdZone("zone1");
         entity.setPecdTechnology("pecd_tech");
+        entity.setCapacityByYear(100.0);
         trajectory.getResTechnologyDistributionCapacityEntities().add(entity);
         return trajectory;
     }
@@ -723,7 +726,7 @@ public class ResCoherenceCheckServiceTest {
                     .thenReturn(tdTrajectories);
 
             // Act & Assert - Should handle case-insensitive comparison
-            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
         }
 
         @Test
@@ -954,7 +957,7 @@ public class ResCoherenceCheckServiceTest {
         @DisplayName("should call validateIPTDCoherence with null trajectory when no trajectory parameter")
         void shouldCallValidateWithNullTrajectoryWhenNoParameter() {
             // Act & Assert - The overloaded method should just call the main method with null
-            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
         }
 
         @Test
@@ -967,7 +970,7 @@ public class ResCoherenceCheckServiceTest {
                     .thenReturn(new ArrayList<>());
 
             // Act & Assert
-            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
         }
     }
 
@@ -1037,7 +1040,7 @@ public class ResCoherenceCheckServiceTest {
                     .thenReturn(tdTrajectories);
 
             // Act & Assert
-            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
         }
 
         @Test
@@ -1060,7 +1063,7 @@ public class ResCoherenceCheckServiceTest {
                     .thenReturn(tdTrajectories);
 
             // Act & Assert
-            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
         }
 
         @Test
@@ -1083,7 +1086,7 @@ public class ResCoherenceCheckServiceTest {
                     .thenReturn(tdTrajectories);
 
             // Act & Assert
-            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
         }
     }
 
@@ -1119,7 +1122,8 @@ public class ResCoherenceCheckServiceTest {
             // Act & Assert
             BusinessException exception = assertThrows(BusinessException.class,
                     () -> resCoherenceCheckService.validateIPTDCoherence(studyId, ipBeingImported));
-            assertTrue(exception.getMessage().contains("Clés manquantes"));
+            assertTrue(exception.getMessage().contains("Missing area/group/cluster/Zone PECD")
+                    || exception.getMessage().contains("Missing area/group/cluster"));
             // Check the error message arguments which contain the actual missing keys
             String errorArguments = String.join(",", exception.getErrorMessageArguments());
             assertTrue(errorArguments.contains("C2"));
@@ -1155,6 +1159,64 @@ public class ResCoherenceCheckServiceTest {
                     () -> resCoherenceCheckService.validateIPTDCoherence(studyId, ipBeingImported));
             assertTrue(exception.getMessage().contains("Technology Distribution"));
          }
+
+        @Test
+        @DisplayName("should ignore FR offshore IP keys when capacity is zero")
+        void shouldIgnoreFrOffshoreIpKeysWhenCapacityIsZero() {
+            // Arrange
+            TrajectoryEntity frWithoutTech = createIPTrajectoryWithData("FR", null, "wind_offshore", "C1");
+            frWithoutTech.getResClusterCapacityEntities().getFirst().setCapacityByYear(BigDecimal.ZERO);
+            TrajectoryEntity frWithTech = createIPTrajectoryWithData("FR", "wind_offshore", "wind_offshore", "C1");
+            frWithTech.getResClusterCapacityEntities().getFirst().setCapacityByYear(BigDecimal.ZERO);
+            TrajectoryEntity othersWithoutTech = createIPTrajectoryWithData("OTHERS", null, "wind_offshore", "C1");
+            TrajectoryEntity othersWithTechImported = createIPTrajectoryWithData("OTHERS", "wind_offshore", "wind_offshore", "C1");
+
+            List<TrajectoryEntity> ipTrajectories = new ArrayList<>(List.of(frWithoutTech, frWithTech, othersWithoutTech));
+            List<TrajectoryEntity> tdTrajectories = new ArrayList<>(List.of(
+                    createTDTrajectoryWithData("OTHERS", null, "wind_offshore", "C1"),
+                    createTDTrajectoryWithData("OTHERS", "wind_offshore", "wind_offshore", "C1")
+            ));
+
+            when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_CAPACITY.name(), studyId))
+                    .thenReturn(ipTrajectories);
+            when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(), studyId))
+                    .thenReturn(tdTrajectories);
+
+            // Act & Assert
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, othersWithTechImported));
+        }
+
+        @Test
+        @DisplayName("should ignore zero TD shares for DT/DZ key validation")
+        void shouldIgnoreZeroTdSharesForDtDzKeyValidation() {
+            // Arrange
+            TrajectoryEntity dtWithoutTech = createTDTrajectoryWithData("FR", null, "wind_offshore", "C1");
+            dtWithoutTech.getResTechnologyDistributionCapacityEntities().getFirst().setCapacityByYear(0d);
+            TrajectoryEntity dtBeingImported = createTDTrajectoryWithData("FR", "wind_offshore", "wind_offshore", "C1");
+            dtBeingImported.getResTechnologyDistributionCapacityEntities().getFirst().setCapacityByYear(0d);
+            List<TrajectoryEntity> dzTrajectories = List.of(createDZTrajectory("FR", null, "zone1"));
+
+            when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(), studyId))
+                    .thenReturn(List.of(dtWithoutTech));
+            when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_ZONAL_DISTRIBUTION.name(), studyId))
+                    .thenReturn(dzTrajectories);
+
+            // Act & Assert
+            assertDoesNotThrow(() -> resCoherenceCheckService.validateDTDZCoherence(studyId, dtBeingImported));
+        }
+
+        @Test
+        @DisplayName("should expose LF message format on missing DT/LF combinations")
+        void shouldExposeRequestedLfMessageFormatOnMissingDtLfCombinations() {
+            // Arrange
+            stubAttachedIp("FR", "wind", "C1", BigDecimal.TEN);
+            TrajectoryEntity dtBeingImported = arrangeLfAndDtWithMissingFiles(100.0);
+
+            // Act & Assert
+            BusinessException exception = assertThrows(BusinessException.class,
+                    () -> resCoherenceCheckService.validateLFDTCoherence(studyId, dtBeingImported));
+            assertTrue(exception.getMessage().contains("Missing Group/Cluster/Zone PECD/Technology PECD"));
+        }
      }
 
      @Nested
@@ -1482,7 +1544,7 @@ public class ResCoherenceCheckServiceTest {
         }
 
         @Test
-        @DisplayName("should skip validation when IP and TD TD combinations incomplete")
+        @DisplayName("should fail when IP import references TD keys missing in TD trajectories")
         void shouldSkipValidationWhenCombinationsIncomplete() {
             // Arrange - IP combos incomplete
             List<TrajectoryEntity> ipTrajectories = new ArrayList<>();
@@ -1503,8 +1565,10 @@ public class ResCoherenceCheckServiceTest {
             when(trajectoryRepository.findByTypeAndStudyId(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(), studyId))
                     .thenReturn(tdTrajectories);
 
-            // Act & Assert - Should not throw because TD combinations incomplete
-            assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, ipBeingImported));
+            // Act & Assert
+            BusinessException exception = assertThrows(BusinessException.class,
+                    () -> resCoherenceCheckService.validateIPTDCoherence(studyId, ipBeingImported));
+            assertTrue(exception.getMessage().contains("Missing area/group/cluster"));
         }
     }
 
@@ -1643,7 +1707,7 @@ public class ResCoherenceCheckServiceTest {
                      .thenReturn(tdTrajectories);
 
              // Act & Assert
-             assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+             assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
          }
 
          @Test
@@ -1665,7 +1729,7 @@ public class ResCoherenceCheckServiceTest {
                      .thenReturn(tdTrajectories);
 
              // Act & Assert - Should pass as we're not having a trajectory being imported
-             assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+             assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
          }
 
          @Test
@@ -1690,7 +1754,7 @@ public class ResCoherenceCheckServiceTest {
                      .thenReturn(tdTrajectories);
 
              // Act & Assert
-             assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+             assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
          }
      }
 
@@ -1804,7 +1868,7 @@ public class ResCoherenceCheckServiceTest {
                      .thenReturn(tdTrajectories);
 
               // Act & Assert
-              assertDoesNotThrow(() -> ResCoherenceCheckServiceTest.this.resCoherenceCheckService.validateIPTDCoherence(studyId));
+              assertDoesNotThrow(() -> ResCoherenceCheckServiceTest.this.resCoherenceCheckService.validateIPTDCoherence(studyId, null));
           }
       }
 
@@ -2447,7 +2511,7 @@ public class ResCoherenceCheckServiceTest {
                        .thenReturn(tdTrajectories);
 
                // Act & Assert
-               assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+               assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
            }
 
            @Test
@@ -2502,7 +2566,7 @@ public class ResCoherenceCheckServiceTest {
                        .thenReturn(tdTrajectories);
 
                // Act & Assert
-               assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId));
+               assertDoesNotThrow(() -> resCoherenceCheckService.validateIPTDCoherence(studyId, null));
            }
        }
 
