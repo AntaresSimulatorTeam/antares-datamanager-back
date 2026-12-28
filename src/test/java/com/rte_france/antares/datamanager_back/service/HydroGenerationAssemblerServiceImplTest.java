@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -31,6 +33,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -582,18 +585,24 @@ class HydroGenerationAssemblerServiceImplTest {
         Path fileDir = tempDir.resolve("trajectories").resolve("hydro_series").resolve("traj1");
         Files.createDirectories(fileDir);
         Files.createFile(fileDir.resolve("maxpower_2030.xlsx"));
+        // A maxpower is only imported along with a mod file: give FR its mod
+        Files.createDirectories(fileDir.resolve("inflows"));
+        Files.createFile(fileDir.resolve("inflows").resolve("mod_FR_2030.csv"));
 
         TimeSeriesMatrix matrix = new TimeSeriesMatrix(List.of());
         when(timeSeriesReader.readSelectedColumnsFromXlsx(any(Path.class), any(), any())).thenReturn(matrix);
         when(nasFileService.saveMatrixToNas(any(TimeSeriesMatrix.class), eq("FR_maxpower"), eq("hydro_output")))
                 .thenReturn("FR_maxpower.arrow");
 
+        when(nasFileService.readMatrix(any(Path.class), any(), anyBoolean(), any(), any())).thenReturn(new TimeSeriesMatrix(List.of()));
+        when(nasFileService.saveMatrixToNas(any(), eq("FR_mod"), eq("hydro_output"))).thenReturn("FR_mod.arrow");
+
         HydroSeriesEntity hydroSeries = HydroSeriesEntity.builder().tsName("maxpower_2030.xlsx").build();
         TrajectoryEntity seriesTrajectory = TrajectoryEntity.builder()
                 .type(TrajectoryType.HYDRO_SERIES.name())
                 .area("FR")
                 .fileName("traj1")
-                .hydroSeriesEntities(List.of(hydroSeries))
+                .hydroSeriesEntities(List.of(hydroSeries, HydroSeriesEntity.builder().tsName("mod_FR_2030.csv").build()))
                 .build();
         HydroParametersEntity hp = HydroParametersEntity.builder().node("FR").build();
         TrajectoryEntity techTrajectory = TrajectoryEntity.builder()
@@ -608,7 +617,7 @@ class HydroGenerationAssemblerServiceImplTest {
 
         HydroGenerationDTO dto = result.get(AreaKey.of("FR")).hydro();
         assertNotNull(dto.getSeries());
-        assertArrayEquals(new String[]{"FR_maxpower.arrow"}, dto.getSeries());
+        assertEquals(Set.of("FR_mod.arrow", "FR_maxpower.arrow"), Set.of(dto.getSeries()));
     }
 
     @Test
@@ -619,6 +628,9 @@ class HydroGenerationAssemblerServiceImplTest {
         Path fileDir = tempDir.resolve("trajectories").resolve("hydro_series").resolve("traj1");
         Files.createDirectories(fileDir);
         Files.createFile(fileDir.resolve("maxpower_2030.xlsx"));
+        // A maxpower is only imported with a mod file
+        Files.createDirectories(fileDir.resolve("inflows"));
+        Files.createFile(fileDir.resolve("inflows").resolve("mod_FR_2030.csv"));
 
         when(timeSeriesReader.readSelectedColumnsFromXlsx(any(Path.class), any(), any()))
                 .thenThrow(new IOException("read error"));
@@ -628,7 +640,7 @@ class HydroGenerationAssemblerServiceImplTest {
                 .type(TrajectoryType.HYDRO_SERIES.name())
                 .area("FR")
                 .fileName("traj1")
-                .hydroSeriesEntities(List.of(hydroSeries))
+                .hydroSeriesEntities(List.of(hydroSeries, HydroSeriesEntity.builder().tsName("mod_FR_2030.csv").build()))
                 .build();
         HydroParametersEntity hp = HydroParametersEntity.builder().node("FR").build();
         TrajectoryEntity techTrajectory = TrajectoryEntity.builder()
@@ -991,18 +1003,24 @@ class HydroGenerationAssemblerServiceImplTest {
         Path fileDir = tempDir.resolve("trajectories").resolve("hydro_series").resolve("traj_hydro");
         Files.createDirectories(fileDir);
         Files.createFile(fileDir.resolve("maxpower_2030.xlsx"));
+        // A maxpower is only imported along with a mod file
+        Files.createDirectories(fileDir.resolve("inflows"));
+        Files.createFile(fileDir.resolve("inflows").resolve("mod_FR_2030.csv"));
 
         TimeSeriesMatrix matrix = new TimeSeriesMatrix(List.of());
         when(timeSeriesReader.readSelectedColumnsFromXlsx(any(), any(), any())).thenReturn(matrix);
         when(nasFileService.saveMatrixToNas(any(), eq("FR_maxpower"), eq("hydro_output")))
                 .thenReturn("FR_maxpower.arrow");
 
+        when(nasFileService.readMatrix(any(Path.class), any(), anyBoolean(), any(), any())).thenReturn(new TimeSeriesMatrix(List.of()));
+        when(nasFileService.saveMatrixToNas(any(), eq("FR_mod"), eq("hydro_output"))).thenReturn("FR_mod.arrow");
+
         HydroSeriesEntity hydroSeries = HydroSeriesEntity.builder().tsName("maxpower_2030.xlsx").build();
         TrajectoryEntity seriesTrajectory = TrajectoryEntity.builder()
                 .type(TrajectoryType.HYDRO_SERIES.name())
                 .area("FR")
                 .fileName("traj_hydro")
-                .hydroSeriesEntities(List.of(hydroSeries))
+                .hydroSeriesEntities(List.of(hydroSeries, HydroSeriesEntity.builder().tsName("mod_FR_2030.csv").build()))
                 .build();
         HydroParametersEntity hp = HydroParametersEntity.builder().node("FR").build();
         TrajectoryEntity techTrajectory = TrajectoryEntity.builder()
@@ -1016,6 +1034,49 @@ class HydroGenerationAssemblerServiceImplTest {
         Map<AreaKey, HydroAreaGenerationDTO> result = service.assembleHydroProperties(studyEntity);
 
         assertNotNull(result.get(AreaKey.of("FR")).hydro().getSeries());
-        assertArrayEquals(new String[]{"FR_maxpower.arrow"}, result.get(AreaKey.of("FR")).hydro().getSeries());
+        assertEquals(Set.of("FR_mod.arrow", "FR_maxpower.arrow"), Set.of(result.get(AreaKey.of("FR")).hydro().getSeries()));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TrajectoryType.class, names = {"HYDRO_SERIES", "HYDRO_PSP_SERIES"})
+    void assembleHydroProperties_othersMixedTrajectory_skipsMaxpowerForRorOnlyArea(TrajectoryType seriesType, @TempDir Path tempDir) throws IOException {
+        // ANT-6433: FR has mod, DE has only ror. Maxpower is read for FR only, in PSP and standard hydro both
+        boolean isPsp = seriesType == TrajectoryType.HYDRO_PSP_SERIES;
+        String seriesDirectory = isPsp ? "psp_series" : "hydro_series";
+        String marker = isPsp ? "_psp" : "";
+        when(antaresDataManagerProperties.getNasDirectory()).thenReturn(tempDir.toString());
+        when(antaresDataManagerProperties.getHydroTsOutputDirectory()).thenReturn("hydro_output");
+
+        Path trajectoryDir = tempDir.resolve("trajectories").resolve(seriesDirectory).resolve("traj_mixed");
+        Files.createDirectories(trajectoryDir.resolve("inflows"));
+        Files.createFile(trajectoryDir.resolve("maxpower_2030.xlsx"));
+        Files.createFile(trajectoryDir.resolve("inflows").resolve("mod_FR_2030.csv"));
+        Files.createFile(trajectoryDir.resolve("inflows").resolve("ror_DE_2030.csv"));
+
+        when(timeSeriesReader.readSelectedColumnsFromXlsx(any(), any(), any())).thenReturn(new TimeSeriesMatrix(List.of(
+                new TimeSeriesMatrixColumn("FR_generating", new double[0]),
+                new TimeSeriesMatrixColumn("FR_pumping", new double[0]))));
+        when(nasFileService.readMatrix(any(Path.class), any(), anyBoolean(), any(), any())).thenReturn(new TimeSeriesMatrix(List.of()));
+        when(nasFileService.saveMatrixToNas(any(), anyString(), eq("hydro_output")))
+                .thenAnswer(invocation -> invocation.getArgument(1) + ".arrow");
+
+        TrajectoryEntity othersTrajectory = TrajectoryEntity.builder()
+                .type(seriesType.name())
+                .area("OTHERS")
+                .fileName("traj_mixed")
+                .hydroSeriesEntities(List.of(
+                        HydroSeriesEntity.builder().tsName("mod_FR_2030.csv").build(),
+                        HydroSeriesEntity.builder().tsName("ror_DE_2030.csv").build(),
+                        HydroSeriesEntity.builder().tsName("maxpower_2030.xlsx").build()))
+                .build();
+        StudyEntity studyEntity = StudyEntity.builder().trajectories(Set.of(othersTrajectory)).build();
+
+        Map<AreaKey, HydroAreaGenerationDTO> result = service.assembleHydroProperties(studyEntity);
+
+        HydroGenerationDTO fr = isPsp ? result.get(AreaKey.of("FR")).psp() : result.get(AreaKey.of("FR")).hydro();
+        HydroGenerationDTO de = isPsp ? result.get(AreaKey.of("DE")).psp() : result.get(AreaKey.of("DE")).hydro();
+        assertEquals(Set.of("FR" + marker + "_mod.arrow", "FR" + marker + "_maxpower.arrow"), Set.of(fr.getSeries()));
+        assertArrayEquals(new String[]{"DE" + marker + "_ror.arrow"}, de.getSeries());
+        verify(timeSeriesReader, times(1)).readSelectedColumnsFromXlsx(any(), any(), any());
     }
 }
