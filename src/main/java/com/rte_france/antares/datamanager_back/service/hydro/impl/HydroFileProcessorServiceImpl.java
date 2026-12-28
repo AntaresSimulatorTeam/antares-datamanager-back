@@ -357,9 +357,9 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
     }
 
     private boolean checkHydroFileConsistency(List<String> filesName, String area, List<String> missingModAreas) {
-        boolean hasMingen = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_MINGEN + '_' + area));
-        boolean hasReservoirLevels = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_RESERVOIR_LEVELS + '_' + area));
-        boolean hasMod = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_INFLOWS_MOD + '_' + area));
+        boolean hasMingen = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_MINGEN + '_'));
+        boolean hasReservoirLevels = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_RESERVOIR_LEVELS + '_'));
+        boolean hasMod = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_INFLOWS_MOD + '_'));
 
         if ((hasMingen || hasReservoirLevels) && !hasMod) {
             missingModAreas.add(area);
