@@ -280,7 +280,7 @@ public class HydroGenerationAssemblerServiceImpl implements HydroGenerationAssem
             String pspMarker = isPsp ? "_psp" : "";
 
             if (fileName.startsWith("maxpower")) {
-                if (isPsp && skipRorMaxpower) return;
+                if (skipRorMaxpower) return;
                 generatedFilesArrow.add(generateMaxpowerArrow(context.path(), area, isPsp, pspMarker, outputDir, horizon));
             } else {
                 generatedFilesArrow.add(generateSeriesArrow(context.path(), area, isPsp, pspMarker, outputDir, horizon, fileName));

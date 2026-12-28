@@ -42,6 +42,7 @@ class HydroCoherenceCheckServiceImplTest {
     private static final Integer STUDY_ID = 1;
     private static final String AREA = "FR";
     private static final String TRAJ_NAME = "hydro_FR_2029-2030";
+    private static final String TP_TRAJ_NAME = "hydro_tp_FR_2029-2030";
 
     // ── getAreasInHydroSeriesModFiles ─────────────────────────────────────────
 
@@ -145,12 +146,12 @@ class HydroCoherenceCheckServiceImplTest {
                 .thenReturn(null);
 
         assertDoesNotThrow(() ->
-                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, List.of("FR"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_SERIES.name()));
+                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, List.of("FR"), AREA, TrajectoryType.HYDRO_SERIES.name()));
     }
 
     @Test
     void checkHydroSeriesTrajectoriesConsistency_doesNothingWhenTPTrajectoryHasAllAreas() {
-        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).build();
+        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).fileName(TP_TRAJ_NAME).build();
         when(trajectoryRepository.findLatestByStudyIdAndAreaAndType(
                 STUDY_ID, AREA, TrajectoryType.HYDRO_TECHNICAL_PARAMETERS.name()))
                 .thenReturn(tpTrajectory);
@@ -160,29 +161,31 @@ class HydroCoherenceCheckServiceImplTest {
                 .thenReturn(List.of(HydroParametersEntity.builder().node("fr").build()));
 
         assertDoesNotThrow(() ->
-                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, List.of("FR"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_SERIES.name()));
+                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, List.of("FR"), AREA, TrajectoryType.HYDRO_SERIES.name()));
     }
 
     @Test
     void checkHydroSeriesTrajectoriesConsistency_throwsWhenHydroAllocationMissingArea() {
-        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).build();
+        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).fileName(TP_TRAJ_NAME).build();
         when(trajectoryRepository.findLatestByStudyIdAndAreaAndType(
                 STUDY_ID, AREA, TrajectoryType.HYDRO_TECHNICAL_PARAMETERS.name()))
                 .thenReturn(tpTrajectory);
         when(hydroAllocationRepository.findHydroAllocationEntitiesByTrajectoryId(10))
                 .thenReturn(List.of(HydroAllocationEntity.builder().hydro("PO").build()));
 
+        List<String> modAreas = List.of("FR");
+        String seriesType = TrajectoryType.HYDRO_SERIES.name();
         BusinessException ex = assertThrows(BusinessException.class, () ->
-                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, List.of("FR"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_SERIES.name()));
+                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, modAreas, AREA, seriesType));
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getHttpStatus());
-        assertEquals("Missing areas FR in hydroAllocation file in Hydro TechnicalParameters trajectory " + TRAJ_NAME,
+        assertEquals("Missing mod areas FR in Hydro TechnicalParameters trajectory " + TP_TRAJ_NAME,
                 MessageFormat.format(ex.getMessage(), ex.getErrorMessageArguments().toArray()));
     }
 
     @Test
     void checkHydroSeriesTrajectoriesConsistency_throwsWhenHydroParametersMissingArea() {
-        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).build();
+        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).fileName(TP_TRAJ_NAME).build();
         when(trajectoryRepository.findLatestByStudyIdAndAreaAndType(
                 STUDY_ID, AREA, TrajectoryType.HYDRO_TECHNICAL_PARAMETERS.name()))
                 .thenReturn(tpTrajectory);
@@ -191,42 +194,47 @@ class HydroCoherenceCheckServiceImplTest {
         when(hydroParametersRepository.findHydroParametersEntitiesByTrajectoryId(10))
                 .thenReturn(List.of(HydroParametersEntity.builder().node("BE").build()));
 
+        List<String> modAreas = List.of("FR");
+        String seriesType = TrajectoryType.HYDRO_SERIES.name();
         BusinessException ex = assertThrows(BusinessException.class, () ->
-                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, List.of("FR"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_SERIES.name()));
+                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, modAreas, AREA, seriesType));
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getHttpStatus());
-        assertEquals("Missing areas FR in hydroParameters file in Hydro TechnicalParameters trajectory " + TRAJ_NAME,
+        assertEquals("Missing mod areas FR in Hydro TechnicalParameters trajectory " + TP_TRAJ_NAME,
                 MessageFormat.format(ex.getMessage(), ex.getErrorMessageArguments().toArray()));
     }
 
     @Test
     void checkHydroSeriesTrajectoriesConsistency_reportsAllMissingAreasForPsp() {
-        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).build();
+        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).fileName(TP_TRAJ_NAME).build();
         when(trajectoryRepository.findLatestByStudyIdAndAreaAndType(
                 STUDY_ID, AREA, TrajectoryType.HYDRO_PSP_TECHNICAL_PARAMETERS.name()))
                 .thenReturn(tpTrajectory);
         when(hydroAllocationRepository.findHydroAllocationEntitiesByTrajectoryId(10))
                 .thenReturn(List.of(HydroAllocationEntity.builder().hydro(" fr ").build()));
 
+        List<String> modAreas = List.of("FR", "BE", "DE", "BE");
+        String seriesType = TrajectoryType.HYDRO_PSP_SERIES.name();
         BusinessException ex = assertThrows(BusinessException.class, () ->
-                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, List.of("FR", "BE", "DE", "BE"),
-                        AREA, TRAJ_NAME, TrajectoryType.HYDRO_PSP_SERIES.name()));
+                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, modAreas, AREA, seriesType));
 
-        assertEquals("Missing areas BE, DE in hydroAllocation file in PSP_Virtual TechnicalParameters trajectory " + TRAJ_NAME,
+        assertEquals("Missing mod areas BE, DE in PSP_Virtual TechnicalParameters trajectory " + TP_TRAJ_NAME,
                 MessageFormat.format(ex.getMessage(), ex.getErrorMessageArguments().toArray()));
     }
 
     @Test
     void checkHydroSeriesTrajectoriesConsistency_doesNotCheckParametersWhenAllocationMissing() {
-        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).build();
+        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).fileName(TP_TRAJ_NAME).build();
         when(trajectoryRepository.findLatestByStudyIdAndAreaAndType(
                 STUDY_ID, AREA, TrajectoryType.HYDRO_TECHNICAL_PARAMETERS.name()))
                 .thenReturn(tpTrajectory);
         when(hydroAllocationRepository.findHydroAllocationEntitiesByTrajectoryId(10))
                 .thenReturn(List.of());
 
+        List<String> modAreas = List.of("FR");
+        String seriesType = TrajectoryType.HYDRO_SERIES.name();
         assertThrows(BusinessException.class, () ->
-                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, List.of("FR"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_SERIES.name()));
+                service.checkHydroSeriesTrajectoriesConsistency(STUDY_ID, modAreas, AREA, seriesType));
 
         verify(hydroParametersRepository, never()).findHydroParametersEntitiesByTrajectoryId(any());
     }
@@ -241,7 +249,7 @@ class HydroCoherenceCheckServiceImplTest {
 
         assertDoesNotThrow(() ->
                 service.checkHydroTPTrajectoriesConsistency(
-                        STUDY_ID, List.of("FR"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_ALLOCATION.name(), TrajectoryType.HYDRO_SERIES.name()));
+                        STUDY_ID, List.of("FR"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_SERIES.name()));
     }
 
     @Test
@@ -255,7 +263,7 @@ class HydroCoherenceCheckServiceImplTest {
 
         assertDoesNotThrow(() ->
                 service.checkHydroTPTrajectoriesConsistency(
-                        STUDY_ID, List.of("FR", "BE"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_ALLOCATION.name(), TrajectoryType.HYDRO_SERIES.name()));
+                        STUDY_ID, List.of("FR", "BE"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_SERIES.name()));
     }
 
     @Test
@@ -267,45 +275,13 @@ class HydroCoherenceCheckServiceImplTest {
         when(hydroSeriesRepository.findHydroSeriesEntitiesByTrajectoryId(20))
                 .thenReturn(List.of(HydroSeriesEntity.builder().tsName("mod_FR_2029-2030").build()));
 
+        List<String> tpFileAreas = List.of("BE");
+        String parentType = TrajectoryType.HYDRO_SERIES.name();
         BusinessException ex = assertThrows(BusinessException.class, () ->
-                service.checkHydroTPTrajectoriesConsistency(
-                        STUDY_ID, List.of("BE"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_ALLOCATION.name(), TrajectoryType.HYDRO_SERIES.name()));
+                service.checkHydroTPTrajectoriesConsistency(STUDY_ID, tpFileAreas, AREA, TRAJ_NAME, parentType));
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getHttpStatus());
-        assertEquals("Missing areas FR in hydroAllocation file in Hydro TechnicalParameters trajectory " + TRAJ_NAME,
-                MessageFormat.format(ex.getMessage(), ex.getErrorMessageArguments().toArray()));
-    }
-
-    @Test
-    void checkHydroTPTrajectoriesConsistency_errorArgsContainHydroAllocationLabelWhenTypeIsAllocation() {
-        TrajectoryEntity seriesTrajectory = TrajectoryEntity.builder().id(20).build();
-        when(trajectoryRepository.findLatestByStudyIdAndAreaAndType(
-                STUDY_ID, AREA, TrajectoryType.HYDRO_SERIES.name()))
-                .thenReturn(seriesTrajectory);
-        when(hydroSeriesRepository.findHydroSeriesEntitiesByTrajectoryId(20))
-                .thenReturn(List.of(HydroSeriesEntity.builder().tsName("mod_FR_2029-2030").build()));
-
-        BusinessException ex = assertThrows(BusinessException.class, () ->
-                service.checkHydroTPTrajectoriesConsistency(
-                        STUDY_ID, List.of("BE"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_ALLOCATION.name(), TrajectoryType.HYDRO_SERIES.name()));
-
-        assertTrue(ex.getErrorMessageArguments().contains("hydroAllocation"));
-    }
-
-    @Test
-    void checkHydroTPTrajectoriesConsistency_errorArgsContainHydroParametersLabelWhenTypeIsParameters() {
-        TrajectoryEntity seriesTrajectory = TrajectoryEntity.builder().id(20).build();
-        when(trajectoryRepository.findLatestByStudyIdAndAreaAndType(
-                STUDY_ID, AREA, TrajectoryType.HYDRO_SERIES.name()))
-                .thenReturn(seriesTrajectory);
-        when(hydroSeriesRepository.findHydroSeriesEntitiesByTrajectoryId(20))
-                .thenReturn(List.of(HydroSeriesEntity.builder().tsName("mod_FR_2029-2030").build()));
-
-        BusinessException ex = assertThrows(BusinessException.class, () ->
-                service.checkHydroTPTrajectoriesConsistency(
-                        STUDY_ID, List.of("BE"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_PARAMETERS.name(), TrajectoryType.HYDRO_SERIES.name()));
-
-        assertEquals("Missing areas FR in hydroParameters file in Hydro TechnicalParameters trajectory " + TRAJ_NAME,
+        assertEquals("Missing mod areas FR in Hydro TechnicalParameters trajectory " + TRAJ_NAME,
                 MessageFormat.format(ex.getMessage(), ex.getErrorMessageArguments().toArray()));
     }
 
@@ -321,11 +297,12 @@ class HydroCoherenceCheckServiceImplTest {
                         HydroSeriesEntity.builder().tsName("mod_BE_2029-2030").build(),
                         HydroSeriesEntity.builder().tsName("mod_DE_2029-2030").build()));
 
+        List<String> tpFileAreas = List.of(" fr ");
+        String parentType = TrajectoryType.HYDRO_TECHNICAL_PARAMETERS.name();
         BusinessException ex = assertThrows(BusinessException.class, () ->
-                service.checkHydroTPTrajectoriesConsistency(STUDY_ID, List.of(" fr "), AREA, TRAJ_NAME,
-                        TrajectoryType.HYDRO_ALLOCATION.name(), TrajectoryType.HYDRO_TECHNICAL_PARAMETERS.name()));
+                service.checkHydroTPTrajectoriesConsistency(STUDY_ID, tpFileAreas, AREA, TRAJ_NAME, parentType));
 
-        assertEquals("Missing areas BE, DE in hydroAllocation file in Hydro TechnicalParameters trajectory " + TRAJ_NAME,
+        assertEquals("Missing mod areas BE, DE in Hydro TechnicalParameters trajectory " + TRAJ_NAME,
                 MessageFormat.format(ex.getMessage(), ex.getErrorMessageArguments().toArray()));
     }
 
@@ -340,7 +317,7 @@ class HydroCoherenceCheckServiceImplTest {
 
         assertDoesNotThrow(() ->
                 service.checkHydroTPTrajectoriesConsistency(
-                        STUDY_ID, List.of("BE"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_ALLOCATION.name(), TrajectoryType.HYDRO_SERIES.name()));
+                        STUDY_ID, List.of("BE"), AREA, TRAJ_NAME, TrajectoryType.HYDRO_SERIES.name()));
     }
 
     // ── validateHydroSeriesCoherence ─────────────────────────────────────────
@@ -370,7 +347,7 @@ class HydroCoherenceCheckServiceImplTest {
         TrajectoryEntity trajectory = TrajectoryEntity.builder()
                 .id(trajectoryId).area(AREA).fileName(TRAJ_NAME)
                 .type(TrajectoryType.HYDRO_SERIES.name()).build();
-        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).build();
+        TrajectoryEntity tpTrajectory = TrajectoryEntity.builder().id(10).fileName(TP_TRAJ_NAME).build();
 
         when(hydroSeriesRepository.findHydroSeriesEntitiesByTrajectoryId(trajectoryId))
                 .thenReturn(List.of(HydroSeriesEntity.builder().tsName("mod_FR_2029-2030").build()));

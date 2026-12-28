@@ -5,6 +5,7 @@ import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.AreaRepository;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.AreaEntity;
+import com.rte_france.antares.datamanager_back.repository.model.HydroSeriesEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.common.impl.TrajectoryServiceImpl;
 import com.rte_france.antares.datamanager_back.service.hydro.HydroAllocationRowProcessingResult;
@@ -282,8 +283,9 @@ class HydroFileProcessorServiceImplTest {
                 service.processHydroSeriesFile(TrajectoryType.HYDRO_SERIES, TRAJ, HORIZON, 1, AREA_FR, false)
         );
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
-        // validateTrajectoryAreasPresence est levée : aucune area du fichier (AT/BE/YU) ne correspond à l'area mod (FR).
-        assertTrue(exception.getMessage().contains("Selected area"));
+        // FR has mod files but no column in maxpower
+        assertEquals("Missing mod areas {0} in maxpower file in {1} trajectory {2}", exception.getMessage());
+        assertTrue(exception.getErrorMessageArguments().contains(AREA_FR));
         assertTrue(exception.getErrorMessageArguments().contains(TRAJ));
     }
 
@@ -563,7 +565,8 @@ class HydroFileProcessorServiceImplTest {
                 service.processHydroSeriesFile(TrajectoryType.HYDRO_SERIES, TRAJ, HORIZON, 1, AREA_FR, false));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
-        assertTrue(exception.getMessage().contains("Missing mod file ({0}) in {1} trajectory {2}"));
+        assertEquals("Missing mod files for areas {0} in {1} trajectory {2}", exception.getMessage());
+        assertEquals(List.of(AREA_FR, "Hydro Series", TRAJ), exception.getErrorMessageArguments());
     }
 
     @Test
@@ -588,7 +591,8 @@ class HydroFileProcessorServiceImplTest {
                 service.processHydroSeriesFile(TrajectoryType.HYDRO_SERIES, TRAJ, HORIZON, 1, AREA_FR, false));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
-        assertTrue(exception.getMessage().contains("Missing mod file ({0}) in {1} trajectory {2}"));
+        assertEquals("Missing mod files for areas {0} in {1} trajectory {2}", exception.getMessage());
+        assertEquals(List.of(AREA_FR, "Hydro Series", TRAJ), exception.getErrorMessageArguments());
     }
 
     // -------------------------------------------------------------------------
@@ -658,7 +662,7 @@ class HydroFileProcessorServiceImplTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
         String formattedMessage = java.text.MessageFormat.format(exception.getMessage(), exception.getErrorMessageArguments().toArray());
-        assertTrue(formattedMessage.contains("Missing file hydroAllocation or hydroParameters"));
+        assertEquals("Missing hydroAllocation file in Hydro TechnicalParameters trajectory " + TRAJ, formattedMessage);
         verify(trajectoryRepository, never()).save(any());
     }
 
@@ -680,7 +684,7 @@ class HydroFileProcessorServiceImplTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
         String formattedMessage = java.text.MessageFormat.format(exception.getMessage(), exception.getErrorMessageArguments().toArray());
-        assertTrue(formattedMessage.contains("Missing file hydroAllocation or hydroParameters"));
+        assertEquals("Missing hydroParameters file in Hydro TechnicalParameters trajectory " + TRAJ, formattedMessage);
         verify(trajectoryRepository, never()).save(any());
     }
 
@@ -886,7 +890,7 @@ class HydroFileProcessorServiceImplTest {
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
-        assertTrue(exception.getMessage().contains("Area {0} is not present in the 'node' column"));
+        assertEquals("Missing mod areas {0} in maxpower file in {1} trajectory {2}", exception.getMessage());
         assertTrue(exception.getErrorMessageArguments().contains("BE"));
         assertTrue(exception.getErrorMessageArguments().contains(TRAJ));
     }
@@ -1179,15 +1183,16 @@ class HydroFileProcessorServiceImplTest {
     }
 
     @Test
-    void shouldSaveOnlyRorWhenModPresentButMingenAndReservoirLevelsAbsent_specificArea() throws Exception {
-        // Case 1, Scenario 1: inflows has ror + mod, mingen and reservoir_levels dirs are empty.
-        // Expected: only ror is saved
+    void shouldSaveRorModAndMaxpowerWhenModPresentWithoutMingenAndReservoirLevels_specificArea() throws Exception {
+        // ANT-6433: mod is valid on its own. inflows has ror + mod, mingen and reservoir_levels dirs are empty.
         Path base = tempDir.resolve("hydro_no_tp_specific");
         Path traj = base.resolve(TRAJ);
         Path inflowDir = traj.resolve("inflows");
         Files.createDirectories(inflowDir);
         Files.createDirectories(traj.resolve("mingen"));
         Files.createDirectories(traj.resolve("reservoir_levels"));
+        CreateExcelTestUtil.createExcelFile(traj, FILE_NAME_MAX_POWER, HORIZON, List.of("areas", AREA_FR),
+                List.of(List.of(2345, 2345)));
 
         CreateExcelTestUtil.createMockCsvFile(inflowDir, FILE_NAME_ROR);
         CreateExcelTestUtil.createMockCsvFile(inflowDir, FILE_NAME_MOD);
@@ -1201,21 +1206,21 @@ class HydroFileProcessorServiceImplTest {
 
         TrajectoryEntity result = service.processHydroSeriesFile(TrajectoryType.HYDRO_SERIES, TRAJ, HORIZON, 1, AREA_FR, false);
 
-        assertNotNull(result);
-        assertEquals(1, result.getHydroSeriesEntities().size());
-        assertEquals(FILE_NAME_ROR, result.getHydroSeriesEntities().getFirst().getTsName());
-        verify(trajectoryRepository).save(any());
+        assertEquals(List.of(FILE_NAME_MAX_POWER, FILE_NAME_MOD, FILE_NAME_ROR), tsNames(result));
+        verify(hydroCoherenceCheckService).checkHydroSeriesTrajectoriesConsistency(1, List.of(AREA_FR), AREA_FR, TrajectoryType.HYDRO_SERIES.name());
     }
 
     @Test
-    void shouldSaveOnlyRorWhenModPresentButMingenAndReservoirLevelsAbsent_others() throws Exception {
-        // Case 1, Scenario 2: same as above, for Others
+    void shouldSaveRorModAndMaxpowerWhenModPresentWithoutMingenAndReservoirLevels_others() throws Exception {
+        // ANT-6433: same as above, for Others
         Path base = tempDir.resolve("hydro_no_tp_others");
         Path traj = base.resolve(TRAJ);
         Path inflowDir = traj.resolve("inflows");
         Files.createDirectories(inflowDir);
         Files.createDirectories(traj.resolve("mingen"));
         Files.createDirectories(traj.resolve("reservoir_levels"));
+        CreateExcelTestUtil.createExcelFile(traj, FILE_NAME_MAX_POWER, HORIZON, List.of("areas", AREA_FR),
+                List.of(List.of(2345, 2345)));
 
         CreateExcelTestUtil.createMockCsvFile(inflowDir, FILE_NAME_ROR);
         CreateExcelTestUtil.createMockCsvFile(inflowDir, FILE_NAME_MOD);
@@ -1229,16 +1234,76 @@ class HydroFileProcessorServiceImplTest {
 
         TrajectoryEntity result = service.processHydroSeriesFile(TrajectoryType.HYDRO_SERIES, TRAJ, HORIZON, 1, OTHERS, false);
 
-        assertNotNull(result);
-        assertEquals(1, result.getHydroSeriesEntities().size());
-        assertEquals(FILE_NAME_ROR, result.getHydroSeriesEntities().getFirst().getTsName());
-        verify(trajectoryRepository).save(any());
+        assertEquals(List.of(FILE_NAME_MAX_POWER, FILE_NAME_MOD, FILE_NAME_ROR), tsNames(result));
+        verify(hydroCoherenceCheckService).checkHydroSeriesTrajectoriesConsistency(1, List.of(AREA_FR), OTHERS, TrajectoryType.HYDRO_SERIES.name());
     }
 
     @Test
-    void shouldThrowMissingFilesWhenOnlyModPresentAndNoRorOrTechnicalFiles_specificArea() throws Exception {
-        // Case 2, Scenario 1: inflows has only mod (no ror), mingen and reservoir_levels are absent
-        // Expected: BusinessException "Missing files in hydro series trajectory".
+    void shouldSaveModAndMaxpowerWhenOnlyModPresent_specificArea() throws Exception {
+        // ANT-6433: mod alone (no ror, no mingen, no reservoir_levels) is imported with its maxpower
+        Path base = tempDir.resolve("hydro_mod_alone_specific");
+        Path traj = base.resolve(TRAJ);
+        Path inflowDir = traj.resolve("inflows");
+        Files.createDirectories(inflowDir);
+        Files.createDirectories(traj.resolve("mingen"));
+        Files.createDirectories(traj.resolve("reservoir_levels"));
+        CreateExcelTestUtil.createExcelFile(traj, FILE_NAME_MAX_POWER, HORIZON, List.of("areas", AREA_FR),
+                List.of(List.of(2345, 2345)));
+
+        CreateExcelTestUtil.createMockCsvFile(inflowDir, FILE_NAME_MOD);
+
+        when(trajectoryService.normalizeAndValidateDirectory(any(), any(), any())).thenReturn(base);
+        when(trajectoryService.buildDirectoryTrajectory(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new TrajectoryEntity());
+        when(areaRepository.findAllByStudyId(1, TrajectoryType.AREA.toString())).thenReturn(List.of(new AreaEntity() {{
+            setName(AREA_FR);
+        }}));
+
+        TrajectoryEntity result = service.processHydroSeriesFile(TrajectoryType.HYDRO_SERIES, TRAJ, HORIZON, 1, AREA_FR, false);
+
+        assertEquals(List.of(FILE_NAME_MAX_POWER, FILE_NAME_MOD), tsNames(result));
+    }
+
+    @Test
+    void shouldThrowWhenModOnlyAreaIsMissingFromMaxpower_others() throws Exception {
+        // ANT-6433: FR has mod + mingen + reservoir_levels, BE has mod alone. BE's mod is now kept, so BE must be in maxpower.
+        Path base = tempDir.resolve("hydro_mod_alone_missing_in_maxpower");
+        Path traj = base.resolve(TRAJ);
+        Path inflowDir = traj.resolve("inflows");
+        Path mingenDir = traj.resolve("mingen");
+        Path reservoirDir = traj.resolve("reservoir_levels");
+        Files.createDirectories(inflowDir);
+        Files.createDirectories(mingenDir);
+        Files.createDirectories(reservoirDir);
+        CreateExcelTestUtil.createExcelFile(traj, FILE_NAME_MAX_POWER, HORIZON, List.of("areas", AREA_FR),
+                List.of(List.of(2345, 2345)));
+
+        CreateExcelTestUtil.createMockCsvFile(inflowDir, FILE_NAME_MOD);
+        CreateExcelTestUtil.createMockCsvFile(mingenDir, FILE_NAME_MINGEN);
+        CreateExcelTestUtil.createMockCsvFile(reservoirDir, FILE_NAME_RESERVOIR_LEVELS);
+        CreateExcelTestUtil.createMockCsvFile(inflowDir, "mod_BE_2029-2030.csv");
+
+        when(trajectoryService.normalizeAndValidateDirectory(any(), any(), any())).thenReturn(base);
+        when(trajectoryService.buildDirectoryTrajectory(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new TrajectoryEntity());
+        when(areaRepository.findAllByStudyId(1, TrajectoryType.AREA.toString())).thenReturn(List.of(
+                new AreaEntity() {{ setName(AREA_FR); }},
+                new AreaEntity() {{ setName("BE"); }}
+        ));
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                service.processHydroSeriesFile(TrajectoryType.HYDRO_SERIES, TRAJ, HORIZON, 1, OTHERS, false));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+        assertEquals("Missing mod areas {0} in maxpower file in {1} trajectory {2}", exception.getMessage());
+        assertTrue(exception.getErrorMessageArguments().contains("BE"));
+        verify(trajectoryRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowMissingMaxpowerWhenOnlyModPresentWithoutMaxpowerFile_specificArea() throws Exception {
+        // ANT-6433: inflows has only mod (no ror), mingen and reservoir_levels are absent, no maxpower file.
+        // mod alone is valid, so the maxpower file is required
         Path base = tempDir.resolve("hydro_no_tp_mod_only_specific");
         Path traj = base.resolve(TRAJ);
         Path inflowDir = traj.resolve("inflows");
@@ -1259,13 +1324,13 @@ class HydroFileProcessorServiceImplTest {
                 service.processHydroSeriesFile(TrajectoryType.HYDRO_SERIES, TRAJ, HORIZON, 1, AREA_FR, false));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
-        assertTrue(exception.getMessage().contains("Missing files in {0} trajectory"));
+        assertTrue(exception.getMessage().contains("Missing maxpower file (maxpower_{1}) in {0} trajectory {1}"));
         verify(trajectoryRepository, never()).save(any());
     }
 
     @Test
-    void shouldThrowMissingFilesWhenOnlyModPresentAndNoRorOrTechnicalFiles_others() throws Exception {
-        // Case 2, Scenario 2: same for Others. mod present but no ror, no mingen, no reservoir_levels.
+    void shouldThrowMissingMaxpowerWhenOnlyModPresentWithoutMaxpowerFile_others() throws Exception {
+        // ANT-6433: same for Others. mod present but no ror, no mingen, no reservoir_levels, no maxpower file.
         Path base = tempDir.resolve("hydro_no_tp_mod_only_others");
         Path traj = base.resolve(TRAJ);
         Path inflowDir = traj.resolve("inflows");
@@ -1288,7 +1353,7 @@ class HydroFileProcessorServiceImplTest {
                 service.processHydroSeriesFile(TrajectoryType.HYDRO_SERIES, TRAJ, HORIZON, 1, OTHERS, false));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
-        assertTrue(exception.getMessage().contains("Missing files in {0} trajectory"));
+        assertTrue(exception.getMessage().contains("Missing maxpower file (maxpower_{1}) in {0} trajectory {1}"));
         verify(trajectoryRepository, never()).save(any());
     }
 
@@ -1308,7 +1373,7 @@ class HydroFileProcessorServiceImplTest {
                 new TechnicalParametersProcessingContext(filePath, TRAJ, HORIZON, AREA_FR, List.of("FR"), TrajectoryType.HYDRO_ALLOCATION, null, null));
 
         verify(hydroCoherenceCheckService, never())
-                .checkHydroTPTrajectoriesConsistency(any(), any(), any(), any(), any(), any());
+                .checkHydroTPTrajectoriesConsistency(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -1323,7 +1388,7 @@ class HydroFileProcessorServiceImplTest {
                 new TechnicalParametersProcessingContext(filePath, TRAJ, HORIZON, AREA_FR, List.of("FR"), TrajectoryType.HYDRO_ALLOCATION, TrajectoryType.HYDRO_SERIES, 1));
 
         verify(hydroCoherenceCheckService, times(1))
-                .checkHydroTPTrajectoriesConsistency(eq(1), any(), eq(AREA_FR), eq(TRAJ), any(), any());
+                .checkHydroTPTrajectoriesConsistency(eq(1), any(), eq(AREA_FR), eq(TRAJ), any());
     }
 
     @ParameterizedTest
@@ -1436,6 +1501,14 @@ class HydroFileProcessorServiceImplTest {
     // -------------------------------------------------------------------------
     // helpers
     // -------------------------------------------------------------------------
+
+    // Saved ts names, sorted
+    private static List<String> tsNames(TrajectoryEntity trajectory) {
+        return trajectory.getHydroSeriesEntities().stream()
+                .map(HydroSeriesEntity::getTsName)
+                .sorted()
+                .toList();
+    }
 
     private ResRowProcessingContext buildContext(TrajectoryType type) {
         return ResRowProcessingContext.builder()

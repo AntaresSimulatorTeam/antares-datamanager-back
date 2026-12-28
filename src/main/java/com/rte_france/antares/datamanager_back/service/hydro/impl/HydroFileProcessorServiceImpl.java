@@ -43,7 +43,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
     private static final String ERROR_MISSING_MAXPOWER_FILE_WITH_HORIZON = "Missing maxpower file (maxpower_{1}) in {0} trajectory {1}";
     private static final String ERROR_INVALID_TRAJECTORY_PATH_FOR_MAXPOWER = "Invalid trajectory path for maxpower";
     private static final String ERROR_INVALID_TRAJECTORY_PATH = "Invalid trajectory path {0}";
-    private static final String ERROR_MISSING_FILES_IN_TRAJECTORY_WITH_NAMES = "Missing file {0} or {1} in {2} trajectory {3}";
+    private static final String ERROR_MISSING_TECHNICAL_PARAMETERS_FILE = "Missing {0} file in {1} trajectory {2}";
     private static final String ERROR_MISSING_FOLDER_IN_TRAJECTORY = "Missing folder {0} in {1} trajectory {2}";
     private static final String ERROR_FOLDER_PATH_OUT_OF_TRAJECTORY_DIRECTORY = "Path for folder {0} is out of trajectory directory in {1} trajectory {2}";
     private static final String ERROR_MISSING_MAXPOWER_FILE_IN_TRAJECTORY = "Missing maxpower file in {0} trajectory";
@@ -51,7 +51,8 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
     private static final String ERROR_FILE_PATH_NOT_VALID = "{0} file path is not valid";
     private static final String ERROR_TRAJECTORY_VALUE_MUST_BE = "{0} in the {1} trajectory {2} must be {3}";
     private static final String ERROR_TRAJECTORY_VALUE_BETWEEN_1_AND_12 = "{0} value must be between 1 and 12 in {1} trajectory {2}";
-    private static final String ERROR_MISSING_MOD_FILE_IN_TRAJECTORY = "Missing mod file ({0}) in {1} trajectory {2}";
+    private static final String ERROR_MISSING_MOD_FILES_FOR_AREAS = "Missing mod files for areas {0} in {1} trajectory {2}";
+    private static final String ERROR_MISSING_MOD_AREAS_IN_MAXPOWER = "Missing mod areas {0} in maxpower file in {1} trajectory {2}";
 
     private final TrajectoryRepository trajectoryRepository;
     private final TrajectoryServiceImpl trajectoryService;
@@ -121,11 +122,11 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         boolean isPsp = HydroTypeHelper.isPsp(trajectoryType);
         var areaList = isOthers(areaParam) ? studyAreas : List.of(areaParam);
         var hasOnlyRorFile = true;
-        List<String> missingModFiles = new ArrayList<>();
+        List<String> missingModAreas = new ArrayList<>();
 
         for (var area : areaList) {
             var filesName = processRequiredSeries(trajectoryFilePath, horizon, area, studyAreas, isPsp);
-            boolean isRorOnly = checkHydroFileConsistency(filesName, area, horizon, missingModFiles);
+            boolean isRorOnly = checkHydroFileConsistency(filesName, area, missingModAreas);
             if (isRorOnly) {
                 filesName.stream()
                         .filter(f -> startsWithIgnoreCase(f, HYDRO_SERIES_INFLOWS_ROR + '_'))
@@ -138,14 +139,14 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
 
         String maxPowerFileName = null;
         if (!hasOnlyRorFile) {
-            validateModFiles(missingModFiles, trajectoryToUse, isPsp);
+            validateModAreas(missingModAreas, trajectoryToUse, isPsp);
             List<String> areasInHydroSeriesModFiles = filesNameFinal.stream()
                     .filter(file -> startsWithIgnoreCase(file, HYDRO_SERIES_INFLOWS_MOD))
                     .map(s -> s.split("_")[1])
                     .toList();
             maxPowerFileName = processMaxPowerFile(trajectoryType, trajectoryFilePath, trajectoryToUse, horizon, areaParam, areasInHydroSeriesModFiles, studyAreas);
             if (studyId != null) {
-                hydroCoherenceCheckService.checkHydroSeriesTrajectoriesConsistency(studyId, areasInHydroSeriesModFiles, areaParam, trajectoryToUse, trajectoryType.name());
+                hydroCoherenceCheckService.checkHydroSeriesTrajectoriesConsistency(studyId, areasInHydroSeriesModFiles, areaParam, trajectoryType.name());
             }
         }
 
@@ -292,15 +293,21 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
                     .build();
         }
 
-        if (result.values().stream().anyMatch(Objects::isNull)) {
-            throw BusinessException.builder()
-                    .errorMessageArguments(List.of("hydroAllocation", "hydroParameters", HydroTypeHelper.getTechnicalParametersLabel(isPsp), trajectoryFilePath.getFileName().toString()))
-                    .message(ERROR_MISSING_FILES_IN_TRAJECTORY_WITH_NAMES)
-                    .httpStatus(HttpStatus.BAD_REQUEST)
-                    .build();
+        for (var type : HYDRO_TYPES) {
+            if (result.get(type) == null) {
+                throw BusinessException.builder()
+                        .errorMessageArguments(List.of(technicalParametersFileLabel(type), HydroTypeHelper.getTechnicalParametersLabel(isPsp), trajectoryFilePath.getFileName().toString()))
+                        .message(ERROR_MISSING_TECHNICAL_PARAMETERS_FILE)
+                        .httpStatus(HttpStatus.BAD_REQUEST)
+                        .build();
+            }
         }
 
         return result;
+    }
+
+    private static String technicalParametersFileLabel(TrajectoryType type) {
+        return type == TrajectoryType.HYDRO_ALLOCATION ? "hydroAllocation" : "hydroParameters";
     }
 
     private List<String> processRequiredSeries(
@@ -349,20 +356,18 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         return filesName;
     }
 
-    private boolean checkHydroFileConsistency(List<String> filesName, String area, String horizon, List<String> missingModFiles) {
+    private boolean checkHydroFileConsistency(List<String> filesName, String area, List<String> missingModAreas) {
         boolean hasMingen = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_MINGEN + '_' + area));
         boolean hasReservoirLevels = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_RESERVOIR_LEVELS + '_' + area));
         boolean hasMod = filesName.stream().anyMatch(f -> startsWithIgnoreCase(f, HYDRO_SERIES_INFLOWS_MOD + '_' + area));
 
         if ((hasMingen || hasReservoirLevels) && !hasMod) {
-            String modFileName = HYDRO_SERIES_INFLOWS_MOD + "_" + AreaNaming.fileToken(area) + "_" + horizon + ".csv";
-            if (!missingModFiles.contains(modFileName)) {
-                missingModFiles.add(modFileName);
-            }
+            missingModAreas.add(area);
         }
 
-        // true = only ror. if neither mingen nor reservoir_levels are present then we look at ror
-        return !hasMingen && !hasReservoirLevels;
+        // true = only ror.
+        // mod is valid on its own, so any mod, mingen or reservoir_levels file needs the maxpower checks
+        return !hasMod && !hasMingen && !hasReservoirLevels;
     }
 
     private boolean isPathWithinDirectory(Path parentDirectoryRealPath, Path childRealPath) {
@@ -473,12 +478,22 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
 
             validateTrajectoryAreasPresence(studyAreas, headerAreas, trajectoryType, trajectoryToUse);
             if (areaParam != null) {
-                if (isOthers(areaParam)) {
-                    validateSelectedOthersAreaPresence(areasInHydroSeriesModFiles, headerAreas, trajectoryType, trajectoryToUse);
-                } else {
-                    validateSelectedAreaPresence(areaParam, headerAreas, trajectoryType, trajectoryToUse);
-                }
+                List<String> modAreas = isOthers(areaParam) ? areasInHydroSeriesModFiles : List.of(areaParam);
+                validateModAreasInMaxPower(modAreas, headerAreas, trajectoryToUse, isPsp);
             }
+        }
+    }
+
+    private void validateModAreasInMaxPower(List<String> modAreas, List<String> headerAreas, String trajectoryToUse, boolean isPsp) {
+        List<String> missingAreas = modAreas.stream()
+                .filter(area -> !AreaNaming.containsArea(headerAreas, area))
+                .toList();
+        if (!missingAreas.isEmpty()) {
+            throw BusinessException.builder()
+                    .errorMessageArguments(List.of(String.join(", ", missingAreas), HydroTypeHelper.getSeriesLabel(isPsp), trajectoryToUse))
+                    .message(ERROR_MISSING_MOD_AREAS_IN_MAXPOWER)
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
         }
     }
 
@@ -587,7 +602,7 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         }
 
         if (ctx.studyId() != null) {
-            hydroCoherenceCheckService.checkHydroTPTrajectoriesConsistency(ctx.studyId(), result.fileAreas(), ctx.areaParam(), ctx.trajectoryToUse(), ctx.trajectoryType().name(), ctx.parentTrajectoryType().name());
+            hydroCoherenceCheckService.checkHydroTPTrajectoriesConsistency(ctx.studyId(), result.fileAreas(), ctx.areaParam(), ctx.trajectoryToUse(), ctx.parentTrajectoryType().name());
         }
 
         boolean isPsp = HydroTypeHelper.isPsp(ctx.parentTrajectoryType());
@@ -838,11 +853,19 @@ public class HydroFileProcessorServiceImpl implements HydroFileProcessorService 
         return true;
     }
     
-    public void validateModFiles(List<String> missingModFiles, String trajectoryToUse, boolean isPsp) {
-        if (!missingModFiles.isEmpty()) {
+    /**
+     * Rejects the import when areas with mingen or reservoir_levels files have no mod file.
+     *
+     * @param missingModAreas areas with mingen or reservoir_levels but no mod file; empty means nothing is missing
+     * @param trajectoryToUse name of the hydro series trajectory, for the message
+     * @param isPsp           true for a PSP_Virtual series trajectory, for the message label
+     * @throws BusinessException (400) when {@code missingModAreas} is not empty
+     */
+    public void validateModAreas(List<String> missingModAreas, String trajectoryToUse, boolean isPsp) {
+        if (!missingModAreas.isEmpty()) {
             throw BusinessException.builder()
-                    .errorMessageArguments(List.of(String.join(", ", missingModFiles), HydroTypeHelper.getSeriesLabel(isPsp), trajectoryToUse))
-                    .message(ERROR_MISSING_MOD_FILE_IN_TRAJECTORY)
+                    .errorMessageArguments(List.of(String.join(", ", missingModAreas), HydroTypeHelper.getSeriesLabel(isPsp), trajectoryToUse))
+                    .message(ERROR_MISSING_MOD_FILES_FOR_AREAS)
                     .httpStatus(HttpStatus.BAD_REQUEST)
                     .build();
         }
