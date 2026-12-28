@@ -198,3 +198,7 @@ databaseChangeLog:
       file: classpath*:db/changelog/1.1.0/V95-remove-thermal-economic-values-precision.sql
   - include:
       file: classpath*:db/changelog/1.1.0/V96-alter-ts-name-length.sql
+  - include:
+      file: classpath*:db/changelog/1.1.0/V97-create-geographic-trimming-table.sql
+  - include:
+      file: classpath*:db/changelog/1.1.0/V98-create-thematic-trimming-tables.sql
