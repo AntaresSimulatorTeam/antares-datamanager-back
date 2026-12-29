@@ -109,6 +109,25 @@ class TrajectoryRepositoryTest {
     }
 
     @Test
+    @Transactional
+    void findTrajectoriesFileNameByTypeAndFileNameContains_returnsNoHorizonTrajectory() {
+        TrajectoryEntity trajectory = trajectoryRepository
+                .findFirstByFileNameAndHorizonAndTypeOrderByVersionDesc("testFile.txt", "2023-2024", "AREA")
+                .orElseThrow();
+        trajectory.setType("GEOGRAPHIC_TRIMMING");
+        trajectory.setHorizon(null);
+        trajectory.setArea(null);
+        trajectory.setTechnology(null);
+        trajectory.setFileName("geographic_no_horizon");
+        trajectory.setVersion(1);
+        trajectoryRepository.flush();
+
+        List<TrajectoryEntity> found = trajectoryRepository.findTrajectoriesFileNameByTypeAndFileNameContains(
+                "GEOGRAPHIC_TRIMMING", "no_horizon");
+        assertThat(found).extracting(TrajectoryEntity::getFileName).containsExactly("geographic_no_horizon");
+    }
+
+    @Test
     void findByTypeAndStudyId_returnsNonEmptyListForExistentTypeAndStudyId() {
         List<TrajectoryEntity> trajectoryEntities = trajectoryRepository.findByTypeAndStudyId(TrajectoryType.AREA.name(), 1);
         assertThat(trajectoryEntities).isNotEmpty();

@@ -172,6 +172,12 @@ public class AntaresDataManagerProperties {
     @Value("${antares.datamanager.scenario.builder.directory}")
     public String scenarioBuilderDirectory;
 
+    @Value("${antares.datamanager.geographic.trimming.directory}")
+    public String geographicTrimmingDirectory;
+
+    @Value("${antares.datamanager.thematic.trimming.directory}")
+    public String thematicTrimmingDirectory;
+
     @Value("${antares.datamanager.p2g.directory}")
     public String p2gDirectory;
     

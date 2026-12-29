@@ -460,6 +460,10 @@ public class Utils {
             prefix = SETTINGS_PREFIX;
         } else if (Objects.equals(trajectoryType, TrajectoryType.SCENARIO_BUILDER.toString())) {
             prefix = SCENARIO_BUILDER_PREFIX;
+        } else if (Objects.equals(trajectoryType, TrajectoryType.GEOGRAPHIC_TRIMMING.toString())) {
+            prefix = GEOGRAPHIC_TRIMMING_PREFIX;
+        } else if (Objects.equals(trajectoryType, TrajectoryType.THEMATIC_TRIMMING.toString())) {
+            prefix = THEMATIC_TRIMMING_PREFIX;
         }
 
         else {

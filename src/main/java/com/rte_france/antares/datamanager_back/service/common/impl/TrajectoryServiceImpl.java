@@ -88,6 +88,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
     private static final String ERROR_MISSING_CO2_EMISSIONS_DATA = "Missing CO2_emissions data in trajectory {0}";
     private static final String ERROR_MISSING_ENER_CONTENT_DATA = "Missing ener_content data in trajectory {0}";
     private static final String ERROR_COULD_NOT_FIND_DIRECTORY = "Could not find directory: ";
+    private static final Set<TrajectoryType> NO_HORIZON_TYPES = Set.of(TrajectoryType.GEOGRAPHIC_TRIMMING, TrajectoryType.THEMATIC_TRIMMING);
     private static final String ERROR_STUDY_NOT_FOUND = "Study not found";
     private static final String ERROR_TRAJECTORY_NOT_FOUND = "Trajectory not found";
     private static final String ERROR_LINK_NOT_FOUND = "Link not found";
@@ -548,6 +549,9 @@ public class TrajectoryServiceImpl implements TrajectoryService {
     }
 
     public List<TrajectoryEntity> findTrajectoriesByTypeAndFileNameContainsFromDB(TrajectoryType trajectoryType, String horizon, String fileNameContains, String area, String technology) {
+        if (NO_HORIZON_TYPES.contains(trajectoryType)) {
+            return trajectoryRepository.findTrajectoriesFileNameByTypeAndFileNameContains(trajectoryType.name(), fileNameContains);
+        }
         return trajectoryRepository.findTrajectoriesFileNameByTypeAndHorizonAndFileNameContains(trajectoryType.name(), horizon, fileNameContains, area, technology);
     }
 
@@ -615,6 +619,8 @@ public class TrajectoryServiceImpl implements TrajectoryService {
             case NUCLEAR_FR_TS_SMR -> fileName.startsWith(NUCLEAR_SMR_PREFIX);
             case SETTINGS -> fileName.startsWith(SETTINGS_PREFIX);
             case SCENARIO_BUILDER -> fileName.startsWith(SCENARIO_BUILDER_PREFIX);
+            case GEOGRAPHIC_TRIMMING -> fileName.startsWith(GEOGRAPHIC_TRIMMING_PREFIX);
+            case THEMATIC_TRIMMING -> fileName.startsWith(THEMATIC_TRIMMING_PREFIX);
             default -> true;
         };
     }
@@ -703,7 +709,8 @@ public class TrajectoryServiceImpl implements TrajectoryService {
                 TrajectoryType.SETTINGS,
                 TrajectoryType.FLOWBASED,
                 TrajectoryType.SCENARIO_BUILDER,
-                TrajectoryType.CONSTRAINT_ME,
+                TrajectoryType.GEOGRAPHIC_TRIMMING,
+                TrajectoryType.THEMATIC_TRIMMING,
                 TrajectoryType.EFFICIENCY_ME,
                 TrajectoryType.HYDRO_RESERVOIR_LEVELS_ME,
                 TrajectoryType.HYDRO_TIME_SERIES_ME,
@@ -1522,6 +1529,8 @@ public class TrajectoryServiceImpl implements TrajectoryService {
             case SETTINGS -> antaresDataManagerProperties.getTrajectorySettingsDirectory();
             case FLOWBASED -> antaresDataManagerProperties.getFlowbasedDirectory();
             case SCENARIO_BUILDER -> antaresDataManagerProperties.getScenarioBuilderDirectory();
+            case GEOGRAPHIC_TRIMMING -> antaresDataManagerProperties.getGeographicTrimmingDirectory();
+            case THEMATIC_TRIMMING -> antaresDataManagerProperties.getThematicTrimmingDirectory();
             case P2G_CAPACITY_COST -> antaresDataManagerProperties.getP2gDirectory();
             case P2G_MARKET_MODULATION -> antaresDataManagerProperties.getP2gMarketModulationDirectory();
             case STS_ME -> antaresDataManagerProperties.getStsMeDirectory();

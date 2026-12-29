@@ -40,8 +40,8 @@ public class TrajectoryController {
     @Operation(summary = "Get Trajectories by type and fileNameContains from Database ")
     @GetMapping(value = "/db")
     public ResponseEntity<List<TrajectoryDTO>> findTrajectoriesByTypeFromDb(@RequestParam("trajectoryType") TrajectoryType trajectoryType,
-                                                                            @RequestParam("horizon") @Pattern(regexp = "^\\d{4}-\\d{4}$")
-                                                                            @Parameter(description = "example of horizon : 2020-2021") String horizon,
+                                                                            @RequestParam(value = "horizon", required = false) @Pattern(regexp = "^\\d{4}-\\d{4}$")
+            @Parameter(description = "example of horizon : 2020-2021, not required for GEOGRAPHIC_TRIMMING and THEMATIC_TRIMMING") String horizon,
                                                                             @RequestParam(value = "fileNameContains", required = false) String fileNameContains,
                                                                             @RequestParam(value = "area", required = false) String area,
                                                                             @RequestParam(value = "technology", required = false) String technology) {

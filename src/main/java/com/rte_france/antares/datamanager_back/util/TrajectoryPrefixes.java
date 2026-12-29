@@ -23,6 +23,8 @@ public final class TrajectoryPrefixes {
     public static final String NUCLEAR_TALON_SMR_PREFIX = "talon_smr_";
     public static final String SETTINGS_PREFIX = "general_data_";
     public static final String SCENARIO_BUILDER_PREFIX = "scenario_builder_";
+    public static final String GEOGRAPHIC_TRIMMING_PREFIX = "geographic_";
+    public static final String THEMATIC_TRIMMING_PREFIX = "thematic_";
 
     private TrajectoryPrefixes() { }
 }
