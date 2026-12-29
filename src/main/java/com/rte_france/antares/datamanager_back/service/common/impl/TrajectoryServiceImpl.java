@@ -709,6 +709,7 @@ public class TrajectoryServiceImpl implements TrajectoryService {
                 TrajectoryType.SETTINGS,
                 TrajectoryType.FLOWBASED,
                 TrajectoryType.SCENARIO_BUILDER,
+                TrajectoryType.CONSTRAINT_ME,
                 TrajectoryType.GEOGRAPHIC_TRIMMING,
                 TrajectoryType.THEMATIC_TRIMMING,
                 TrajectoryType.EFFICIENCY_ME,
