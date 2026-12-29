@@ -78,6 +78,22 @@ public interface TrajectoryRepository extends JpaRepository<TrajectoryEntity, In
                                                                                        @Param("area") String area,
                                                                                        @Param("technology") String technology);
 
+    @Query("""
+                SELECT t
+                FROM Trajectory t
+                WHERE t.type = :type
+                  AND (:fileNameContains IS NULL OR :fileNameContains = '' OR LOWER(t.fileName) LIKE LOWER(CONCAT('%', :fileNameContains, '%')))
+                  AND t.version = (
+                      SELECT MAX(t1.version)
+                      FROM Trajectory t1
+                      WHERE t1.fileName = t.fileName
+                        AND t1.type = :type
+                  )
+                ORDER BY t.creationDate DESC
+            """)
+    List<TrajectoryEntity> findTrajectoriesFileNameByTypeAndFileNameContains(@Param("type") String type,
+                                                                             @Param("fileNameContains") String fileNameContains);
+
     @Query("SELECT t FROM Trajectory t JOIN t.scenarioEntities s WHERE (:type IS NULL OR :type = '' OR t.type = :type) AND s.id = :studyId")
     List<TrajectoryEntity> findByTypeAndStudyId(@Param("type") String type, @Param("studyId") Integer studyId);
 
