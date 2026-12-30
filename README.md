@@ -17,6 +17,8 @@ Microservice pegase-back.
 
 This microservice is the Antares pegase-back engine.
 
+Documentation : [contrôles des données RES](docs/controles-res.md).
+
 Mapping translation (fr) -> (en):
 * Zone , pays  -> area
 
