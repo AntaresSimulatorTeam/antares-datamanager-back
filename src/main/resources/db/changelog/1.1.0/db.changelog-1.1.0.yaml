@@ -202,3 +202,5 @@ databaseChangeLog:
       file: classpath*:db/changelog/1.1.0/V97-create-geographic-trimming-table.sql
   - include:
       file: classpath*:db/changelog/1.1.0/V98-create-thematic-trimming-tables.sql
+  - include:
+      file: classpath*:db/changelog/1.1.0/V99-restart-trimming-category-sequence.sql
