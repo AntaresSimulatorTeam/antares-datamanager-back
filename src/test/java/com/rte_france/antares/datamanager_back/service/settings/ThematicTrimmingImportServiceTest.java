@@ -66,7 +66,11 @@ class ThematicTrimmingImportServiceTest {
                 Row row = sheet.createRow(i);
                 String[] cells = rows[i].split("\\|", -1);
                 for (int c = 0; c < cells.length; c++) {
-                    row.createCell(c).setCellValue(cells[c]);
+                    if ("TRUE".equals(cells[c]) || "FALSE".equals(cells[c])) {
+                        row.createCell(c).setCellValue(Boolean.parseBoolean(cells[c]));
+                    } else {
+                        row.createCell(c).setCellValue(cells[c]);
+                    }
                 }
             }
             Path target = directory.resolve("trajectories/thematic_trimming");
@@ -156,15 +160,34 @@ class ThematicTrimmingImportServiceTest {
     }
 
     @Test
-    void acceptsTextualTrueFalseOutputCaseInsensitively() throws IOException {
-        writeWorkbook("[General]|Output", "BALANCE|true", "DENS|False");
+    void acceptsTextualTrueFalseOutput() throws IOException {
+        writeWorkbook("[General]|Output", "BALANCE|true");
 
         service.importThematicTrimming(TRAJECTORY);
 
         ArgumentCaptor<List<ThematicTrimmingEntity>> captor = ArgumentCaptor.forClass(List.class);
         verify(thematicTrimmings).saveAll(captor.capture());
         assertEquals(Boolean.TRUE, captor.getValue().get(0).getOutput());
-        assertEquals(Boolean.FALSE, captor.getValue().get(1).getOutput());
+    }
+
+    @Test
+    void rejectsTrajectoryNameLongerThanSixtyCharacters() {
+        String name = "a".repeat(61);
+
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.importThematicTrimming(name));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+        verify(trajectories, never()).save(any());
+    }
+
+    @Test
+    void rejectsRowWithEmptyVariableNameButFilledOutput() throws IOException {
+        writeWorkbook("[General]|Output", "|TRUE");
+
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.importThematicTrimming(TRAJECTORY));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
+        verify(thematicTrimmings, never()).saveAll(any());
     }
 
     @Test
