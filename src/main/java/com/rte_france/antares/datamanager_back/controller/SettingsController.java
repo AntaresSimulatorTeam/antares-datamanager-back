@@ -3,6 +3,7 @@ package com.rte_france.antares.datamanager_back.controller;
 import com.rte_france.antares.datamanager_back.annotation.CheckStudyGenerationInProgress;
 
 import com.rte_france.antares.datamanager_back.dto.TrajectoryDTO;
+import com.rte_france.antares.datamanager_back.service.settings.GeographicTrimmingImportService;
 import com.rte_france.antares.datamanager_back.service.settings.SettingsImportService;
 import com.rte_france.antares.datamanager_back.service.settings.ThematicTrimmingImportService;
 import com.rte_france.antares.datamanager_back.validation.ValidTrajectoryName;
@@ -35,6 +36,7 @@ public class SettingsController {
 
     private final SettingsImportService trajectorySettingsImportService;
     private final ThematicTrimmingImportService thematicTrimmingImportService;
+    private final GeographicTrimmingImportService geographicTrimmingImportService;
 
     @Operation(summary = "Import trajectory settings from Excel file (general_data_*.xlsx)")
     @PostMapping("/settings")
@@ -81,5 +83,19 @@ public class SettingsController {
 
         return new ResponseEntity<>
                 (toTrajectoryDTO(thematicTrimmingImportService.importThematicTrimming(trajectoryToUse)), HttpStatus.CREATED);
+    }
+
+    @Operation(summary = "Import geographic trimming from Excel file (geographic_*.xlsx)")
+    @PostMapping("/settings/geographic-trimming")
+    public ResponseEntity<TrajectoryDTO> importGeographicTrimming(
+            @RequestParam("trajectoryToUse")
+            @ValidTrajectoryName
+            @Parameter(description = "Name of the trajectory file (e.g., geographic_BP23_A_ref)")
+            String trajectoryToUse) throws IOException {
+
+        log.info("Importing geographic trimming for: trajectory={}", trajectoryToUse);
+
+        return new ResponseEntity<>
+                (toTrajectoryDTO(geographicTrimmingImportService.importGeographicTrimming(trajectoryToUse)), HttpStatus.CREATED);
     }
 }
