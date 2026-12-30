@@ -86,12 +86,12 @@ class ThematicTrimmingImportServiceTest {
     @Test
     void importsSectionsReusingExistingCategoriesAndInsertingNewOnes() throws IOException {
         writeWorkbook(
-                "[General]|Output",
+                "General|",
                 "BALANCE|TRUE",
                 "",
-                "[Génération Renouvelables]|",
+                "Génération Renouvelables|",
                 "SOLAR|FALSE",
-                "[Links]|",
+                "Links|",
                 "FLOW LIN.|TRUE");
 
         TrajectoryEntity trajectory = service.importThematicTrimming(TRAJECTORY);
@@ -119,7 +119,7 @@ class ThematicTrimmingImportServiceTest {
 
     @Test
     void rejectsAlreadyProcessedFileWithSameChecksum() throws IOException {
-        Path file = writeWorkbook("[General]|Output", "BALANCE|TRUE");
+        Path file = writeWorkbook("General|", "BALANCE|TRUE");
         String checksum = DigestUtils.sha256Hex(Files.readAllBytes(file));
         when(trajectories.findFirstByFileNameAndTypeOrderByVersionDesc(TRAJECTORY, TrajectoryType.THEMATIC_TRIMMING.name()))
                 .thenReturn(Optional.of(TrajectoryEntity.builder().version(1).checksum(checksum).build()));
@@ -132,7 +132,7 @@ class ThematicTrimmingImportServiceTest {
 
     @Test
     void createsNewVersionWhenContentChanged() throws IOException {
-        writeWorkbook("[General]|Output", "BALANCE|TRUE");
+        writeWorkbook("General|", "BALANCE|TRUE");
         when(trajectories.findFirstByFileNameAndTypeOrderByVersionDesc(TRAJECTORY, TrajectoryType.THEMATIC_TRIMMING.name()))
                 .thenReturn(Optional.of(TrajectoryEntity.builder().version(2).checksum("other").build()));
 
@@ -141,7 +141,7 @@ class ThematicTrimmingImportServiceTest {
 
     @Test
     void rejectsVariableBeforeAnyCategory() throws IOException {
-        writeWorkbook("BALANCE|TRUE", "[General]|Output");
+        writeWorkbook("BALANCE|TRUE", "General|");
 
         BusinessException exception = assertThrows(BusinessException.class, () -> service.importThematicTrimming(TRAJECTORY));
 
@@ -151,7 +151,7 @@ class ThematicTrimmingImportServiceTest {
 
     @Test
     void rejectsOutputValueThatIsNotBoolean() throws IOException {
-        writeWorkbook("[General]|Output", "BALANCE|YES");
+        writeWorkbook("General|", "BALANCE|YES");
 
         BusinessException exception = assertThrows(BusinessException.class, () -> service.importThematicTrimming(TRAJECTORY));
 
@@ -161,7 +161,7 @@ class ThematicTrimmingImportServiceTest {
 
     @Test
     void acceptsTextualTrueFalseOutput() throws IOException {
-        writeWorkbook("[General]|Output", "BALANCE|true");
+        writeWorkbook("General|", "BALANCE|true");
 
         service.importThematicTrimming(TRAJECTORY);
 
@@ -182,7 +182,7 @@ class ThematicTrimmingImportServiceTest {
 
     @Test
     void rejectsRowWithEmptyVariableNameButFilledOutput() throws IOException {
-        writeWorkbook("[General]|Output", "|TRUE");
+        writeWorkbook("General|", "|TRUE");
 
         BusinessException exception = assertThrows(BusinessException.class, () -> service.importThematicTrimming(TRAJECTORY));
 

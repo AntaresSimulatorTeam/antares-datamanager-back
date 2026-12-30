@@ -41,7 +41,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.rte_france.antares.datamanager_back.util.Utils.getFileNameWithoutExtensionAndWithoutPrefix;
@@ -56,15 +55,14 @@ public class ThematicTrimmingImportService {
     private static final String ERROR_TRAJECTORY_NAME_TOO_LONG = "Trajectory name cannot exceed 60 characters";
     private static final String ERROR_MISSING_SHEET = "Missing first sheet in thematic trimming file of {0} trajectory";
     private static final String ERROR_EMPTY_VARIABLE_NAME = "The file cannot be empty in Thematic Trimming trajectory {0}";
-    private static final String ERROR_VARIABLE_WITHOUT_CATEGORY = "Variable {0} is declared before any category section in {1} trajectory";
     private static final String ERROR_VARIABLE_NAME_TOO_LONG = "Column A values cannot exceed 60 characters in Thematic Trimming trajectory {0}";
     private static final String ERROR_COLUMN_NOT_BOOLEAN = "Colunm {0} must be boolean in Thematic Trimming trajectory {1}";
+    private static final String ERROR_VARIABLE_WITHOUT_CATEGORY = "Variable {0} is declared before any category in Thematic Trimming trajectory {1}";
 
     private static final int MAX_TRAJECTORY_NAME_LENGTH = 60;
     private static final int MAX_VARIABLE_LENGTH = 60;
     private static final String DEFAULT_OUTPUT_COLUMN = "Output";
     private static final String FILE_SUFFIX = ".xlsx";
-    private static final Pattern SECTION_PATTERN = Pattern.compile("^\\[(.+)]$");
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}");
 
     private final TrajectoryRepository trajectoryRepository;
@@ -154,20 +152,17 @@ public class ThematicTrimmingImportService {
         DataFormatter formatter = new DataFormatter();
         List<ThematicEntry> entries = new ArrayList<>();
         String currentCategory = null;
-        String outputColumnName = DEFAULT_OUTPUT_COLUMN;
         for (Row row : sheet) {
             String firstCell = formatter.formatCellValue(row.getCell(0)).trim();
+            String secondCell = formatter.formatCellValue(row.getCell(1)).trim();
             if (firstCell.isEmpty()) {
                 if (hasValueOutsideFirstColumn(row, formatter)) {
                     throw badRequest(ERROR_EMPTY_VARIABLE_NAME, trajectoryName);
                 }
                 continue;
             }
-            Matcher section = SECTION_PATTERN.matcher(firstCell);
-            if (section.matches()) {
-                currentCategory = section.group(1).trim();
-                String header = formatter.formatCellValue(row.getCell(1)).trim();
-                outputColumnName = header.isEmpty() ? DEFAULT_OUTPUT_COLUMN : header;
+            if (secondCell.isEmpty()) {
+                currentCategory = firstCell;
                 continue;
             }
             if (currentCategory == null) {
@@ -176,7 +171,7 @@ public class ThematicTrimmingImportService {
             if (firstCell.length() > MAX_VARIABLE_LENGTH) {
                 throw badRequest(ERROR_VARIABLE_NAME_TOO_LONG, trajectoryName);
             }
-            entries.add(new ThematicEntry(firstCell, currentCategory, readOutput(row.getCell(1), outputColumnName, trajectoryName)));
+            entries.add(new ThematicEntry(firstCell, currentCategory, readOutput(row.getCell(1), DEFAULT_OUTPUT_COLUMN, trajectoryName)));
         }
         return entries;
     }
