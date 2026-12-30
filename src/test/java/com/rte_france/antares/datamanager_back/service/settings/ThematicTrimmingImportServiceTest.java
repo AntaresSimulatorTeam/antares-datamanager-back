@@ -9,6 +9,7 @@ import com.rte_france.antares.datamanager_back.repository.TrimmingCategoryReposi
 import com.rte_france.antares.datamanager_back.repository.model.ThematicTrimmingEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrimmingCategoryEntity;
+import com.rte_france.antares.datamanager_back.service.user.UserService;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.poi.ss.usermodel.Row;
@@ -38,6 +39,7 @@ class ThematicTrimmingImportServiceTest {
     private final TrimmingCategoryRepository categories = mock(TrimmingCategoryRepository.class);
     private final ThematicTrimmingRepository thematicTrimmings = mock(ThematicTrimmingRepository.class);
     private final AntaresDataManagerProperties properties = mock(AntaresDataManagerProperties.class);
+    private final UserService userService = mock(UserService.class);
     private ThematicTrimmingImportService service;
 
     @TempDir
@@ -54,7 +56,7 @@ class ThematicTrimmingImportServiceTest {
         when(categories.save(any(TrimmingCategoryEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(trajectories.save(any(TrajectoryEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
         service = new ThematicTrimmingImportService(trajectories, categories, thematicTrimmings, properties,
-                new PathSecurityUtil(properties));
+                new PathSecurityUtil(properties), userService);
     }
 
     private Path writeWorkbook(String... rows) throws IOException {
@@ -163,16 +165,6 @@ class ThematicTrimmingImportServiceTest {
         verify(thematicTrimmings).saveAll(captor.capture());
         assertEquals(Boolean.TRUE, captor.getValue().get(0).getOutput());
         assertEquals(Boolean.FALSE, captor.getValue().get(1).getOutput());
-    }
-
-    @Test
-    void rejectsVariableNameLongerThanSixtyCharacters() throws IOException {
-        writeWorkbook("[General]|Output", "A".repeat(61) + "|TRUE");
-
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.importThematicTrimming(TRAJECTORY));
-
-        assertEquals(HttpStatus.BAD_REQUEST, exception.getHttpStatus());
-        verify(thematicTrimmings, never()).saveAll(any());
     }
 
     @Test

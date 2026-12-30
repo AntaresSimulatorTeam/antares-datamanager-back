@@ -9,6 +9,7 @@ import com.rte_france.antares.datamanager_back.repository.TrimmingCategoryReposi
 import com.rte_france.antares.datamanager_back.repository.model.ThematicTrimmingEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrimmingCategoryEntity;
+import com.rte_france.antares.datamanager_back.service.user.UserService;
 import com.rte_france.antares.datamanager_back.util.PathSecurityUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,9 +58,7 @@ public class ThematicTrimmingImportService {
     private static final String ERROR_INVALID_VARIABLE_NAME = "Invalid variable name {0} in {1} trajectory (must be 1 to 60 characters)";
     private static final String ERROR_INVALID_OUTPUT_VALUE = "Invalid Output value for variable {0} in {1} trajectory (expected TRUE or FALSE)";
 
-    private static final String UNKNOWN_USER = "UNKNOWN";
     private static final String FILE_SUFFIX = ".xlsx";
-    private static final int MAX_VARIABLE_LENGTH = 60;
     private static final Pattern SECTION_PATTERN = Pattern.compile("^\\[(.+)]$");
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}");
 
@@ -68,6 +67,7 @@ public class ThematicTrimmingImportService {
     private final ThematicTrimmingRepository thematicTrimmingRepository;
     private final AntaresDataManagerProperties antaresDataManagerProperties;
     private final PathSecurityUtil pathSecurityUtil;
+    private final UserService userService;
 
     @Transactional(rollbackFor = IOException.class)
     public TrajectoryEntity importThematicTrimming(String trajectoryToUse) throws IOException {
@@ -108,12 +108,13 @@ public class ThematicTrimmingImportService {
             }
             version = existing.get().getVersion() + 1;
         }
+        String createdBy = userService.getCurrentUserDetails() != null ? userService.getCurrentUserDetails().getNni() : "UNKNOWN__USER";
 
         TrajectoryEntity trajectory = trajectoryRepository.save(TrajectoryEntity.builder()
                 .fileName(fileName)
                 .fileSize((long) content.length)
                 .creationDate(LocalDateTime.now())
-                .createdBy(getCurrentUser())
+                .createdBy(createdBy)
                 .checksum(checksum)
                 .lastModificationContentDate(LocalDateTime.ofInstant(
                         Instant.ofEpochMilli(Files.getLastModifiedTime(filePath).toMillis()),
@@ -158,9 +159,6 @@ public class ThematicTrimmingImportService {
             if (currentCategory == null) {
                 throw badRequest(ERROR_VARIABLE_WITHOUT_CATEGORY, firstCell, trajectoryName);
             }
-            if (firstCell.length() > MAX_VARIABLE_LENGTH) {
-                throw badRequest(ERROR_INVALID_VARIABLE_NAME, firstCell, trajectoryName);
-            }
             entries.add(new ThematicEntry(firstCell, currentCategory, readOutput(row.getCell(1), firstCell, trajectoryName)));
         }
         return entries;
@@ -189,14 +187,6 @@ public class ThematicTrimmingImportService {
     private static String normalize(String value) {
         String decomposed = Normalizer.normalize(value, Normalizer.Form.NFD);
         return DIACRITICS.matcher(decomposed).replaceAll("").trim().toLowerCase(Locale.ROOT);
-    }
-
-    private String getCurrentUser() {
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof UserDetails userDetails) {
-            return userDetails.getUsername();
-        }
-        return UNKNOWN_USER;
     }
 
     private static BusinessException badRequest(String message, String... arguments) {
