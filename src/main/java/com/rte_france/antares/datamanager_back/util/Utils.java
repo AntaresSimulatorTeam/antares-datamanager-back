@@ -726,7 +726,7 @@ public class Utils {
      */
     public static String computeChecksumByType(Path path, TrajectoryType type, String horizon, String area) throws IOException {
         return switch (type) {
-            case LOAD, THERMAL_CAPACITY, RES_TECHNOLOGY_DISTRIBUTION, RES_ZONAL_DISTRIBUTION, SCENARIO_BUILDER -> getFileChecksum(path.toString());
+            case LOAD, THERMAL_CAPACITY, RES_TECHNOLOGY_DISTRIBUTION, RES_ZONAL_DISTRIBUTION, SCENARIO_BUILDER, GEOGRAPHIC_TRIMMING -> getFileChecksum(path.toString());
             case RES_CAPACITY -> AreaNaming.sameArea("FR", area) ? calculateDirectoryChecksum(path) : getFileChecksum(path.toString());
             case LINK -> computeLinkChecksum(path.toString(), horizon);
             case THERMAL_TECHNICAL_MODULATION_PARAMETER, THERMAL_ECONOMIC_COST_PARAMETER, THERMAL_ECONOMIC_PARAMETER ->
