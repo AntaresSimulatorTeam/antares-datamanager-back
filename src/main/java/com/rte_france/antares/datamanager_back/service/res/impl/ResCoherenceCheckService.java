@@ -9,6 +9,7 @@ import com.rte_france.antares.datamanager_back.dto.TrajectoryType;
 import com.rte_france.antares.datamanager_back.exception.BusinessException;
 import com.rte_france.antares.datamanager_back.repository.TrajectoryRepository;
 import com.rte_france.antares.datamanager_back.repository.model.ResClusterCapacityEntity;
+import com.rte_france.antares.datamanager_back.repository.model.ResGroupEnum;
 import com.rte_france.antares.datamanager_back.repository.model.ResTechnologyDistributionEntity;
 import com.rte_france.antares.datamanager_back.repository.model.TrajectoryEntity;
 import com.rte_france.antares.datamanager_back.service.common.DefaultConfigService;
@@ -66,6 +67,11 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class ResCoherenceCheckService {
     private static final String KEY_FORMAT = "%s/%s/%s";
+    private static final String KEY_WITH_ZONE_FORMAT = "%s/%s/%s/%s";
+    private static final Set<String> FR_SIMPLE_GROUPS = Set.of(
+            ResGroupEnum.WIND_ONSHORE.value(),
+            ResGroupEnum.SOLAR_PV.value(),
+            ResGroupEnum.SOLAR_THERMO.value());
     private static final Set<String> LF_DT_CHECKED_TYPES = Set.of(
             TrajectoryType.RES_LOAD.name(),
             TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(),
@@ -109,10 +115,10 @@ public class ResCoherenceCheckService {
         String trajectoryType = trajectoryBeingImported.getType();
         log.info("Trajectoire importée - Type: {}, Area: {}", trajectoryType, trajectoryBeingImported.getArea());
 
-        if (!validateTDCoherence(bdTdTrajectories, trajectoryBeingImported) || !validateIPCoherence(bdIpTrajectories, trajectoryBeingImported)) {
-            log.info("Prérequis IP/TD non satisfaits, validation clés skippée");
-            return;
-        }
+//        if (!validateTDCoherence(bdTdTrajectories, trajectoryBeingImported) || !validateIPCoherence(bdIpTrajectories, trajectoryBeingImported)) {
+//            log.info("Prérequis IP/TD non satisfaits, validation clés skippée");
+//            return;
+//        }
 
         if (TrajectoryType.RES_CAPACITY.name().equals(trajectoryType) && !bdTdTrajectories.isEmpty()) {
             // Valider les clés IP/TD
@@ -265,22 +271,8 @@ public class ResCoherenceCheckService {
              }
          }
 
-         log.info("Extraction technologies disponibles pour area: {}", area);
-
-         // Extraire les technologies disponibles dans les trajectoires TD avec technologie
-         // Les technologies doivent exister à la fois avec l'area spécifique ET avec area = OTHERS
-         Set<String> technologiesWithSpecificArea = allTdTrajectories.stream()
-                 .filter(t -> !isOthers(t.getArea()) && t.getTechnology() != null && !t.getTechnology().trim().isEmpty())
-                 .flatMap(t -> t.getResTechnologyDistributionCapacityEntities() != null ? t.getResTechnologyDistributionCapacityEntities().stream() : Stream.empty())
-                 .map(ResTechnologyDistributionEntity::getGroupe)
-                 .filter(groupe -> !isBlankOrEmpty(groupe))
-                 .collect(Collectors.toSet());
-
-         Set<String> availableTDTechnologies = new HashSet<>(technologiesWithSpecificArea);
-         log.info("Technologies disponibles (intersection): {}", availableTDTechnologies);
-
-         Set<String> tdKeys = extractTDKeys(allTdTrajectories, area, availableTDTechnologies, importedTechnology);
-         Set<String> ipKeys = extractIPKeysForDT(allIpTrajectories, area, availableTDTechnologies, importedTechnology);
+         Set<String> tdKeys = extractTDKeys(allTdTrajectories, area, importedTechnology);
+         Set<String> ipKeys = extractIPKeysForDT(allIpTrajectories, area, importedTechnology);
          
          log.info("Clés IP trouvées: {}, Clés TD trouvées: {}", ipKeys.size(), tdKeys.size());
 
@@ -290,7 +282,16 @@ public class ResCoherenceCheckService {
          if (!missingKeys.isEmpty()) {
              String missingKeysStr = String.join(", ", missingKeys);
              log.error("Clés manquantes dans Technology Distribution: {}", missingKeysStr);
-             throw BusinessException.builder().message("Cohérence IP/TD échouée. Clés manquantes dans Technology Distribution: {0}").errorMessageArguments(List.of(missingKeysStr)).httpStatus(HttpStatus.BAD_REQUEST).build();
+             String trajectoryName = resolveTrajectoryName(TrajectoryType.RES_TECHNOLOGY_DISTRIBUTION.name(), tdBeingImported, allTdTrajectories);
+             boolean hasOffshoreKey = missingKeys.stream().anyMatch(this::isOffshoreIpTdKey);
+             String message = hasOffshoreKey
+                     ? "Missing area/group/cluster/Zone PECD {0} in Technology Distribution {1} Trajectory"
+                     : "Missing area/group/cluster {0} in Technology Distribution {1} Trajectory";
+             throw BusinessException.builder()
+                     .message(message)
+                     .errorMessageArguments(List.of(missingKeysStr, trajectoryName))
+                     .httpStatus(HttpStatus.BAD_REQUEST)
+                     .build();
          }
 
          log.info("✅ Validation des clés IP/TD réussie");
@@ -302,9 +303,12 @@ public class ResCoherenceCheckService {
      * sans technologie dont le groupe correspond aux technologies disponibles.
      * Format: "area/groupe/cluster"
      */
-    private Set<String> extractIPKeysForDT(List<TrajectoryEntity> ipTrajectories, String area, Set<String> availableTechnologies, String importedTechnology) {
-        return getResClusterCapacityEntityStream(ipTrajectories.stream().flatMap(ResCoherenceCheckService::capacitiesOf), area, availableTechnologies, importedTechnology)
-                .map(entity -> formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster()))
+    private Set<String> extractIPKeysForDT(List<TrajectoryEntity> ipTrajectories, String area, String importedTechnology) {
+        return effectiveCapacities(ipTrajectories)
+                .filter(entity -> (AreaNaming.sameArea(entity.getArea(), area) || isOthers(area))
+                        && matchesImportedTechnology(entity.getGroupe(), importedTechnology))
+                .filter(this::isExpectedForIpTdValidation)
+                .map(this::formatIpTdKey)
                 .collect(Collectors.toSet());
     }
 
@@ -337,22 +341,12 @@ public class ResCoherenceCheckService {
      * sans technologie dont le groupe correspond aux technologies disponibles.
      * Format: "area/groupe/cluster"
      */
-    private Set<String> extractTDKeys(List<TrajectoryEntity> tdTrajectories, String area, Set<String> availableTechnologies, String importedTechnology) {
+    private Set<String> extractTDKeys(List<TrajectoryEntity> tdTrajectories, String area, String importedTechnology) {
         return tdTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResTechnologyDistributionCapacityEntities() != null ? trajectory.getResTechnologyDistributionCapacityEntities().stream() : Stream.empty())
-                .filter(entity -> {
-                    boolean areaMatches = AreaNaming.sameArea(entity.getArea(), area) || isOthers(area);
-                    if (!areaMatches) return false;
-                    
-                    // If importedTechnology is null, extract entities with groups in availableTechnologies
-                    if (importedTechnology == null) {
-                        return availableTechnologies.contains(entity.getGroupe());
-                    }
-                    
-                    // If importedTechnology is not null, match it and check if it's available
-                    return importedTechnology.equals(entity.getGroupe()) && availableTechnologies.contains(entity.getGroupe());
-                })
-                .map(entity -> formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster()))
+                .filter(entity -> (AreaNaming.sameArea(entity.getArea(), area) || isOthers(area))
+                        && matchesImportedTechnology(entity.getGroupe(), importedTechnology))
+                .map(this::formatIpTdKey)
                 .collect(Collectors.toSet());
     }
 
@@ -634,10 +628,10 @@ public class ResCoherenceCheckService {
             ipTrajectories.add(trajectoryBeingImported);
         }
         // Vérifier les combinaisons LF et DT
-        if (!validateLFCoherence(bdLfTrajectories, trajectoryBeingImported) || !validateTDCoherence(bdDtTrajectories, trajectoryBeingImported)) {
-            log.info("Prérequis LF/DT non satisfaits, validation clés skippée");
-            return;
-        }
+//        if (!validateLFCoherence(bdLfTrajectories, trajectoryBeingImported) || !validateTDCoherence(bdDtTrajectories, trajectoryBeingImported)) {
+//            log.info("Prérequis LF/DT non satisfaits, validation clés skippée");
+//            return;
+//        }
         // Toutes les trajectoires LF et DT nécessaires sont là : on vérifie que chaque ligne de DT a son fichier LF sur le NAS
         log.info("Lancement validation fichiers LF/DT...");
         validateLFDTFilesCoherence(bdLfTrajectories, trajectoryBeingImported, bdDtTrajectories, ipTrajectories);
@@ -755,7 +749,8 @@ public class ResCoherenceCheckService {
           }
 
          // Extraire les clés DT complètes (area/groupe/cluster/pecdZone/pecdTechnology) filtrées par area et technologies disponibles
-         Set<String> dtKeysWithPecd = extractDTKeysWithPecd(allDtTrajectories, area, availableDTTechnologies, importedTechnology, clustersExpectingSeries(ipTrajectories));
+         Set<String> clusterExpectingSeries = clustersExpectingSeries(ipTrajectories);
+         Set<String> dtKeysWithPecd = extractDTKeysWithPecd(allDtTrajectories, area, availableDTTechnologies, importedTechnology, clusterExpectingSeries);
 
         // Pour chaque clé DT, vérifier que le fichier existe dans le répertoire NAS pour au moins une LF
         Set<String> missingFiles = missingLDFTFiles(dtKeysWithPecd, bdLfTrajectories, horizon);
@@ -764,7 +759,12 @@ public class ResCoherenceCheckService {
         if (!missingFiles.isEmpty()) {
             String missingFilesStr = String.join(", ", missingFiles);
             log.error("Fichiers Load Factor manquants pour les clés Distribution Technology: {}", missingFilesStr);
-            throw BusinessException.builder().message("Cohérence LF/Distribution Technology échouée. Fichiers Load Factor manquants pour les clés: {0}").errorMessageArguments(List.of(missingFilesStr)).httpStatus(HttpStatus.BAD_REQUEST).build();
+            String trajectoryName = resolveTrajectoryName(TrajectoryType.RES_LOAD.name(), trajectoryBeingImported, bdLfTrajectories);
+            throw BusinessException.builder()
+                    .message("Missing Group/Cluster/Zone PECD/Technology PECD {0} in Load Factor {1} Trajectory")
+                    .errorMessageArguments(List.of(missingFilesStr, trajectoryName))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
         }
 
         log.info("Validation des fichiers Load Factor pour Distribution Technology réussie");
@@ -799,7 +799,7 @@ public class ResCoherenceCheckService {
                 }
 
                 if (!fileFoundInLF) {
-                    missingFiles.add(dtKey);
+                    missingFiles.add(formatLoadFactorMissingKey(groupe, cluster, pecdZone, pecdTechnology));
                 }
             }
         }
@@ -813,6 +813,9 @@ public class ResCoherenceCheckService {
      * Format: "area/groupe/cluster/pecdZone/pecdTechnology"
      */
     private Set<String> extractDTKeysWithPecd(List<TrajectoryEntity> dtTrajectories, String area, Set<String> availableTechnologies, String importedTechnology, Set<String> clustersExpectingSeries) {
+        Set<String> normalizedAvailableTechnologies = availableTechnologies.stream()
+                .map(this::normalizedGroup)
+                .collect(Collectors.toSet());
         return dtTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResTechnologyDistributionCapacityEntities() != null ? trajectory.getResTechnologyDistributionCapacityEntities().stream() : Stream.empty())
                 .filter(entity -> {
@@ -821,15 +824,16 @@ public class ResCoherenceCheckService {
 
                     // If importedTechnology is null, extract entities with groups in availableTechnologies
                     if (importedTechnology == null || importedTechnology.isEmpty()) {
-                        return availableTechnologies.contains(entity.getGroupe());
+                        return normalizedAvailableTechnologies.contains(normalizedGroup(entity.getGroupe()));
                     }
 
                     // If importedTechnology is not null, match it and check if it's available
-                    return importedTechnology.equals(entity.getGroupe()) && availableTechnologies.contains(entity.getGroupe());
+                    return matchesImportedTechnology(entity.getGroupe(), importedTechnology)
+                            && normalizedAvailableTechnologies.contains(normalizedGroup(entity.getGroupe()));
                 })
-                .filter(entity -> ResDomainRules.isSeriesExpected(entity.getCapacityByYear()))
-                .filter(entity -> clustersExpectingSeries.contains(formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster())))
-                .map(entity -> entity.getArea() + "/" + entity.getGroupe() + "/" + (entity.getCluster() != null ? entity.getCluster() : "") + "/" + (entity.getPecdZone() != null ? entity.getPecdZone() : "") + "/" + (entity.getPecdTechnology() != null ? entity.getPecdTechnology() : ""))
+                .filter(this::isExpectedForDtSeriesValidation)
+                .filter(entity -> clustersExpectingSeries.contains(formatKey(AreaNaming.keyPart(entity.getArea()), normalizedGroup(entity.getGroupe()), entity.getCluster())))
+                .map(entity -> entity.getArea() + "/" + normalizedGroup(entity.getGroupe()) + "/" + (entity.getCluster() != null ? entity.getCluster() : "") + "/" + (entity.getPecdZone() != null ? entity.getPecdZone() : "") + "/" + (entity.getPecdTechnology() != null ? entity.getPecdTechnology() : ""))
                 .collect(Collectors.toSet());
     }
 
@@ -839,7 +843,7 @@ public class ResCoherenceCheckService {
     private Set<String> clustersExpectingSeries(List<TrajectoryEntity> ipTrajectories) {
         return effectiveCapacities(ipTrajectories)
                 .filter(entity -> ResDomainRules.isSeriesExpected(entity.getCapacityByYear()))
-                .map(entity -> formatKey(AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getCluster()))
+                .map(entity -> formatKey(AreaNaming.keyPart(entity.getArea()), normalizedGroup(entity.getGroupe()), entity.getCluster()))
                 .collect(Collectors.toSet());
     }
 
@@ -1022,11 +1026,11 @@ public class ResCoherenceCheckService {
             }
 
             // Vérifier que DT a les bonnes combinaisons (utiliser la trajectoire DZ pour obtenir l'area)
-            String dzArea = trajectoryBeingImported.getArea();
-            if (!validateDTCombinationsForDZValidation(bdDtTrajectories, dzArea)) {
-                log.info("Prérequis DT non satisfaits (2 combinaisons requises), validation clés DT/DZ skippée");
-                return;
-            }
+            // String dzArea = trajectoryBeingImported.getArea();
+//            if (!validateDTCombinationsForDZValidation(bdDtTrajectories, dzArea)) {
+//                log.info("Prérequis DT non satisfaits (2 combinaisons requises), validation clés DT/DZ skippée");
+//                return;
+//            }
 
             log.info("Tous les prérequis satisfaits, lancement validation des clés DT/DZ...");
             validateDTDZKeysCoherence(bdDtTrajectories, null, allDzTrajectories);
@@ -1052,11 +1056,13 @@ public class ResCoherenceCheckService {
      * Extrait les clés uniques (area/groupe/pecdZone) de tous les DT.
      * Format: "area/groupe/pecdZone"
      */
-    private Set<String> extractDTKeysForDZComparison(List<TrajectoryEntity> dtTrajectories, String area, Set<String> availableTDTechnologies, String importedTechnology) {
+    private Set<String> extractDTKeysForDZComparison(List<TrajectoryEntity> dtTrajectories, String area, String importedTechnology) {
         return dtTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResTechnologyDistributionCapacityEntities() != null ? trajectory.getResTechnologyDistributionCapacityEntities().stream() : Stream.empty())
-                .filter(entity -> (AreaNaming.sameArea(entity.getArea(), area) || isOthers(area)) && (importedTechnology == null || (importedTechnology != null && importedTechnology.equals(entity.getGroupe()) && availableTDTechnologies.contains(entity.getGroupe()))))
-                .map(entity -> String.format(KEY_FORMAT, AreaNaming.keyPart(entity.getArea()), entity.getGroupe(), entity.getPecdZone() != null ? entity.getPecdZone() : ""))
+                .filter(entity -> (AreaNaming.sameArea(entity.getArea(), area) || isOthers(area))
+                        && matchesImportedTechnology(entity.getGroupe(), importedTechnology))
+                .filter(this::isExpectedForDtSeriesValidation)
+                .map(entity -> String.format(KEY_FORMAT, AreaNaming.keyPart(entity.getArea()), normalizedGroup(entity.getGroupe()), entity.getPecdZone() != null ? entity.getPecdZone() : ""))
                 .collect(Collectors.toSet());
     }
 
@@ -1068,7 +1074,7 @@ public class ResCoherenceCheckService {
         return dzTrajectories.stream()
                 .flatMap(trajectory -> trajectory.getResZonalDistributionCapacityEntities() != null ? trajectory.getResZonalDistributionCapacityEntities().stream() : Stream.empty())
                 .filter(entity -> AreaNaming.sameArea(entity.getArea(), area) || isOthers(area))
-                .map(entity -> String.format(KEY_FORMAT, AreaNaming.keyPart(entity.getArea()), entity.getGroupe() != null ? entity.getGroupe() : "", entity.getPecdZone() != null ? entity.getPecdZone() : ""))
+                .map(entity -> String.format(KEY_FORMAT, AreaNaming.keyPart(entity.getArea()), normalizedGroup(entity.getGroupe()), entity.getPecdZone() != null ? entity.getPecdZone() : ""))
                 .collect(Collectors.toSet());
     }
 
@@ -1097,23 +1103,8 @@ public class ResCoherenceCheckService {
              return;
          }
 
-         final String finalArea = area;
          log.info("Extraction clés DT/DZ pour area: {}", area);
-         
-         // Extraire les clés DT et DZ filtrées par area
-         // Extraire les technologies disponibles dans les trajectoires DT avec technologie
-         // Les technologies doivent exister à la fois avec l'area spécifique ET avec area = OTHERS
-         Set<String> technologiesWithSpecificArea = allDtTrajectories.stream()
-                 .filter(t -> AreaNaming.sameArea(t.getArea(), finalArea))
-                 .map(TrajectoryEntity::getTechnology)
-                 .filter(trajectoryTechnology -> !isBlankOrEmpty(trajectoryTechnology))
-                 .collect(Collectors.toSet());
-
-         // Intersection: les technologies présentes dans les deux
-         Set<String> availableTDTechnologies = new HashSet<>(technologiesWithSpecificArea);
-         log.info("Technologies disponibles: {}", availableTDTechnologies);
-         
-         Set<String> dtKeys = extractDTKeysForDZComparison(allDtTrajectories, area, availableTDTechnologies, importedTechnology);
+         Set<String> dtKeys = extractDTKeysForDZComparison(allDtTrajectories, area, importedTechnology);
         Set<String> dzKeys = extractDZKeys(bdDzTrajectories, area);
         
         log.info("Clés DT trouvées: {}, Clés DZ trouvées: {}", dtKeys.size(), dzKeys.size());
@@ -1124,9 +1115,101 @@ public class ResCoherenceCheckService {
         if (!missingKeys.isEmpty()) {
             String missingKeysStr = String.join(", ", missingKeys);
             log.error("Clés manquantes dans Distribution Zonal (DZ): {}", missingKeysStr);
-            throw BusinessException.builder().message("Cohérence DT/DZ échouée. Clés manquantes dans Distribution Zonal: {0}").errorMessageArguments(List.of(missingKeysStr)).httpStatus(HttpStatus.BAD_REQUEST).build();
+            String trajectoryName = resolveTrajectoryName(TrajectoryType.RES_ZONAL_DISTRIBUTION.name(), null, bdDzTrajectories);
+            throw BusinessException.builder()
+                    .message("Missing area/group/Zone PECD {0} in Zonal Distribution {1} Trajectory")
+                    .errorMessageArguments(List.of(missingKeysStr, trajectoryName))
+                    .httpStatus(HttpStatus.BAD_REQUEST)
+                    .build();
         }
 
         log.info("✅ Validation des clés DT/DZ réussie");
+    }
+
+    private String formatIpTdKey(ResClusterCapacityEntity entity) {
+        String area = AreaNaming.keyPart(entity.getArea());
+        String group = normalizedGroup(entity.getGroupe());
+        String cluster = entity.getCluster() != null ? entity.getCluster() : "";
+        String zone = entity.getPecdZone() != null ? entity.getPecdZone() : "";
+        if (AreaNaming.sameArea(ResDomainRules.FR_AREA, entity.getArea()) && isOffshoreGroup(group)) {
+            return String.format(KEY_WITH_ZONE_FORMAT, area, group, cluster, zone);
+        }
+        return formatKey(area, group, cluster);
+    }
+
+    private String formatIpTdKey(ResTechnologyDistributionEntity entity) {
+        String area = AreaNaming.keyPart(entity.getArea());
+        String group = normalizedGroup(entity.getGroupe());
+        String cluster = entity.getCluster() != null ? entity.getCluster() : "";
+        String zone = entity.getPecdZone() != null ? entity.getPecdZone() : "";
+        if (AreaNaming.sameArea(ResDomainRules.FR_AREA, entity.getArea()) && isOffshoreGroup(group)) {
+            return String.format(KEY_WITH_ZONE_FORMAT, area, group, cluster, zone);
+        }
+        return formatKey(area, group, cluster);
+    }
+
+    private boolean matchesImportedTechnology(String group, String importedTechnology) {
+        if (isBlankOrEmpty(importedTechnology)) {
+            return true;
+        }
+        return normalizedGroup(group).equals(normalizedGroup(importedTechnology));
+    }
+
+    private boolean isExpectedForIpTdValidation(ResClusterCapacityEntity entity) {
+        String group = normalizedGroup(entity.getGroupe());
+        if (!AreaNaming.sameArea(ResDomainRules.FR_AREA, entity.getArea())) {
+            return true;
+        }
+        if (!isOffshoreGroup(group) && !FR_SIMPLE_GROUPS.contains(group)) {
+            return true;
+        }
+        return isStrictlyPositive(entity.getCapacityByYear());
+    }
+
+    private boolean isExpectedForDtSeriesValidation(ResTechnologyDistributionEntity entity) {
+        String group = normalizedGroup(entity.getGroupe());
+        if (!AreaNaming.sameArea(ResDomainRules.FR_AREA, entity.getArea())) {
+            return ResDomainRules.isSeriesExpected(entity.getCapacityByYear());
+        }
+        if (!isOffshoreGroup(group) && !FR_SIMPLE_GROUPS.contains(group)) {
+            return ResDomainRules.isSeriesExpected(entity.getCapacityByYear());
+        }
+        return isStrictlyPositive(entity.getCapacityByYear());
+    }
+
+    private boolean isStrictlyPositive(Number value) {
+        return value != null && value.doubleValue() > 0d;
+    }
+
+    private boolean isOffshoreGroup(String group) {
+        return ResGroupEnum.WIND_OFFSHORE.value().equals(normalizedGroup(group));
+    }
+
+    private String normalizedGroup(String group) {
+        return ResDomainRules.groupKey(group);
+    }
+
+    private boolean isOffshoreIpTdKey(String key) {
+        return key != null && key.split("/", -1).length >= 4;
+    }
+
+    private String formatLoadFactorMissingKey(String group, String cluster, String pecdZone, String pecdTechnology) {
+        String keyToken = !isBlankOrEmpty(cluster) ? cluster : group;
+        return String.join("/",
+                keyToken != null ? keyToken : "",
+                pecdZone != null ? pecdZone : "",
+                pecdTechnology != null ? pecdTechnology : "");
+    }
+
+    private String resolveTrajectoryName(String expectedType, TrajectoryEntity imported, List<TrajectoryEntity> trajectories) {
+        if (imported != null && expectedType.equals(imported.getType()) && !isBlankOrEmpty(imported.getFileName())) {
+            return imported.getFileName();
+        }
+        return trajectories.stream()
+                .filter(trajectory -> expectedType.equals(trajectory.getType()))
+                .map(TrajectoryEntity::getFileName)
+                .filter(name -> !isBlankOrEmpty(name))
+                .findFirst()
+                .orElse("unknown");
     }
 }
