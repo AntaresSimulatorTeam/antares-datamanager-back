@@ -4,6 +4,7 @@ import com.rte_france.antares.datamanager_back.annotation.CheckStudyGenerationIn
 
 import com.rte_france.antares.datamanager_back.dto.TrajectoryDTO;
 import com.rte_france.antares.datamanager_back.service.settings.SettingsImportService;
+import com.rte_france.antares.datamanager_back.service.settings.ThematicTrimmingImportService;
 import com.rte_france.antares.datamanager_back.validation.ValidTrajectoryName;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -33,6 +34,7 @@ import static com.rte_france.antares.datamanager_back.mapper.TrajectoryMapper.to
 public class SettingsController {
 
     private final SettingsImportService trajectorySettingsImportService;
+    private final ThematicTrimmingImportService thematicTrimmingImportService;
 
     @Operation(summary = "Import trajectory settings from Excel file (general_data_*.xlsx)")
     @PostMapping("/settings")
@@ -64,5 +66,20 @@ public class SettingsController {
 
         return new ResponseEntity<>
                 (toTrajectoryDTO(trajectorySettingsImportService.importSettings(trajectoryToUse, horizon, studyId, area)), HttpStatus.CREATED);
+    }
+
+    @Operation(summary = "Import thematic trimming from Excel file (thematic_*.xlsx)")
+    @PostMapping("/settings/thematic-trimming")
+    @CheckStudyGenerationInProgress
+    public ResponseEntity<TrajectoryDTO> importThematicTrimming(
+            @RequestParam("trajectoryToUse")
+            @ValidTrajectoryName
+            @Parameter(description = "Name of the trajectory (e.g., BP23_A_ref_200MC)")
+            String trajectoryToUse) throws IOException {
+
+        log.info("Importing thematic trimming for: trajectory={}", trajectoryToUse);
+
+        return new ResponseEntity<>
+                (toTrajectoryDTO(thematicTrimmingImportService.importThematicTrimming(trajectoryToUse)), HttpStatus.CREATED);
     }
 }

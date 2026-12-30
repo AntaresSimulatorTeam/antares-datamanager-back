@@ -23,6 +23,8 @@ public interface TrajectoryRepository extends JpaRepository<TrajectoryEntity, In
 
     Optional<TrajectoryEntity> findFirstByFileNameAndHorizonAndAreaOrderByVersionDesc(String fileName, String horizon, String area);
 
+    Optional<TrajectoryEntity> findFirstByFileNameAndTypeOrderByVersionDesc(String fileName, String type);
+
     Optional<TrajectoryEntity> findFirstByFileNameAndTypeAndHorizonAndAreaAndTechnologyIgnoreCaseOrderByVersionDesc(String fileName, String type, String horizon, String area, String technology);
 
     @Query("""
