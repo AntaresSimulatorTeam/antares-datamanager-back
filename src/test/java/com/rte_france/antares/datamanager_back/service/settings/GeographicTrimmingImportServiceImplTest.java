@@ -18,6 +18,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -76,7 +78,7 @@ class GeographicTrimmingImportServiceImplTest {
         filePath = trimmingDir.resolve(FILE_NAME);
         writeSampleFile(filePath);
         service = new GeographicTrimmingImportServiceImpl(trajectoryRepository, geographicTrimmingRepository,
-                properties, new PathSecurityUtil(properties), userService);
+                new PathSecurityUtil(properties), userService);
     }
 
     // Mirrors the real file: "TRUE" stored as text, plus a boolean cell, a formula, a FALSE row and a blank row.
@@ -90,12 +92,31 @@ class GeographicTrimmingImportServiceImplTest {
             Row booleanRow = sheet.createRow(4);
             booleanRow.createCell(0).setCellValue("BE");
             booleanRow.createCell(1).setCellValue(true);
-            addRow(sheet, 5, " ", "TRUE");
+            addRow(sheet, 5, " ", "");
             Row formulaRow = sheet.createRow(6);
             formulaRow.createCell(0).setCellValue("IT");
             formulaRow.createCell(1).setCellFormula("TRUE()");
             workbook.write(out);
         }
+    }
+
+    private void overwriteFileWith(String area, String filterByYear) throws IOException {
+        try (Workbook workbook = new XSSFWorkbook(); OutputStream out = Files.newOutputStream(filePath)) {
+            Sheet sheet = workbook.createSheet("Feuil1");
+            addRow(sheet, 0, "Area", "Filter by year");
+            addRow(sheet, 1, "FR", "TRUE");
+            addRow(sheet, 2, area, filterByYear);
+            workbook.write(out);
+        }
+    }
+
+    private void assertRejected(String message, String... arguments) {
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.importGeographicTrimming(TRAJECTORY_TO_USE));
+
+        assertThat(exception.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(exception.getMessage()).isEqualTo(message);
+        assertThat(exception.getErrorMessageArguments()).containsExactly(arguments);
+        verify(trajectoryRepository, never()).save(any());
     }
 
     private static void addRow(Sheet sheet, int index, String area, String filterByYear) {
@@ -185,5 +206,27 @@ class GeographicTrimmingImportServiceImplTest {
         assertThrows(BusinessException.class, () -> service.importGeographicTrimming("../general_data/general_data_x"));
 
         verify(trajectoryRepository, never()).save(any());
+    }
+
+    @Test
+    void import_areaMissingOnAFilledRow_isRejected() throws IOException {
+        overwriteFileWith(" ", "TRUE");
+
+        assertRejected("Areas column must be filled in Geographic Trimming trajectory {0}", TRAJECTORY_TO_USE);
+    }
+
+    @Test
+    void import_areaLongerThan60Characters_isRejected() throws IOException {
+        overwriteFileWith("a".repeat(61), "TRUE");
+
+        assertRejected("Areas cannot exceed 60 characters in Geographic Trimming trajectory {0}", TRAJECTORY_TO_USE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TRU", ""})
+    void import_filterByYearNotBoolean_isRejected(String filterByYear) throws IOException {
+        overwriteFileWith("DE", filterByYear);
+
+        assertRejected("Column {0} must be boolean in Geographic Trimming trajectory {1}", "Filter by year", TRAJECTORY_TO_USE);
     }
 }
