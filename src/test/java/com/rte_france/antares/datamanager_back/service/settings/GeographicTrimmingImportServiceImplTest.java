@@ -208,16 +208,18 @@ class GeographicTrimmingImportServiceImplTest {
         verify(trajectoryRepository, never()).save(any());
     }
 
-    @Test
-    void import_areaMissingOnAFilledRow_isRejected() throws IOException {
-        overwriteFileWith(" ", "TRUE");
+    @ParameterizedTest
+    @ValueSource(strings = {"TRUE", "FALSE"})
+    void import_areaMissingOnAFilledRow_isRejected(String filterByYear) throws IOException {
+        overwriteFileWith(" ", filterByYear);
 
         assertRejected("Areas column must be filled in Geographic Trimming trajectory {0}", TRAJECTORY_TO_USE);
     }
 
-    @Test
-    void import_areaLongerThan60Characters_isRejected() throws IOException {
-        overwriteFileWith("a".repeat(61), "TRUE");
+    @ParameterizedTest
+    @ValueSource(strings = {"TRUE", "FALSE"})
+    void import_areaLongerThan60Characters_isRejected(String filterByYear) throws IOException {
+        overwriteFileWith("a".repeat(61), filterByYear);
 
         assertRejected("Areas cannot exceed 60 characters in Geographic Trimming trajectory {0}", TRAJECTORY_TO_USE);
     }
